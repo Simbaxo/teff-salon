@@ -84,6 +84,7 @@ const welcomeReward: LoyaltyRewardRecord = {
   type: "WELCOME",
   discountPercent: 10,
   maximumDiscount: 20000,
+  protectTechnicianCommissions: false,
   requiredStamps: 0,
   earnedAt: enrolledAt,
   issuedAt: enrolledAt,
@@ -335,7 +336,7 @@ test("rejects invalid reward terms", () => {
   );
 });
 
-test("rejects rewards without commission protection", () => {
+test("rejects milestone rewards without commission protection", () => {
   expectRejected(
     {
       reward: {
@@ -482,4 +483,40 @@ test("does not mutate the reward collection", () => {
     rewards.map((item) => item.id),
     [200, 100],
   );
+});
+
+test("welcome redemption does not protect technician commission revenue", () => {
+  const result = preview({
+    reward: welcomeReward,
+    hasPreviousCompletedPurchase: false,
+    eligibleSubtotal: 100000,
+  });
+
+  assert.equal(result.discountAmount, 10000);
+  assert.equal(result.finalEligibleAmount, 90000);
+  assert.equal(result.protectedCommissionBaseAmount, 0);
+});
+
+test("rejects welcome rewards with full commission protection", () => {
+  expectRejected(
+    {
+      reward: {
+        ...welcomeReward,
+        protectTechnicianCommissions: true,
+      },
+      hasPreviousCompletedPurchase: false,
+    },
+    "INVALID_REWARD_TERMS",
+  );
+});
+
+test("preserves full commission protection for milestone redemption", () => {
+  const result = preview({
+    reward,
+    eligibleSubtotal: 100000,
+  });
+
+  assert.equal(result.discountAmount, 20000);
+  assert.equal(result.finalEligibleAmount, 80000);
+  assert.equal(result.protectedCommissionBaseAmount, 20000);
 });

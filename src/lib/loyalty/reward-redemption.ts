@@ -9,6 +9,8 @@ import { isLoyaltyExpired, getLoyaltyLocalDate } from "./dates";
 
 import { validateLoyaltyConfig } from "./validate-config";
 
+import { isValidLoyaltyCommissionPolicy } from "./commission-policy";
+
 import type {
   LoyaltyRedemptionEligibilityInput,
   LoyaltyDiscountCalculation,
@@ -227,7 +229,11 @@ export function evaluateLoyaltyRedemption(
   // Use immutable reward terms, not current program defaults.
   if (
     !validateLoyaltyDiscountTerms(reward) ||
-    !isValidId(reward.programVersion)
+    !isValidId(reward.programVersion) ||
+    !isValidLoyaltyCommissionPolicy(
+      reward.type,
+      reward.protectTechnicianCommissions,
+    )
   ) {
     return reject(
       "INVALID_REWARD_TERMS",

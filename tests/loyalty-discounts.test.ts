@@ -24,7 +24,7 @@ const welcomeTerms: LoyaltyDiscountTerms = {
   discountPercent: 10,
   maximumDiscount: 20000,
   minimumPurchase: 60000,
-  protectTechnicianCommissions: true,
+  protectTechnicianCommissions: false,
 };
 
 function discount(subtotal: number, terms = loyaltyTerms) {
@@ -162,10 +162,12 @@ test("protects the full loyalty discount commission base", () => {
   assert.equal(result.protectedCommissionBaseAmount, 20000);
 });
 
-test("protects the full welcome discount commission base", () => {
+test("does not protect the welcome discount commission base", () => {
   const result = discount(100000, welcomeTerms);
 
-  assert.equal(result.protectedCommissionBaseAmount, 10000);
+  assert.equal(result.discountAmount, 10000);
+  assert.equal(result.finalEligibleAmount, 90000);
+  assert.equal(result.protectedCommissionBaseAmount, 0);
 });
 
 test("rejects invalid discount percentages", () => {
@@ -195,11 +197,15 @@ test("rejects invalid minimum purchases", () => {
   }
 });
 
-test("rejects rewards without commission protection", () => {
-  expectDiscountRejected(100000, "INVALID_REWARD_TERMS", {
+test("supports unprotected loyalty discount calculations", () => {
+  const result = discount(100000, {
     ...loyaltyTerms,
     protectTechnicianCommissions: false,
   });
+
+  assert.equal(result.discountAmount, 20000);
+  assert.equal(result.finalEligibleAmount, 80000);
+  assert.equal(result.protectedCommissionBaseAmount, 0);
 });
 
 test("rejects invalid purchase amounts", () => {
@@ -221,6 +227,7 @@ test("preserves ordinary sales without discounts", () => {
     subtotal: 100000,
     regularDiscountTotal: 0,
     loyaltyDiscountTotal: 0,
+    protectedCommissionBaseAmount: 0,
   });
 
   assert.equal(result.finalTotal, 100000);
@@ -233,6 +240,7 @@ test("preserves existing regular discount behavior", () => {
     subtotal: 100000,
     regularDiscountTotal: 20000,
     loyaltyDiscountTotal: 0,
+    protectedCommissionBaseAmount: 0,
   });
 
   assert.equal(result.finalTotal, 80000);
@@ -245,6 +253,7 @@ test("protects technician production on loyalty sales", () => {
     subtotal: 100000,
     regularDiscountTotal: 0,
     loyaltyDiscountTotal: 20000,
+    protectedCommissionBaseAmount: 20000,
   });
 
   assert.equal(result.finalTotal, 80000);
@@ -252,16 +261,17 @@ test("protects technician production on loyalty sales", () => {
   assert.equal(result.protectedCommissionBaseAmount, 20000);
 });
 
-test("protects technician production on welcome sales", () => {
+test("shares welcome discounts through the normal commission split", () => {
   const result = financials({
     subtotal: 100000,
     regularDiscountTotal: 0,
     loyaltyDiscountTotal: 10000,
+    protectedCommissionBaseAmount: 0,
   });
 
   assert.equal(result.finalTotal, 90000);
-  assert.equal(result.commissionBaseTotal, 100000);
-  assert.equal(result.protectedCommissionBaseAmount, 10000);
+  assert.equal(result.commissionBaseTotal, 90000);
+  assert.equal(result.protectedCommissionBaseAmount, 0);
 });
 
 test("reconciles a capped loyalty discount", () => {
@@ -269,6 +279,7 @@ test("reconciles a capped loyalty discount", () => {
     subtotal: 300000,
     regularDiscountTotal: 0,
     loyaltyDiscountTotal: 40000,
+    protectedCommissionBaseAmount: 40000,
   });
 
   assert.equal(result.finalTotal, 260000);
@@ -286,6 +297,7 @@ test("rejects discount stacking", () => {
       subtotal: 100000,
       regularDiscountTotal: 10000,
       loyaltyDiscountTotal: 20000,
+      protectedCommissionBaseAmount: 20000,
     },
     "DISCOUNT_STACKING_NOT_ALLOWED",
   );
@@ -297,6 +309,7 @@ test("rejects discounts exceeding the sale subtotal", () => {
       subtotal: 100000,
       regularDiscountTotal: 0,
       loyaltyDiscountTotal: 110000,
+      protectedCommissionBaseAmount: 0,
     },
     "INVALID_FINANCIAL_AMOUNT",
   );
@@ -308,6 +321,7 @@ test("rejects zero-value final sales", () => {
       subtotal: 100000,
       regularDiscountTotal: 100000,
       loyaltyDiscountTotal: 0,
+      protectedCommissionBaseAmount: 0,
     },
     "INVALID_FINANCIAL_AMOUNT",
   );
@@ -319,6 +333,7 @@ test("rejects negative financial amounts", () => {
       subtotal: 100000,
       regularDiscountTotal: -10000,
       loyaltyDiscountTotal: 0,
+      protectedCommissionBaseAmount: 0,
     },
     "INVALID_FINANCIAL_AMOUNT",
   );
@@ -330,6 +345,7 @@ test("rejects fractional financial amounts", () => {
       subtotal: 100000,
       regularDiscountTotal: 0,
       loyaltyDiscountTotal: 20000.5,
+      protectedCommissionBaseAmount: 0,
     },
     "INVALID_FINANCIAL_AMOUNT",
   );
@@ -341,6 +357,7 @@ test("rejects zero-value sale subtotals", () => {
       subtotal: 0,
       regularDiscountTotal: 0,
       loyaltyDiscountTotal: 0,
+      protectedCommissionBaseAmount: 0,
     },
     "INVALID_FINANCIAL_AMOUNT",
   );
@@ -352,6 +369,7 @@ test("rejects amounts exceeding PostgreSQL integer limits", () => {
       subtotal: 2_147_483_648,
       regularDiscountTotal: 0,
       loyaltyDiscountTotal: 0,
+      protectedCommissionBaseAmount: 0,
     },
     "INVALID_FINANCIAL_AMOUNT",
   );
@@ -364,6 +382,7 @@ test("reconciles reward calculation with checkout totals", () => {
     subtotal: 100000,
     regularDiscountTotal: 0,
     loyaltyDiscountTotal: reward.discountAmount,
+    protectedCommissionBaseAmount: reward.protectedCommissionBaseAmount,
   });
 
   assert.equal(checkout.finalTotal, reward.finalEligibleAmount);
@@ -374,4 +393,106 @@ test("reconciles reward calculation with checkout totals", () => {
   );
 
   assert.equal(checkout.commissionBaseTotal, 100000);
+});
+
+test("splits the welcome discount equally at a 50 percent commission rate", () => {
+  const reward = discount(100000, welcomeTerms);
+
+  const checkout = financials({
+    subtotal: 100000,
+    regularDiscountTotal: 0,
+    loyaltyDiscountTotal: reward.discountAmount,
+    protectedCommissionBaseAmount: reward.protectedCommissionBaseAmount,
+  });
+
+  const technicianCommission = Math.round(checkout.commissionBaseTotal * 0.5);
+
+  const salonRevenue = checkout.finalTotal - technicianCommission;
+
+  assert.equal(technicianCommission, 45000);
+  assert.equal(salonRevenue, 45000);
+
+  assert.equal(50000 - technicianCommission, 5000);
+  assert.equal(50000 - salonRevenue, 5000);
+});
+
+test("TEFF absorbs the entire milestone reward discount", () => {
+  const reward = discount(100000, loyaltyTerms);
+
+  const checkout = financials({
+    subtotal: 100000,
+    regularDiscountTotal: 0,
+    loyaltyDiscountTotal: reward.discountAmount,
+    protectedCommissionBaseAmount: reward.protectedCommissionBaseAmount,
+  });
+
+  const technicianCommission = Math.round(checkout.commissionBaseTotal * 0.5);
+
+  const salonRevenue = checkout.finalTotal - technicianCommission;
+
+  assert.equal(technicianCommission, 50000);
+  assert.equal(salonRevenue, 30000);
+
+  assert.equal(50000 - technicianCommission, 0);
+  assert.equal(50000 - salonRevenue, 20000);
+});
+
+test("rejects protection exceeding the loyalty discount", () => {
+  expectFinancialsRejected(
+    {
+      subtotal: 100000,
+      regularDiscountTotal: 0,
+      loyaltyDiscountTotal: 10000,
+      protectedCommissionBaseAmount: 20000,
+    },
+    "INVALID_FINANCIAL_AMOUNT",
+  );
+});
+
+test("rejects protected commission amounts without loyalty discounts", () => {
+  expectFinancialsRejected(
+    {
+      subtotal: 100000,
+      regularDiscountTotal: 0,
+      loyaltyDiscountTotal: 0,
+      protectedCommissionBaseAmount: 10000,
+    },
+    "INVALID_FINANCIAL_AMOUNT",
+  );
+});
+
+test("rejects unsupported partial commission protection", () => {
+  expectFinancialsRejected(
+    {
+      subtotal: 100000,
+      regularDiscountTotal: 0,
+      loyaltyDiscountTotal: 20000,
+      protectedCommissionBaseAmount: 10000,
+    },
+    "INVALID_FINANCIAL_AMOUNT",
+  );
+});
+
+test("rejects negative protected commission amounts", () => {
+  expectFinancialsRejected(
+    {
+      subtotal: 100000,
+      regularDiscountTotal: 0,
+      loyaltyDiscountTotal: 10000,
+      protectedCommissionBaseAmount: -1000,
+    },
+    "INVALID_FINANCIAL_AMOUNT",
+  );
+});
+
+test("rejects fractional protected commission amounts", () => {
+  expectFinancialsRejected(
+    {
+      subtotal: 100000,
+      regularDiscountTotal: 0,
+      loyaltyDiscountTotal: 10000,
+      protectedCommissionBaseAmount: 1000.5,
+    },
+    "INVALID_FINANCIAL_AMOUNT",
+  );
 });

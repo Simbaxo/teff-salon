@@ -12,8 +12,11 @@ function isValidMoney(value: number): boolean {
   );
 }
 
-// Validate immutable reward terms before calculating
-// any financial amounts.
+// Both protected and unprotected loyalty discounts
+// are supported.
+//
+// Reward-specific commission policies are validated
+// separately during issuance and redemption.
 export function validateLoyaltyDiscountTerms(
   terms: LoyaltyDiscountTerms,
 ): boolean {
@@ -25,12 +28,14 @@ export function validateLoyaltyDiscountTerms(
     terms.maximumDiscount > 0 &&
     isValidMoney(terms.minimumPurchase) &&
     terms.minimumPurchase > 0 &&
-    terms.protectTechnicianCommissions === true
+    typeof terms.protectTechnicianCommissions === "boolean"
   );
 }
 
-// Calculate a reward discount from its original issued terms.
-// Current program settings must not override existing rewards.
+// Calculate discounts using the original issued terms.
+//
+// Welcome rewards reduce commissionable revenue.
+// Milestone rewards preserve commissionable revenue.
 export function calculateLoyaltyDiscount(
   eligibleSubtotal: number,
   terms: LoyaltyDiscountTerms,
@@ -51,7 +56,6 @@ export function calculateLoyaltyDiscount(
     };
   }
 
-  // Redemption minimum is evaluated before discounts.
   if (eligibleSubtotal < terms.minimumPurchase) {
     return {
       success: false,
@@ -62,7 +66,6 @@ export function calculateLoyaltyDiscount(
   }
 
   // Round to whole Colombian pesos.
-  // Matches PostgreSQL rounding for positive amounts.
   const percentageDiscount = Math.floor(
     (eligibleSubtotal * terms.discountPercent + 50) / 100,
   );
@@ -83,20 +86,26 @@ export function calculateLoyaltyDiscount(
 
   const finalEligibleAmount = eligibleSubtotal - discountAmount;
 
+  // Only protected rewards restore the discounted
+  // amount to the technician commission base.
+  const protectedCommissionBaseAmount = terms.protectTechnicianCommissions
+    ? discountAmount
+    : 0;
+
   return {
     success: true,
     data: {
       eligibleSubtotal,
+
       discountPercent: terms.discountPercent,
+
       maximumDiscount: terms.maximumDiscount,
+
       minimumPurchase: terms.minimumPurchase,
+
       discountAmount,
       finalEligibleAmount,
-
-      // TEFF absorbs the entire loyalty discount.
-      // The protected amount is commissionable revenue,
-      // not an additional commission payment.
-      protectedCommissionBaseAmount: discountAmount,
+      protectedCommissionBaseAmount,
     },
   };
 }
@@ -105,6 +114,12 @@ export type LoyaltyCheckoutFinancialInput = {
   subtotal: number;
   regularDiscountTotal: number;
   loyaltyDiscountTotal: number;
+
+  // Must come from the validated reward calculation.
+  //
+  // Welcome reward: 0.
+  // Protected milestone reward: full loyalty discount.
+  protectedCommissionBaseAmount: number;
 };
 
 export type LoyaltyCheckoutFinancialSummary = {
@@ -117,20 +132,24 @@ export type LoyaltyCheckoutFinancialSummary = {
   protectedCommissionBaseAmount: number;
 };
 
-// Calculate sale totals independently from the protected
-// technician commission base.
-//
-// Regular discounts preserve their existing behavior.
-// Loyalty discounts are funded entirely by TEFF.
+// Reconcile actual customer revenue and commissionable
+// production without treating every loyalty discount
+// as a salon-funded discount.
 export function calculateLoyaltyCheckoutFinancials(
   input: LoyaltyCheckoutFinancialInput,
 ): LoyaltyResult<LoyaltyCheckoutFinancialSummary> {
-  const { subtotal, regularDiscountTotal, loyaltyDiscountTotal } = input;
+  const {
+    subtotal,
+    regularDiscountTotal,
+    loyaltyDiscountTotal,
+    protectedCommissionBaseAmount,
+  } = input;
 
   if (
     !isValidMoney(subtotal) ||
     !isValidMoney(regularDiscountTotal) ||
     !isValidMoney(loyaltyDiscountTotal) ||
+    !isValidMoney(protectedCommissionBaseAmount) ||
     subtotal === 0
   ) {
     return {
@@ -140,12 +159,37 @@ export function calculateLoyaltyCheckoutFinancials(
     };
   }
 
-  // Only one promotion or reward per checkout.
+  // One promotion or loyalty reward per checkout.
   if (regularDiscountTotal > 0 && loyaltyDiscountTotal > 0) {
     return {
       success: false,
       reason: "DISCOUNT_STACKING_NOT_ALLOWED",
       message: "No se pueden combinar descuentos con una recompensa TEFF.",
+    };
+  }
+
+  // Commission protection cannot exceed
+  // the actual loyalty discount.
+  if (protectedCommissionBaseAmount > loyaltyDiscountTotal) {
+    return {
+      success: false,
+      reason: "INVALID_FINANCIAL_AMOUNT",
+      message:
+        "La base de comisión protegida supera el descuento de fidelidad.",
+    };
+  }
+
+  // Phase 1 supports either fully protected
+  // or completely unprotected loyalty discounts.
+  if (
+    protectedCommissionBaseAmount !== 0 &&
+    protectedCommissionBaseAmount !== loyaltyDiscountTotal
+  ) {
+    return {
+      success: false,
+      reason: "INVALID_FINANCIAL_AMOUNT",
+      message:
+        "La protección de comisiones no corresponde a una modalidad válida.",
     };
   }
 
@@ -161,12 +205,11 @@ export function calculateLoyaltyCheckoutFinancials(
 
   const finalTotal = subtotal - discountTotal;
 
-  const commissionBaseTotal = subtotal - regularDiscountTotal;
+  // Restore only the protected portion of
+  // the loyalty discount to commissionable revenue.
+  const commissionBaseTotal = finalTotal + protectedCommissionBaseAmount;
 
-  const protectedCommissionBaseAmount = loyaltyDiscountTotal;
-
-  // Explicit financial reconciliation.
-  if (commissionBaseTotal !== finalTotal + protectedCommissionBaseAmount) {
+  if (!isValidMoney(commissionBaseTotal) || commissionBaseTotal > subtotal) {
     return {
       success: false,
       reason: "INVALID_FINANCIAL_AMOUNT",

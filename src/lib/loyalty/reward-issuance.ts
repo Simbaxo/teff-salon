@@ -368,9 +368,11 @@ export function prepareLoyaltyWelcomeReward(
     discountPercent: program.welcomeDiscountPercent,
     maximumDiscount: program.welcomeMaximumDiscount,
     minimumPurchase: program.welcomeMinimumPurchase,
-    protectTechnicianCommissions: program.protectTechnicianCommissions,
-  };
 
+    // Welcome discounts are shared between TEFF
+    // and the technician through the normal commission split.
+    protectTechnicianCommissions: false,
+  };
   if (!validateLoyaltyDiscountTerms(terms)) {
     return reject(
       "INVALID_REWARD_TERMS",

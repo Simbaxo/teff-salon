@@ -286,12 +286,21 @@ test("reward redemption preserves technician production and earns a new stamp", 
       subtotal: 100000,
       regularDiscountTotal: 0,
       loyaltyDiscountTotal: redemption.discountAmount,
+      protectedCommissionBaseAmount: redemption.protectedCommissionBaseAmount,
     }),
   );
 
+  assert.equal(reward.protectTechnicianCommissions, true);
   assert.equal(checkout.finalTotal, 80000);
   assert.equal(checkout.commissionBaseTotal, 100000);
   assert.equal(checkout.protectedCommissionBaseAmount, 20000);
+
+  const technicianCommission = Math.round(checkout.commissionBaseTotal * 0.5);
+
+  const salonRevenue = checkout.finalTotal - technicianCommission;
+
+  assert.equal(technicianCommission, 50000);
+  assert.equal(salonRevenue, 30000);
 
   const stamp = unwrap(
     evaluateStamp(500, 100000, now, redemption.discountAmount),
@@ -317,16 +326,40 @@ test("welcome discount at the minimum does not earn a stamp", () => {
   assert.equal(stamp.reason, "MINIMUM_PURCHASE_NOT_MET");
 });
 
-test("qualifying welcome redemption earns a stamp", () => {
+test("qualifying welcome redemption shares the discount and earns a stamp", () => {
   const reward = createWelcomeReward();
 
   const redemption = redeemReward(reward, 100000, program, false);
+
+  assert.equal(reward.protectTechnicianCommissions, false);
+  assert.equal(redemption.discountAmount, 10000);
+  assert.equal(redemption.finalEligibleAmount, 90000);
+  assert.equal(redemption.protectedCommissionBaseAmount, 0);
+
+  const checkout = unwrap(
+    calculateLoyaltyCheckoutFinancials({
+      subtotal: 100000,
+      regularDiscountTotal: 0,
+      loyaltyDiscountTotal: redemption.discountAmount,
+      protectedCommissionBaseAmount: redemption.protectedCommissionBaseAmount,
+    }),
+  );
+
+  assert.equal(checkout.finalTotal, 90000);
+  assert.equal(checkout.commissionBaseTotal, 90000);
+  assert.equal(checkout.protectedCommissionBaseAmount, 0);
+
+  const technicianCommission = Math.round(checkout.commissionBaseTotal * 0.5);
+
+  const salonRevenue = checkout.finalTotal - technicianCommission;
+
+  assert.equal(technicianCommission, 45000);
+  assert.equal(salonRevenue, 45000);
 
   const stamp = unwrap(
     evaluateStamp(502, 100000, now, redemption.discountAmount),
   );
 
-  assert.equal(redemption.discountAmount, 10000);
   assert.equal(stamp.qualifyingAmount, 90000);
 });
 

@@ -443,7 +443,7 @@ test("issues a welcome reward to a genuinely new customer", () => {
   assert.equal(result.data.minimumPurchase, 60000);
   assert.equal(result.data.requiredStamps, 0);
   assert.deepEqual(result.data.stampIds, []);
-  assert.equal(result.data.protectTechnicianCommissions, true);
+  assert.equal(result.data.protectTechnicianCommissions, false);
 });
 
 test("calculates welcome expiration from enrollment", () => {
