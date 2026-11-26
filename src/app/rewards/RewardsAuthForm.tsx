@@ -5,7 +5,11 @@ import Link from "next/link";
 
 import { useLanguage } from "@/context/LanguageContext";
 
+import type { PublicRewardsProgram } from "@/lib/loyalty/public-program-config";
+
 type Props = {
+  program: PublicRewardsProgram;
+  enrollmentAvailable: boolean;
   termsVersion: string;
   privacyPolicyVersion: string;
 };
@@ -127,6 +131,8 @@ function ShieldIcon() {
 }
 
 export default function RewardsAuthForm({
+  program,
+  enrollmentAvailable,
   termsVersion,
   privacyPolicyVersion,
 }: Props) {
@@ -134,7 +140,9 @@ export default function RewardsAuthForm({
 
   const es = language === "es";
 
-  const [mode, setMode] = useState<AuthMode>("enroll");
+  const [mode, setMode] = useState<AuthMode>(
+    enrollmentAvailable ? "enroll" : "login",
+  );
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -187,6 +195,7 @@ export default function RewardsAuthForm({
 
   function changeMode(nextMode: AuthMode) {
     if (loading) return;
+    if (nextMode === "enroll" && !enrollmentAvailable) return;
 
     setMode(nextMode);
     setChallenge(null);
@@ -196,6 +205,7 @@ export default function RewardsAuthForm({
 
   async function requestCode() {
     if (loading) return;
+    if (mode === "enroll" && !enrollmentAvailable) return;
 
     if (mode === "enroll") {
       if (name.trim().length < 2) {
@@ -262,6 +272,7 @@ export default function RewardsAuthForm({
 
   async function verifyCode() {
     if (loading || !challenge) return;
+    if (mode === "enroll" && !enrollmentAvailable) return;
 
     if (!/^\d{6}$/.test(code)) {
       setError(
@@ -312,6 +323,12 @@ export default function RewardsAuthForm({
     }
   }
 
+  function money(value: number) {
+    return "$" + value.toLocaleString(es ? "es-CO" : "en-US") + " COP";
+  }
+
+  const showWelcome = enrollmentAvailable && program.welcomeDiscountEnabled;
+
   const inputClassName =
     "mt-2 w-full rounded-xl border border-[#D6DDCF] bg-white px-4 py-3 text-base text-neutral-900 outline-none focus:border-[#254F3B] focus:ring-1 focus:ring-[#254F3B] disabled:opacity-60";
 
@@ -321,63 +338,126 @@ export default function RewardsAuthForm({
   return (
     <div className="space-y-4">
       {/* Promotional benefits */}
-      <div className="-mt-4 grid grid-cols-2 gap-3">
-        <article className="rounded-2xl border border-[#D6DDCF] bg-[#F0F2E9] p-3 text-center text-[#254F3B] sm:p-4">
-          <GiftIcon />
 
-          <p className="mt-2 font-serif text-4xl">10%</p>
+      {enrollmentAvailable ? (
+        <>
+          <div
+            className={`-mt-4 grid gap-3 ${
+              showWelcome ? "grid-cols-2" : "grid-cols-1"
+            }`}
+          >
+            {showWelcome && (
+              <article className="rounded-2xl border border-[#D6DDCF] bg-[#F0F2E9] p-3 text-center text-[#254F3B] sm:p-4">
+                <GiftIcon />
 
-          <p className="mt-1 text-sm font-semibold">
-            {t("Bienvenida", "Welcome reward")}
+                <p className="mt-2 font-serif text-4xl">
+                  {program.welcomeDiscountPercent}%
+                </p>
+
+                <p className="mt-1 text-sm font-semibold">
+                  {t("Bienvenida", "Welcome reward")}
+                </p>
+
+                <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                  {t("Clientes nuevos elegibles", "Eligible new customers")}
+                </p>
+
+                <p className="mt-2 text-xs font-medium">
+                  {t("Hasta", "Up to")} {money(program.welcomeMaximumDiscount)}
+                </p>
+
+                <p className="mt-2 text-xs leading-relaxed text-neutral-600">
+                  {t("Compra mínima", "Minimum purchase")}
+                  {": "}
+                  {money(program.welcomeMinimumPurchase)}
+                </p>
+
+                <p className="mt-1 text-xs text-neutral-600">
+                  {program.welcomeValidityDays}{" "}
+                  {t("días de vigencia", "days of validity")}
+                </p>
+              </article>
+            )}
+
+            <article className="rounded-2xl border border-[#E6DBC6] bg-[#F3EBDD] p-3 text-center text-[#806330] sm:p-4">
+              <SparkleIcon />
+
+              <p className="mt-2 font-serif text-4xl">
+                {program.rewardDiscountPercent}%
+              </p>
+
+              <p className="mt-1 text-sm font-semibold">
+                {t("Fidelidad", "Loyalty reward")}
+              </p>
+
+              <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                {t(
+                  `Al completar ${program.stampsRequired} sellos`,
+                  `Collect ${program.stampsRequired} stamps`,
+                )}
+              </p>
+
+              <p className="mt-2 text-xs font-medium">
+                {t("Hasta", "Up to")} {money(program.rewardMaximumDiscount)}
+              </p>
+
+              <p className="mt-2 text-xs leading-relaxed text-neutral-600">
+                {t("Compra mínima", "Minimum purchase")}
+                {": "}
+                {money(program.rewardMinimumPurchase)}
+              </p>
+
+              <p className="mt-1 text-xs text-neutral-600">
+                {program.rewardValidityDays}{" "}
+                {t("días de vigencia", "days of validity")}
+              </p>
+            </article>
+          </div>
+
+          <p className="px-2 text-center text-xs leading-relaxed text-neutral-600">
+            {t(
+              `Acumula un sello con una compra elegible de ${money(
+                program.minimumQualifyingPurchase,
+              )} después de descuentos.`,
+              `Earn a stamp with an eligible purchase of ${money(
+                program.minimumQualifyingPurchase,
+              )} after discounts.`,
+            )}{" "}
+            <Link
+              href="/rewards/terminos"
+              className="font-medium text-[#254F3B] underline"
+            >
+              {t(
+                "Aplican términos y condiciones.",
+                "Terms and conditions apply.",
+              )}
+            </Link>
           </p>
+        </>
+      ) : (
+        <section className="-mt-4 rounded-2xl border border-[#E6DBC6] bg-[#F3EBDD] p-5 text-center text-[#806330]">
+          <h2 className="font-serif text-xl">
+            {t(
+              "Inscripciones temporalmente cerradas",
+              "Enrollment temporarily closed",
+            )}
+          </h2>
 
-          <p className="mt-1 text-xs leading-relaxed text-neutral-600">
-            {t("Clientes nuevos elegibles", "Eligible new customers")}
+          <p className="mt-2 text-sm leading-relaxed">
+            {t(
+              "Si ya eres miembro, puedes iniciar sesión y consultar tus beneficios existentes.",
+              "Existing members can sign in and view their current rewards.",
+            )}
           </p>
-
-          <p className="mt-2 text-xs font-medium">
-            {t("Hasta", "Up to")} $20.000 COP
-          </p>
-        </article>
-
-        <article className="rounded-2xl border border-[#E6DBC6] bg-[#F3EBDD] p-3 text-center text-[#806330] sm:p-4">
-          <SparkleIcon />
-
-          <p className="mt-2 font-serif text-4xl">20%</p>
-
-          <p className="mt-1 text-sm font-semibold">
-            {t("Fidelidad", "Loyalty reward")}
-          </p>
-
-          <p className="mt-1 text-xs leading-relaxed text-neutral-600">
-            {t("Al completar 5 sellos", "Collect 5 stamps")}
-          </p>
-
-          <p className="mt-2 text-xs font-medium">
-            {t("Hasta", "Up to")} $40.000 COP
-          </p>
-        </article>
-      </div>
-
-      <p className="px-2 text-center text-xs leading-relaxed text-neutral-600">
-        {t(
-          "Compra mínima elegible de $60.000 COP para utilizar cada recompensa.",
-          "Minimum eligible purchase of COP $60,000 to redeem each reward.",
-        )}{" "}
-        <Link
-          href="/rewards/terminos"
-          className="font-medium text-[#254F3B] underline"
-        >
-          {t("Aplican términos y condiciones.", "Terms and conditions apply.")}
-        </Link>
-      </p>
+        </section>
+      )}
 
       {/* Enrollment and login */}
       <section className="rounded-2xl border border-[#D6DDCF] bg-white p-4 shadow-sm sm:p-6">
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F0F2E9] p-1">
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || !enrollmentAvailable}
             aria-pressed={mode === "enroll"}
             onClick={() => changeMode("enroll")}
             className={`min-h-11 rounded-lg px-2 py-2 text-sm font-medium ${

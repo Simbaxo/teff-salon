@@ -3,10 +3,16 @@ import Link from "next/link";
 export default function EnglishRewardsTerms() {
   return (
     <>
-      <p className="rounded-xl border border-[#D6DDCF] bg-white p-4 text-neutral-600">
-        Proposed terms for the launch of TEFF Rewards. Benefits will become
-        available upon the program's official activation.
-      </p>
+      <div className="space-y-2 rounded-xl border border-[#D6DDCF] bg-white p-4 text-neutral-600">
+        <p className="font-semibold text-[#254F3B]">Document under review</p>
+
+        <p>
+          Proposed terms for the launch of TEFF Rewards. Benefits will become
+          available upon the program's official activation.
+        </p>
+
+        <p className="text-xs text-neutral-500">Test version: local-test-v1</p>
+      </div>
 
       <section id="organizador">
         <h2>1. Program organizer</h2>
@@ -82,7 +88,7 @@ export default function EnglishRewardsTerms() {
 
             <li>Minimum eligible purchase: $60,000 COP before the discount.</li>
 
-            <li>Valid for 30 days from the date of issuance.</li>
+            <li>Valid for 30 days from the date of enrollment.</li>
 
             <li>
               Available once to new customers who meet the eligibility

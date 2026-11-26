@@ -7,13 +7,19 @@ import { useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import RewardsPortal from "./RewardsPortal";
 
+import type { PublicRewardsProgram } from "@/lib/loyalty/public-program-config";
+
 type Props = {
+  program: PublicRewardsProgram | null;
+  memberAccessAvailable: boolean;
   enrollmentAvailable: boolean;
   termsVersion: string;
   privacyPolicyVersion: string;
 };
 
 export default function RewardsLayout({
+  program,
+  memberAccessAvailable,
   enrollmentAvailable,
   termsVersion,
   privacyPolicyVersion,
@@ -108,8 +114,10 @@ export default function RewardsLayout({
       </header>
 
       <div className="mx-auto max-w-lg px-4 pb-8 sm:px-5">
-        {enrollmentAvailable ? (
+        {memberAccessAvailable && program ? (
           <RewardsPortal
+            program={program}
+            enrollmentAvailable={enrollmentAvailable}
             termsVersion={termsVersion}
             privacyPolicyVersion={privacyPolicyVersion}
             onCardStateChange={setHasCard}

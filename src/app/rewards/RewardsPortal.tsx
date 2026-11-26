@@ -6,13 +6,19 @@ import { useLanguage } from "@/context/LanguageContext";
 import RewardsAuthForm from "./RewardsAuthForm";
 import RewardsDigitalCard, { type DigitalCard } from "./RewardsDigitalCard";
 
+import type { PublicRewardsProgram } from "@/lib/loyalty/public-program-config";
+
 type Props = {
+  program: PublicRewardsProgram;
+  enrollmentAvailable: boolean;
   termsVersion: string;
   privacyPolicyVersion: string;
   onCardStateChange: (hasCard: boolean) => void;
 };
 
 export default function RewardsPortal({
+  program,
+  enrollmentAvailable,
   termsVersion,
   privacyPolicyVersion,
   onCardStateChange,
@@ -136,6 +142,9 @@ export default function RewardsPortal({
 
   return (
     <RewardsAuthForm
+      key={`${program.version}:${enrollmentAvailable}`}
+      program={program}
+      enrollmentAvailable={enrollmentAvailable}
       termsVersion={termsVersion}
       privacyPolicyVersion={privacyPolicyVersion}
     />

@@ -68,6 +68,10 @@ export default function AdminNav({ userRole }: AdminNavProps) {
           pathname={pathname}
         />
       )}
+      {/* Rewards administration is OWNER-only. */}
+      {userRole === "OWNER" && (
+        <AdminLink href="/admin/rewards" label="Rewards" pathname={pathname} />
+      )}
     </nav>
   );
 }
