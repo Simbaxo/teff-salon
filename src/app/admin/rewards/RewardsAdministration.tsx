@@ -65,7 +65,7 @@ export default function RewardsAdministration({
       description: "Visitas anteriores",
       Icon: History,
       href: "/admin/rewards/history",
-      enabled: false,
+      enabled: true,
       alert: false,
     },
     {

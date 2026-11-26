@@ -107,6 +107,28 @@ const allowedSnapshotFields = new Set([
 
   "termsVersion",
   "privacyPolicyVersion",
+
+  "importId",
+  "previousImportId",
+  "replacedImportId",
+  "historicalCreditId",
+  "qualifyingVisitId",
+  "plannedLaunchAt",
+  "claimExpiresAt",
+  "windowStart",
+  "windowEnd",
+  "qualifyingCredits",
+  "potentialRewards",
+  "customersEvaluated",
+  "eligibleCustomers",
+  "salesEvaluated",
+  "skippedSales",
+  "requiresReview",
+  "supersededCredits",
+  "maximumDiscountExposure",
+  "membershipsCreated",
+  "rewardsIssued",
+  "appliedAt",
 ]);
 
 function sanitizeSnapshot(value: Prisma.JsonValue | null): SafeAuditSnapshot {

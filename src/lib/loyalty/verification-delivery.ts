@@ -36,7 +36,9 @@ function isLocalTestDeliveryAllowed(): boolean {
       url.protocol === "postgresql:" &&
       url.hostname === "127.0.0.1" &&
       url.port === "5433" &&
-      url.pathname === "/teff_rewards_test" &&
+      ["/teff_rewards_test", "/teff_rewards_history_test"].includes(
+        url.pathname,
+      ) &&
       url.username === "teff_local" &&
       url.search === "?sslmode=disable"
     );

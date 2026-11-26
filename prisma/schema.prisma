@@ -90,6 +90,8 @@ model EmployeeScheduleBlock {
 
 // Login accounts for people who can access the internal TEFF system
 model User {
+  approvedLoyaltyHistoricalImports LoyaltyHistoricalImport[] @relation("HistoricalImportApprover")
+
   id           Int      @id @default(autoincrement())
   email        String   @unique
   passwordHash String
@@ -202,6 +204,8 @@ model ServiceAddon {
 }
 
 model Customer {
+  loyaltyHistoricalCredits LoyaltyHistoricalCredit[]
+
   id        Int      @id @default(autoincrement())
   name      String
   // Normalized phone number uniquely identifies a customer
@@ -328,6 +332,8 @@ model AppointmentAddon {
 
 // Represents on completed customer transcation
 model Sale {
+  loyaltyHistoricalCredits LoyaltyHistoricalCredit[]
+
   id            Int      @id @default(autoincrement())
   subtotal      Int
   discountTotal Int      @default(0)
@@ -1264,6 +1270,8 @@ enum LoyaltyNotificationStatus {
 // Central configuration for the TEFF Rewards program.
 // Production remains disabled until explicitly activated by the Owner.
 model LoyaltyProgram {
+  historicalImports LoyaltyHistoricalImport[]
+
   id     Int                  @id @default(1)
   name   String               @default("TEFF Rewards")
   status LoyaltyProgramStatus @default(DRAFT)
@@ -1319,6 +1327,8 @@ model LoyaltyProgram {
 
 // Connects an existing TEFF customer to the loyalty program.
 model LoyaltyMember {
+  historicalCredits LoyaltyHistoricalCredit[]
+
   id         Int                 @id @default(autoincrement())
   customerId Int                 @unique
   status     LoyaltyMemberStatus @default(ACTIVE)
@@ -1370,6 +1380,8 @@ model LoyaltyMember {
 
 // Permanent record of a qualifying TEFF Rewards visit.
 model LoyaltyStamp {
+  historicalCredit LoyaltyHistoricalCredit?
+
   id       Int  @id @default(autoincrement())
   memberId Int
   saleId   Int?
@@ -1736,6 +1748,8 @@ enum LoyaltyQualifyingVisitSource {
 }
 
 model LoyaltyQualifyingVisit {
+  historicalCredit LoyaltyHistoricalCredit?
+
   id Int @id @default(autoincrement())
 
   memberId Int
@@ -1862,4 +1876,171 @@ model LoyaltyReviewCase {
   @@index([type, status])
   @@index([createdByUserId])
   @@index([resolvedByUserId])
+}
+
+// Historical import batch lifecycle.
+
+enum LoyaltyHistoricalImportStatus {
+  APPROVED
+  SUPERSEDED
+}
+
+// Historical customer credit lifecycle.
+
+enum LoyaltyHistoricalCreditStatus {
+  PENDING
+  APPLIED
+  REQUIRES_REVIEW
+  EXPIRED
+  SUPERSEDED
+}
+
+// Preserve an OWNER-approved historical import batch.
+// Approval does not create memberships or issue rewards.
+
+model LoyaltyHistoricalImport {
+  id Int @id @default(autoincrement())
+
+  programId Int @default(1)
+
+  status LoyaltyHistoricalImportStatus @default(APPROVED)
+
+  // Approved launch and eligibility window.
+
+  plannedLaunchAt DateTime
+
+  windowStart String @db.VarChar(10)
+  windowEnd   String @db.VarChar(10)
+
+  lookbackDays Int
+
+  // Existing customers must enroll within this period.
+
+  claimValidityDays Int      @default(90)
+  claimExpiresAt    DateTime
+
+  // Preserve the approved program configuration.
+
+  programVersion Int
+
+  minimumQualifyingPurchase Int
+  stampsRequired            Int
+  maximumStampsPerDay       Int
+  stampInactivityDays       Int
+
+  rewardDiscountPercent Int
+  rewardMaximumDiscount Int
+  rewardMinimumPurchase Int
+  rewardValidityDays    Int
+
+  protectTechnicianCommissions Boolean
+  allowRewardAccumulation      Boolean
+
+  // Approved import summary.
+
+  customersEvaluated Int
+  salesEvaluated     Int
+  qualifyingCredits  Int
+  skippedSales       Int
+  ambiguousSales     Int
+  potentialRewards   Int
+
+  // Hash of the reviewed import plan.
+  // Prevent approval of stale or modified previews.
+
+  previewHash String @db.VarChar(64)
+
+  approvedByUserId Int
+  approvalReason   String
+  approvedAt       DateTime @default(now())
+
+  // Superseded batches remain available for audit.
+
+  supersededAt     DateTime?
+  supersededReason String?
+
+  idempotencyKey String @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  program LoyaltyProgram @relation(fields: [programId], references: [id], onDelete: Restrict)
+
+  approvedBy User @relation("HistoricalImportApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+
+  credits LoyaltyHistoricalCredit[]
+
+  @@index([programId, status])
+  @@index([approvedByUserId, approvedAt])
+  @@index([plannedLaunchAt])
+}
+
+// Approved historical customer purchase.
+// A membership is not required until the credit is applied.
+
+model LoyaltyHistoricalCredit {
+  id Int @id @default(autoincrement())
+
+  importId   Int
+  customerId Int
+  saleId     Int
+
+  status LoyaltyHistoricalCreditStatus @default(PENDING)
+
+  // Actual historical service date.
+
+  visitDate String   @db.VarChar(10)
+  visitedAt DateTime
+
+  // Immutable eligibility snapshot.
+
+  qualifyingAmount          Int
+  minimumQualifyingPurchase Int
+  programVersion            Int
+
+  // Fingerprint of the approved financial
+  // and customer attribution evidence.
+
+  sourceFingerprint String @db.VarChar(64)
+
+  // These references are assigned only when
+  // the credit is successfully applied.
+
+  memberId          Int?
+  stampId           Int? @unique
+  qualifyingVisitId Int? @unique
+
+  appliedAt DateTime?
+
+  // Administrative review information.
+
+  reviewRequiredAt DateTime?
+  reviewReason     String?
+
+  expiredAt    DateTime?
+  supersededAt DateTime?
+
+  idempotencyKey String @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  historicalImport LoyaltyHistoricalImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  member LoyaltyMember? @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  stamp LoyaltyStamp? @relation(fields: [stampId], references: [id], onDelete: Restrict)
+
+  qualifyingVisit LoyaltyQualifyingVisit? @relation(fields: [qualifyingVisitId], references: [id], onDelete: Restrict)
+
+  @@unique([importId, customerId, saleId])
+  @@unique([importId, customerId, visitDate])
+  @@index([customerId, status])
+  @@index([saleId, status])
+  @@index([memberId, status])
+  @@index([importId, status])
 }
