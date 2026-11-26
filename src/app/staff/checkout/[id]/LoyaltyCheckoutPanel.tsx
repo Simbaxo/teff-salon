@@ -185,7 +185,7 @@ export default function LoyaltyCheckoutPanel({
                     </p>
 
                     <Link
-                      href="/receptionist/rewards"
+                      href="/staff/customers"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="mt-3 inline-flex min-h-10 items-center text-sm font-medium text-[#254F3B] underline"

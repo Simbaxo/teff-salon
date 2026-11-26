@@ -1,4 +1,5 @@
-import type { Prisma, LoyaltyAuditAction } from "@/generated/prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
+import { loadLoyaltyMemberActivity } from "./member-activity";
 
 import { loadLoyaltyCustomerSession } from "./session-service";
 import { loadLoyaltyMemberBalance } from "./member-balance";
@@ -6,22 +7,6 @@ import { loadLoyaltyMemberBalance } from "./member-balance";
 // Only expose customer-facing loyalty activity.
 // Never expose internal audit descriptions,
 // administrative reasons or authentication records.
-
-const activityLabels: Partial<Record<LoyaltyAuditAction, string>> = {
-  MEMBER_ENROLLED: "Inscripción en TEFF Rewards",
-  STAMP_EARNED: "Nuevo sello acumulado",
-  STAMP_EXPIRED: "Sello vencido",
-  STAMP_REVERSED: "Sello ajustado",
-  STAMP_RECOVERED: "Sello recuperado",
-  REWARD_ISSUED: "Nueva recompensa desbloqueada",
-  REWARD_REDEEMED: "Recompensa utilizada",
-  REWARD_EXPIRED: "Recompensa vencida",
-  REWARD_REVOKED: "Recompensa ajustada",
-  REWARD_RESTORED: "Recompensa recuperada",
-  REDEMPTION_REVERSED: "Redención corregida",
-};
-
-const activityActions = Object.keys(activityLabels) as LoyaltyAuditAction[];
 
 export async function loadLoyaltyCustomerCard(
   tx: Prisma.TransactionClient,
@@ -66,24 +51,11 @@ export async function loadLoyaltyCustomerCard(
 
   // Load recent customer-facing activity only.
 
-  const activity = await tx.loyaltyAuditLog.findMany({
-    where: {
-      memberId: member.id,
-      action: {
-        in: activityActions,
-      },
-      createdAt: {
-        lte: now,
-      },
-    },
-    select: {
-      id: true,
-      action: true,
-      createdAt: true,
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: 15,
-  });
+  const activity = await loadLoyaltyMemberActivity(
+    tx,
+    member.id,
+    now,
+  );
 
   // Explicitly construct the public card response.
   // Never return complete database records.
@@ -160,12 +132,7 @@ export async function loadLoyaltyCustomerCard(
       whatsappConsent: member.whatsappConsent,
     },
 
-    activity: activity.map((event) => ({
-      id: event.id,
-      type: event.action,
-      title: activityLabels[event.action] ?? "Actividad de TEFF Rewards",
-      date: event.createdAt,
-    })),
+    activity,
 
     calculatedAt: balance.calculatedAt,
   };

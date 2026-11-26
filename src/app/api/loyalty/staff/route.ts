@@ -10,6 +10,7 @@ import { loadLoyaltyProgram } from "@/lib/loyalty/program-repository";
 import { loadLoyaltyMemberByCustomerId } from "@/lib/loyalty/member-repository";
 
 import { loadLoyaltyMemberBalance } from "@/lib/loyalty/member-balance";
+import { loadLoyaltyMemberActivity } from "@/lib/loyalty/member-activity";
 
 export const dynamic = "force-dynamic";
 
@@ -133,6 +134,12 @@ export async function GET(request: Request) {
             progress: balance.progress,
 
             requiresOwnerReview: balance.requiresOwnerReview,
+
+            activity: await loadLoyaltyMemberActivity(
+              tx,
+              membership.data.member.id,
+              now,
+            ),
 
             rewards: balance.rewards.map((reward) => ({
               id: reward.id,

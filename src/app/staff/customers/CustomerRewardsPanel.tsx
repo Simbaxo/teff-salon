@@ -2,31 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import CustomerRewardsActivity, {
+  type RewardsActivityEvent,
+} from "./CustomerRewardsActivity";
 
 import {
-  Search,
-  X,
-  ChevronRight,
-  UserRound,
-  MessageCircle,
   RefreshCw,
   Gift,
   CalendarDays,
   Copy,
   CheckCircle,
 } from "lucide-react";
-
-type Customer = {
-  id: number;
-  name: string;
-  phone: string | null;
-
-  loyaltyMember: {
-    status: "ACTIVE" | "SUSPENDED";
-    enrolledAt: string;
-  } | null;
-};
 
 type Reward = {
   id: number;
@@ -59,6 +45,7 @@ type MembershipDetail =
       };
 
       rewards: Reward[];
+      activity: RewardsActivityEvent[];
     };
 
 const ENROLLMENT_URL = "https://teffbeauty.com/rewards";
@@ -74,21 +61,6 @@ function formatDate(value: string) {
     day: "numeric",
     timeZone: "America/Bogota",
   }).format(new Date(value));
-}
-
-function getWhatsAppUrl(phone: string | null) {
-  if (!phone) return null;
-
-  const normalized = phone.trim();
-
-  // Use only plausible international numbers.
-  // Never guess an international country code.
-
-  if (!/^\+[1-9]\d{7,14}$/.test(normalized)) {
-    return null;
-  }
-
-  return `https://wa.me/${normalized.slice(1)}`;
 }
 
 function MembershipBadge({ status }: { status: string | null | undefined }) {
@@ -110,106 +82,40 @@ function MembershipBadge({ status }: { status: string | null | undefined }) {
   );
 }
 
-export default function RewardsStaffClient() {
-  const [query, setQuery] = useState("");
+type Props = {
+  customerId: number;
+};
 
-  const [customers, setCustomers] = useState<Customer[]>([]);
+export default function CustomerRewardsPanel({
+  customerId,
+}: Props) {
+  const [detail, setDetail] =
+    useState<MembershipDetail | null>(null);
 
-  const [selected, setSelected] = useState<Customer | null>(null);
+  const [loadingDetail, setLoadingDetail] =
+    useState(true);
 
-  const [detail, setDetail] = useState<MembershipDetail | null>(null);
+  const [detailError, setDetailError] =
+    useState("");
 
-  const [searching, setSearching] = useState(false);
+  const [copied, setCopied] =
+    useState(false);
 
-  const [loadingDetail, setLoadingDetail] = useState(false);
-
-  const [searchError, setSearchError] = useState("");
-
-  const [detailError, setDetailError] = useState("");
-
-  const [copied, setCopied] = useState(false);
-
-  const [refreshVersion, setRefreshVersion] = useState(0);
-
-  const selectedId = selected?.id ?? null;
-
-  // Customer search.
+  const [refreshVersion, setRefreshVersion] =
+    useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    const normalized = query.trim();
-
-    setCustomers([]);
-    setSearchError("");
-
-    if (normalized.length < 2) {
-      setSearching(false);
-      return () => controller.abort();
-    }
-
-    setSearching(true);
-
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(
-          `/api/loyalty/staff?q=${encodeURIComponent(normalized)}`,
-          {
-            signal: controller.signal,
-            cache: "no-store",
-          },
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || "Error de búsqueda.");
-        }
-
-        if (!controller.signal.aborted) {
-          setCustomers(data.customers ?? []);
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setSearchError(
-            error instanceof Error
-              ? error.message
-              : "No se pudieron buscar los clientes.",
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setSearching(false);
-        }
-      }
-    }, 350);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, refreshVersion]);
-
-  // Selected customer membership.
-
-  useEffect(() => {
     setDetail(null);
     setDetailError("");
     setCopied(false);
-
-    if (selectedId === null) {
-      setLoadingDetail(false);
-      return;
-    }
-
-    const controller = new AbortController();
-
     setLoadingDetail(true);
 
     async function loadMembership() {
       try {
         const response = await fetch(
-          `/api/loyalty/staff?customerId=${selectedId}`,
+          `/api/loyalty/staff?customerId=${customerId}`,
           {
             signal: controller.signal,
             cache: "no-store",
@@ -219,7 +125,9 @@ export default function RewardsStaffClient() {
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(data.error || "Error de consulta.");
+          throw new Error(
+            data.error || "Error de consulta.",
+          );
         }
 
         if (!controller.signal.aborted) {
@@ -243,232 +151,85 @@ export default function RewardsStaffClient() {
     void loadMembership();
 
     return () => controller.abort();
-  }, [selectedId, refreshVersion]);
+  }, [customerId, refreshVersion]);
 
   async function copyEnrollmentLink() {
     try {
-      await navigator.clipboard.writeText(ENROLLMENT_URL);
+      await navigator.clipboard.writeText(
+        ENROLLMENT_URL,
+      );
 
       setCopied(true);
     } catch {
       setDetailError(
-        "No se pudo copiar el enlace. Puedes abrir la página de inscripción.",
+        "No se pudo copiar el enlace de inscripción.",
       );
     }
   }
 
-  function clearSearch() {
-    setQuery("");
-    setSelected(null);
-    setDetail(null);
-    setDetailError("");
-    setCopied(false);
-  }
-
-  const whatsappUrl = getWhatsAppUrl(selected?.phone ?? null);
-
-  const refreshedCustomer = customers.find(
-    (customer) => customer.id === selectedId,
-  );
-
   const membershipStatus =
     detail?.available === true
       ? detail.membershipStatus
-      : detail?.available === false && detail.reason === "MEMBER_NOT_FOUND"
-        ? null
-        : (refreshedCustomer ?? selected)?.loyaltyMember?.status;
+      : null;
 
   return (
-    <div className="grid items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      {/* Customer search */}
-
-      <section className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
-        <h2 className="text-lg font-semibold">Buscar cliente</h2>
-
-        <p className="mt-1 text-xs text-neutral-600 sm:text-sm">
-          Consulta por nombre o número de celular.
-        </p>
-
-        <div className="relative mt-4">
-          <Search
-            size={19}
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
+    <section className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 text-neutral-900 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Image
+            src="/images/brand/teff-emblem.png"
+            alt=""
+            width={36}
+            height={36}
+            className="h-9 w-9 object-contain"
           />
 
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSelected(null);
-              setDetail(null);
-            }}
-            placeholder="Nombre o celular"
-            aria-label="Buscar cliente"
-            className="min-h-12 w-full rounded-xl border border-neutral-300 py-3 pl-10 pr-12 text-base text-neutral-900 outline-none focus:border-[#254F3B] [&::-webkit-search-cancel-button]:hidden"
-          />
-
-          {query && (
-            <button
-              type="button"
-              aria-label="Limpiar búsqueda"
-              onClick={clearSearch}
-              className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100"
-            >
-              <X size={18} />
-            </button>
-          )}
-        </div>
-
-        {searching && (
-          <p role="status" className="mt-4 text-sm text-neutral-500">
-            Buscando clientes...
-          </p>
-        )}
-
-        {searchError && (
-          <p role="alert" className="mt-4 text-sm text-red-700">
-            {searchError}
-          </p>
-        )}
-
-        {!searching &&
-          !searchError &&
-          query.trim().length >= 3 &&
-          customers.length === 0 && (
-            <p className="mt-4 text-sm text-neutral-500">
-              No se encontraron clientes.
-            </p>
-          )}
-
-        <div className="mt-4 space-y-2">
-          {customers.map((customer) => (
-            <button
-              key={customer.id}
-              type="button"
-              onClick={() => {
-                setSelected(customer);
-                setDetail(null);
-
-                if (selectedId === customer.id) {
-                  setRefreshVersion((previous) => previous + 1);
-                }
-              }}
-              aria-pressed={selectedId === customer.id}
-              className={`w-full rounded-xl border p-3 text-left transition ${
-                selectedId === customer.id
-                  ? "border-[#254F3B] bg-[#F0F4EE]"
-                  : "border-neutral-200 hover:bg-neutral-50"
-              }`}
-            >
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="break-words text-sm font-semibold">
-                    {customer.name}
-                  </p>
-
-                  {customer.phone && (
-                    <p className="mt-1 break-all text-xs text-neutral-600">
-                      {customer.phone}
-                    </p>
-                  )}
-
-                  <div className="mt-2">
-                    <MembershipBadge status={customer.loyaltyMember?.status} />
-                  </div>
-                </div>
-
-                <ChevronRight
-                  size={18}
-                  className="mt-1 shrink-0 text-[#254F3B]"
-                />
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Customer details */}
-
-      <section className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
-        {!selected ? (
-          <div className="py-10 text-center">
-            <Image
-              src="/images/brand/teff-emblem.png"
-              alt=""
-              width={48}
-              height={48}
-              className="mx-auto opacity-70"
-            />
-
-            <h2 className="mt-4 font-semibold text-[#254F3B]">
-              Selecciona un cliente
+          <div>
+            <h2 className="text-xl font-semibold text-[#254F3B]">
+              TEFF Rewards
             </h2>
 
-            <p className="mt-2 text-sm text-neutral-600">
-              Consulta su membresía y beneficios.
+            <p className="mt-1 text-xs text-neutral-600">
+              Membresía y beneficios
             </p>
           </div>
-        ) : (
-          <>
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="min-w-0 break-words text-xl font-semibold">
-                {selected.name}
-              </h2>
+        </div>
 
-              <MembershipBadge status={membershipStatus} />
-            </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {detail?.available === true && (
+            <MembershipBadge
+              status={membershipStatus}
+            />
+          )}
 
-            {/* Phone and WhatsApp shortcut */}
-
-            {selected.phone && (
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <p className="break-all text-sm text-neutral-600">
-                  {selected.phone}
-                </p>
-
-                {whatsappUrl && (
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Abrir WhatsApp de ${selected.name}`}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-800 hover:bg-green-100"
-                  >
-                    <MessageCircle size={17} />
-                    WhatsApp
-                  </a>
-                )}
-              </div>
+          {detail?.available === false &&
+            detail.reason === "MEMBER_NOT_FOUND" && (
+              <MembershipBadge status={null} />
             )}
 
-            {/* Customer actions */}
+          <button
+            type="button"
+            disabled={loadingDetail}
+            onClick={() =>
+              setRefreshVersion(
+                (previous) => previous + 1,
+              )
+            }
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-xs font-medium text-[#254F3B] disabled:opacity-50"
+          >
+            <RefreshCw
+              size={16}
+              className={
+                loadingDetail ? "animate-spin" : ""
+              }
+            />
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
-              <Link
-                href={`/staff/customers/${selected.id}`}
-                className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[#254F3B] hover:underline"
-              >
-                <UserRound size={17} />
-                Ver perfil del cliente
-              </Link>
+            Actualizar
+          </button>
+        </div>
+      </div>
 
-              <button
-                type="button"
-                disabled={loadingDetail || searching}
-                onClick={() => setRefreshVersion((previous) => previous + 1)}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-xs font-medium text-[#254F3B] disabled:opacity-50"
-              >
-                <RefreshCw
-                  size={16}
-                  className={loadingDetail ? "animate-spin" : ""}
-                />
-                Actualizar
-              </button>
-            </div>
-
-            {loadingDetail && (
+      {loadingDetail && (
               <p role="status" className="mt-5 text-sm text-neutral-600">
                 Consultando membresía...
               </p>
@@ -653,7 +414,7 @@ export default function RewardsStaffClient() {
 
                 {detail.rewards.length === 0 && (
                   <p className="rounded-xl bg-neutral-50 p-4 text-center text-sm text-neutral-600">
-                    No hay recompensas registradas.
+                    No hay recompensas disponibles.
                   </p>
                 )}
 
@@ -708,15 +469,16 @@ export default function RewardsStaffClient() {
                   </article>
                 ))}
 
+                <CustomerRewardsActivity
+                  activity={detail.activity ?? []}
+                />
+
                 <p className="text-xs leading-relaxed text-neutral-600">
                   La elegibilidad final de cada recompensa se confirma durante
                   el cobro.
                 </p>
               </div>
             )}
-          </>
-        )}
-      </section>
-    </div>
+    </section>
   );
 }

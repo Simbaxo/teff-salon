@@ -94,11 +94,13 @@ type Employee = {
 type StaffPageClientProps = {
   userName: string;
   userRole: "OWNER" | "RECEPTIONIST" | "TECHNICIAN";
+  initialBookingCustomer?: QuickBookingCustomer | null;
 };
 
 export default function StaffPage({
   userName,
   userRole,
+  initialBookingCustomer = null,
 }: StaffPageClientProps) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   // Active technicians available for appointment reassignment
@@ -124,7 +126,8 @@ export default function StaffPage({
 
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
 
-  const [showQuickBooking, setShowQuickBooking] = useState(false);
+  const [showQuickBooking, setShowQuickBooking] =
+    useState(Boolean(initialBookingCustomer));
 
   // Saved reservation to display in the customer-facing confirmation.
   const [confirmedStaffBooking, setConfirmedStaffBooking] =
@@ -137,7 +140,9 @@ export default function StaffPage({
   );
 
   const [quickBookingCustomer, setQuickBookingCustomer] =
-    useState<QuickBookingCustomer | null>(null);
+    useState<QuickBookingCustomer | null>(
+      initialBookingCustomer,
+    );
 
   const [quickBookingServices, setQuickBookingServices] = useState<
     QuickBookingServiceSelection[]
@@ -156,6 +161,20 @@ export default function StaffPage({
     signature: string;
     requestKey: string;
   } | null>(null);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+
+    if (url.searchParams.has("bookCustomerId")) {
+      url.searchParams.delete("bookCustomerId");
+
+      window.history.replaceState(
+        window.history.state,
+        "",
+        url.pathname + url.search + url.hash,
+      );
+    }
+  }, []);
 
   async function confirmQuickBooking() {
     if (quickBookingSavingRef.current) return;

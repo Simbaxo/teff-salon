@@ -1,4 +1,8 @@
-import type { Prisma, LoyaltyQualifyingVisit } from "@/generated/prisma/client";
+import type {
+  Prisma,
+  LoyaltyQualifyingVisit,
+  LoyaltyAuditAction,
+} from "@/generated/prisma/client";
 
 import type { LoyaltyMemberRecord } from "./types";
 
@@ -208,3 +212,64 @@ export async function recalculateLoyaltyMemberActivity(
     activityUpdated: true,
   };
 }
+// Only expose activity suitable for customers
+// and normal reception operations.
+
+const activityLabels: Partial<Record<LoyaltyAuditAction, string>> = {
+  MEMBER_ENROLLED: "Inscripción en TEFF Rewards",
+  STAMP_EARNED: "Nuevo sello acumulado",
+  STAMP_EXPIRED: "Sello vencido",
+  STAMP_REVERSED: "Sello ajustado",
+  STAMP_RECOVERED: "Sello recuperado",
+  REWARD_ISSUED: "Nueva recompensa desbloqueada",
+  REWARD_REDEEMED: "Recompensa utilizada",
+  REWARD_EXPIRED: "Recompensa vencida",
+  REWARD_REVOKED: "Recompensa ajustada",
+  REWARD_RESTORED: "Recompensa recuperada",
+  REDEMPTION_REVERSED: "Redención corregida",
+};
+
+const activityActions = Object.keys(activityLabels) as LoyaltyAuditAction[];
+
+export async function loadLoyaltyMemberActivity(
+  tx: Prisma.TransactionClient,
+  memberId: number,
+  now: Date,
+) {
+  const activity = await tx.loyaltyAuditLog.findMany({
+    where: {
+      memberId,
+
+      action: {
+        in: activityActions,
+      },
+
+      createdAt: {
+        lte: now,
+      },
+    },
+
+    select: {
+      id: true,
+      action: true,
+      createdAt: true,
+    },
+
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+
+    take: 15,
+  });
+
+  return activity.map((event) => ({
+    id: event.id,
+    type: event.action,
+
+    title: activityLabels[event.action] ?? "Actividad de TEFF Rewards",
+
+    date: event.createdAt,
+  }));
+}
+
+export type LoyaltyMemberActivity = Awaited<
+  ReturnType<typeof loadLoyaltyMemberActivity>
+>;
