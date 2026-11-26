@@ -1,6 +1,7 @@
 
 type VisitSnapshot = {
     id: number;
+    customerId?: number;
     employeeId: number;
     bookingId: number | null;
     date: Date;
@@ -51,6 +52,7 @@ export function assertCheckoutVisitUnchanged(
 
         if (
             !latest ||
+            appointment.customerId !== latest.customerId ||
             appointment.employeeId !== latest.employeeId ||
             appointment.bookingId !== latest.bookingId ||
             appointment.date.getTime() !== latest.date.getTime() ||

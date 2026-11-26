@@ -18,7 +18,8 @@ export function prepareAttributedFinancials(
     services: CheckoutServiceAssignment[],
     addons: CheckoutAddonAssignment[],
     discountTotal: number,
-    tips: CheckoutTipRecipient[]
+    tips: CheckoutTipRecipient[],
+    protectedCommissionBaseAmount: number = 0
 ) {
     const revenueItems = services.map((service) => ({
         employeeId: service.employeeId,
@@ -48,9 +49,44 @@ export function prepareAttributedFinancials(
         throw new Error("INVALID_ATTRIBUTED_SUBTOTAL");
     }
 
+    // Preserve the original commission input validation.
+    if (
+        !Number.isSafeInteger(discountTotal) ||
+        discountTotal < 0 ||
+        revenueItems.some(
+            (item) =>
+                !Number.isSafeInteger(item.employeeId) ||
+                item.employeeId <= 0 ||
+                !Number.isSafeInteger(item.price) ||
+                item.price < 0
+        )
+    ) {
+        throw new Error("Invalid checkout commission input");
+    }
+
+    if (discountTotal > subtotal) {
+        throw new Error("Invalid checkout discount");
+    }
+
+    // Validate server-calculated commission protection separately.
+    if (
+        !Number.isSafeInteger(protectedCommissionBaseAmount) ||
+        protectedCommissionBaseAmount < 0 ||
+        protectedCommissionBaseAmount > discountTotal ||
+        (
+            protectedCommissionBaseAmount !== 0 &&
+            protectedCommissionBaseAmount !== discountTotal
+        )
+    ) {
+        throw new Error("INVALID_CHECKOUT_COMMISSION_PROTECTION");
+    }
+
+    const commissionDiscount =
+        discountTotal - protectedCommissionBaseAmount;
+
     const commissions = calculateCheckoutCommissions(
         revenueItems,
-        discountTotal
+        commissionDiscount
     );
 
     // Tip recipients must have performed at least one selected service.
@@ -71,8 +107,12 @@ export function prepareAttributedFinancials(
         0
     );
 
-    // Every peso after discounts must belong to a technician.
-    if (commissionBaseTotal !== subtotal - discountTotal) {
+    // Reconcile actual customer revenue and any commission
+    // base protected by a TEFF-funded loyalty discount.
+    if (
+        commissionBaseTotal !==
+        subtotal - discountTotal + protectedCommissionBaseAmount
+    ) {
         throw new Error("CHECKOUT_ATTRIBUTION_MISMATCH");
     }
 

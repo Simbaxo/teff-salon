@@ -3,6 +3,10 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { addTeffDays } from "@/lib/datetime";
 
+import {
+    calculateLoyaltyDiscount,
+} from "@/lib/loyalty/discounts";
+
 /**
  * Read the financial records belonging to a Monday–Sunday
  * service week and generate a deterministic fingerprint.
@@ -39,6 +43,31 @@ export async function getWeeklySalesSnapshot(
             subtotal: true,
             discountTotal: true,
             finalTotal: true,
+
+            loyaltyRedemption: {
+                select: {
+                    id: true,
+                    memberId: true,
+                    rewardId: true,
+                    status: true,
+                    eligibleSubtotal: true,
+                    discountPercent: true,
+                    maximumDiscount: true,
+                    minimumPurchase: true,
+                    discountAmount: true,
+                    finalEligibleAmount: true,
+                    protectedCommissionBaseAmount: true,
+                    reward: {
+                        select: {
+                            type: true,
+                            protectTechnicianCommissions: true,
+                            discountPercent: true,
+                            maximumDiscount: true,
+                            minimumPurchase: true,
+                        },
+                    },
+                },
+            },
 
             lineItems: {
                 orderBy: { id: "asc" },
@@ -143,7 +172,73 @@ export async function getWeeklySalesSnapshot(
             0
         );
 
-        if (productionTotal !== sale.finalTotal) {
+        // Ordinary sales reconcile production against collected revenue.
+        // Milestone rewards preserve the original commission base.
+
+        let protectedCommissionBaseAmount = 0;
+
+        const redemption = sale.loyaltyRedemption;
+
+        if (redemption) {
+            const reward = redemption.reward;
+
+            const validRewardType =
+                reward.type === "WELCOME" ||
+                reward.type === "VISIT_MILESTONE";
+
+            const shouldProtectCommissions =
+                reward.type === "VISIT_MILESTONE";
+
+            const calculated = calculateLoyaltyDiscount(
+                redemption.eligibleSubtotal,
+                {
+                    discountPercent: redemption.discountPercent,
+                    maximumDiscount: redemption.maximumDiscount,
+                    minimumPurchase: redemption.minimumPurchase,
+                    protectTechnicianCommissions:
+                        shouldProtectCommissions,
+                }
+            );
+
+            if (
+                redemption.status !== "COMPLETED" ||
+                !validRewardType ||
+                !calculated.success ||
+                redemption.discountPercent !== reward.discountPercent ||
+                redemption.maximumDiscount !== reward.maximumDiscount ||
+                redemption.minimumPurchase !== reward.minimumPurchase ||
+                reward.protectTechnicianCommissions !==
+                    shouldProtectCommissions ||
+                redemption.eligibleSubtotal > sale.subtotal ||
+                redemption.discountAmount !== sale.discountTotal ||
+                sale.subtotal - sale.discountTotal !== sale.finalTotal ||
+                (
+                    calculated.success &&
+                    (
+                        redemption.discountAmount !==
+                            calculated.data.discountAmount ||
+                        redemption.finalEligibleAmount !==
+                            calculated.data.finalEligibleAmount ||
+                        redemption.protectedCommissionBaseAmount !==
+                            calculated.data.protectedCommissionBaseAmount
+                    )
+                )
+            ) {
+                codes.push("FIDELIZACION_NO_CONCILIA");
+            } else {
+                protectedCommissionBaseAmount =
+                    redemption.protectedCommissionBaseAmount;
+            }
+        }
+
+        const expectedProduction =
+            sale.finalTotal + protectedCommissionBaseAmount;
+
+        if (
+            !Number.isSafeInteger(productionTotal) ||
+            !Number.isSafeInteger(expectedProduction) ||
+            productionTotal !== expectedProduction
+        ) {
             codes.push("PRODUCCION_NO_CONCILIA");
         }
 
@@ -221,8 +316,18 @@ export async function getWeeklySalesSnapshot(
         0
     );
 
+    // Preserve existing fingerprints for sales without loyalty.
+    // Include redemption evidence only when a reward was applied.
+
+    const snapshotSales = sales.map(
+        ({ loyaltyRedemption, ...sale }) =>
+            loyaltyRedemption
+                ? { ...sale, loyaltyRedemption }
+                : sale
+    );
+
     const snapshotHash = createHash("sha256")
-        .update(JSON.stringify(sales))
+        .update(JSON.stringify(snapshotSales))
         .digest("hex");
 
     return {

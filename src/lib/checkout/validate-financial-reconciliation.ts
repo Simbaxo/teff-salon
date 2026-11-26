@@ -11,7 +11,8 @@ export function validateFinancialReconciliation(
     subtotal: number,
     discountTotal: number,
     finalTotal: number,
-    commissions: CommissionSummary[]
+    commissions: CommissionSummary[],
+    protectedCommissionBaseAmount: number = 0
 ): void {
     if (
         !Number.isSafeInteger(subtotal) ||
@@ -20,7 +21,14 @@ export function validateFinancialReconciliation(
         subtotal < 0 ||
         discountTotal < 0 ||
         finalTotal < 0 ||
-        subtotal - discountTotal !== finalTotal
+        subtotal - discountTotal !== finalTotal ||
+        !Number.isSafeInteger(protectedCommissionBaseAmount) ||
+        protectedCommissionBaseAmount < 0 ||
+        protectedCommissionBaseAmount > discountTotal ||
+        (
+            protectedCommissionBaseAmount !== 0 &&
+            protectedCommissionBaseAmount !== discountTotal
+        )
     ) {
         throw new Error("CHECKOUT_TOTAL_MISMATCH");
     }
@@ -55,8 +63,13 @@ export function validateFinancialReconciliation(
         }
     }
 
-    // Every peso after discounts must belong to one technician.
-    if (attributedTotal !== finalTotal) {
+    // Commissionable revenue may include a loyalty discount
+    // funded entirely by TEFF.
+    // Ordinary and welcome discounts receive no protection.
+    if (
+        attributedTotal !==
+        finalTotal + protectedCommissionBaseAmount
+    ) {
         throw new Error("CHECKOUT_ATTRIBUTION_MISMATCH");
     }
 }

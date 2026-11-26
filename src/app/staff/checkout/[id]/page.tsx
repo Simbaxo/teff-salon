@@ -9,6 +9,10 @@ import {
 } from "@/lib/checkout/authorize-attributed-test";
 import CheckoutEditor from "./CheckoutEditor";
 
+import {
+    isLoyaltyCheckoutEnabled,
+} from "@/lib/checkout/is-loyalty-checkout-enabled";
+
 // Display appointment times in AM/PM format.
 function formatTime(time: string) {
     const [hours, minutes] = time.split(":").map(Number);
@@ -272,6 +276,7 @@ export default async function CheckoutPage({
                         appointmentId={appointment.id}
                         visitAppointments={visitAppointments}
                         attributedCheckoutEnabled={attributedCheckoutEnabled}
+                        loyaltyCheckoutEnabled={isLoyaltyCheckoutEnabled()}
                         qualifiedTechnicians={qualifiedTechnicians}
                     />
                 </div>

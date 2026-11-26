@@ -17,13 +17,15 @@ export function buildAttributedCheckout(
     services: CheckoutServiceAssignment[],
     addons: CheckoutAddonAssignment[],
     discountTotal: number,
-    tips: TipRecipient[]
+    tips: TipRecipient[],
+    protectedCommissionBaseAmount: number = 0
 ) {
     const financials = prepareAttributedFinancials(
         services,
         addons,
         discountTotal,
-        tips
+        tips,
+        protectedCommissionBaseAmount
     );
 
     const finalTotal = financials.subtotal - discountTotal;
@@ -33,7 +35,8 @@ export function buildAttributedCheckout(
         financials.subtotal,
         discountTotal,
         finalTotal,
-        financials.commissions
+        financials.commissions,
+        protectedCommissionBaseAmount
     );
 
     return {

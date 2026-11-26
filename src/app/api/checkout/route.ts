@@ -1,4 +1,30 @@
 import { prisma } from "@/lib/prisma";
+
+import {
+  completeLoyaltyCheckout,
+} from "@/lib/checkout/complete-loyalty-checkout";
+
+import {
+  calculateCheckoutCommissions,
+} from "@/lib/checkout/technician-attribution";
+
+import {
+  calculateCheckoutCommissionDiscount,
+} from "@/lib/checkout/commission-discount";
+
+import {
+  validateFinancialReconciliation,
+} from "@/lib/checkout/validate-financial-reconciliation";
+
+import {
+  isLoyaltyCheckoutEnabled,
+} from "@/lib/checkout/is-loyalty-checkout-enabled";
+
+import {
+  parseCheckoutLoyaltyRewardId,
+  prepareLoyaltyCheckout,
+  LoyaltyCheckoutRejected,
+} from "@/lib/checkout/prepare-loyalty-checkout";
 import { Prisma } from "@/generated/prisma/client";
 import { auth } from "@/auth";
 import { canCheckout } from "@/lib/auth-roles";
@@ -37,6 +63,26 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
+
+    const loyaltyCheckoutEnabled =
+      isLoyaltyCheckoutEnabled();
+
+    const requestedRewardId =
+      parseCheckoutLoyaltyRewardId(body.loyaltyRewardId);
+
+    // Never silently ignore a requested loyalty discount.
+    if (
+      requestedRewardId !== null &&
+      !loyaltyCheckoutEnabled
+    ) {
+      return Response.json(
+        {
+          error: "TEFF Rewards no está disponible actualmente.",
+          conflictType: "LOYALTY_CHECKOUT_DISABLED",
+        },
+        { status: 409 },
+      );
+    }
 
     const {
       appointmentId,
@@ -711,6 +757,12 @@ export async function POST(request: Request) {
 
     // Legacy checkout attributes revenue using appointment ownership.
     // Attributed checkout calculates technician revenue inside the transaction.
+    let legacyAppointmentRevenue: {
+      appointmentId: number;
+      employeeId: number;
+      revenue: number;
+    }[] = [];
+
     let appointmentCommissionBases: {
       appointmentId: number;
       employeeId: number;
@@ -831,6 +883,8 @@ export async function POST(request: Request) {
 
       // Allocate the sale-level discount proportionally across appointment blocks.
       // The final block receives any rounding remainder so totals stay exact.
+      legacyAppointmentRevenue = appointmentRevenue;
+
       let remainingDiscount = discountTotal;
 
       appointmentCommissionBases = appointmentRevenue.map((item, index) => {
@@ -901,7 +955,10 @@ export async function POST(request: Request) {
 
     const expectedPaymentTotal = finalTotal + electronicTip;
 
-    if (paymentTotal !== expectedPaymentTotal) {
+    if (
+      requestedRewardId === null &&
+      paymentTotal !== expectedPaymentTotal
+    ) {
       return Response.json(
         {
           error: "Payment total does not match amount due",
@@ -1102,6 +1159,52 @@ export async function POST(request: Request) {
         // Prepare service-level financial attribution inside the
         // protected transaction, before creating any sale records.
         // The assignment payload remains disabled at the API boundary.
+        const checkoutNow = new Date();
+
+        const preparedLoyalty = loyaltyCheckoutEnabled
+          ? await prepareLoyaltyCheckout(tx, {
+              appointments: currentVisitAppointments,
+              subtotal,
+              regularDiscountTotal: discountTotal,
+              requestedRewardId,
+              now: checkoutNow,
+            })
+          : null;
+
+        if (
+          requestedRewardId !== null &&
+          preparedLoyalty === null
+        ) {
+          throw new LoyaltyCheckoutRejected(
+            "REWARD_NOT_AVAILABLE",
+            "La recompensa no está disponible.",
+          );
+        }
+
+        const transactionDiscountTotal =
+          preparedLoyalty?.financials.discountTotal ??
+          discountTotal;
+
+        const transactionFinalTotal =
+          preparedLoyalty?.financials.finalTotal ??
+          finalTotal;
+
+        const protectedCommissionBaseAmount =
+          preparedLoyalty?.financials
+            .protectedCommissionBaseAmount ?? 0;
+
+        if (
+          !Number.isSafeInteger(paymentTotal) ||
+          !Number.isSafeInteger(electronicTip) ||
+          paymentTotal !==
+            transactionFinalTotal + electronicTip
+        ) {
+          throw new LoyaltyCheckoutRejected(
+            "PAYMENT_TOTAL_MISMATCH",
+            "Los pagos no coinciden con el total de la venta.",
+          );
+        }
+
         const attributedCheckout =
           serviceAssignments !== undefined && addonAssignments !== undefined
             ? await validateAttributedCheckout(tx, {
@@ -1113,7 +1216,8 @@ export async function POST(request: Request) {
                 selectedAddonIds: addonIds,
                 servicePrices,
                 addonPrices,
-                discountTotal,
+                discountTotal: transactionDiscountTotal,
+                protectedCommissionBaseAmount,
                 tips,
               })
             : null;
@@ -1122,8 +1226,10 @@ export async function POST(request: Request) {
         if (
           attributedCheckout !== null &&
           (attributedCheckout.subtotal !== subtotal ||
-            attributedCheckout.discountTotal !== discountTotal ||
-            attributedCheckout.finalTotal !== finalTotal)
+            attributedCheckout.discountTotal !==
+              transactionDiscountTotal ||
+            attributedCheckout.finalTotal !==
+              transactionFinalTotal)
         ) {
           throw new Error("CHECKOUT_TOTAL_MISMATCH");
         }
@@ -1137,13 +1243,39 @@ export async function POST(request: Request) {
               })
             : selectCheckoutFinancials({
                 mode: "legacy",
-                commissions: commissionsToCreate,
+                commissions:
+                  requestedRewardId !== null
+                    ? calculateCheckoutCommissions(
+                        legacyAppointmentRevenue.map(
+                          (item) => ({
+                            employeeId: item.employeeId,
+                            price: item.revenue,
+                          }),
+                        ),
+                        calculateCheckoutCommissionDiscount(
+                          subtotal,
+                          transactionDiscountTotal,
+                          protectedCommissionBaseAmount,
+                        ),
+                      )
+                    : commissionsToCreate,
                 appointmentEmployeeIds: visitAppointments.map(
                   (appointment) => appointment.employeeId,
                 ),
               });
 
-        const transactionCommissions = transactionFinancials.commissions;
+        const transactionCommissions =
+          transactionFinancials.commissions;
+
+        if (preparedLoyalty !== null) {
+          validateFinancialReconciliation(
+            subtotal,
+            transactionDiscountTotal,
+            transactionFinalTotal,
+            transactionCommissions,
+            protectedCommissionBaseAmount,
+          );
+        }
 
         if (attributedCheckout !== null && !allowAttributedCheckout) {
           throw new Error("ASSIGNMENTS_NOT_ENABLED");
@@ -1153,8 +1285,8 @@ export async function POST(request: Request) {
         const newSale = await tx.sale.create({
           data: {
             subtotal,
-            discountTotal,
-            finalTotal,
+            discountTotal: transactionDiscountTotal,
+            finalTotal: transactionFinalTotal,
           },
         });
 
@@ -1296,10 +1428,22 @@ export async function POST(request: Request) {
           },
         });
 
+        const loyaltyResult =
+          preparedLoyalty !== null
+            ? await completeLoyaltyCheckout(tx, {
+                prepared: preparedLoyalty,
+                saleId: newSale.id,
+                actorUserId: Number(session.user.id),
+                serviceDate,
+                now: checkoutNow,
+              })
+            : null;
+
         // Return the sale and the commissions selected for this transaction.
         // The confirmation must reflect the amounts actually written.
         return {
           sale: newSale,
+          loyaltyResult,
           commissionAmount: transactionCommissions.reduce(
             (total, commission) => total + commission.commissionAmount,
             0,
@@ -1319,10 +1463,24 @@ export async function POST(request: Request) {
         saleId: sale.sale.id,
         finalTotal: sale.sale.finalTotal,
         commissionAmount: sale.commissionAmount,
+
+        ...(sale.loyaltyResult !== null
+          ? { loyalty: sale.loyaltyResult }
+          : {}),
       },
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof LoyaltyCheckoutRejected) {
+      return Response.json(
+        {
+          error: error.message,
+          conflictType: error.reason,
+        },
+        { status: 400 },
+      );
+    }
+
     // Reject checkout if the locked appointments do not belong
     // to the authorized Development test fixture.
     if (

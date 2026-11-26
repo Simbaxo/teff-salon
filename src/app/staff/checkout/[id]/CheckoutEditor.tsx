@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import MoneyInput from "@/components/MoneyInput";
+
+import LoyaltyCheckoutPanel, {
+  type CheckoutLoyaltyPreview,
+} from "./LoyaltyCheckoutPanel";
 import Link from "next/link";
 import {
   calculateGelComboPrices,
@@ -95,6 +99,7 @@ type CheckoutEditorProps = {
   appointmentId: number;
   visitAppointments: CheckoutVisitAppointment[];
   attributedCheckoutEnabled: boolean;
+  loyaltyCheckoutEnabled: boolean;
   qualifiedTechnicians: QualifiedTechnician[];
 };
 
@@ -106,12 +111,20 @@ type CompletedSale = {
   saleId: number;
   finalTotal: number;
   commissionAmount: number;
+
+  loyalty?: {
+    redeemedRewardId: number | null;
+    loyaltyDiscountTotal: number;
+    stampAwarded: boolean;
+    issuedRewardCount: number;
+  };
 };
 
 export default function CheckoutEditor({
   appointmentId,
   visitAppointments,
   attributedCheckoutEnabled,
+  loyaltyCheckoutEnabled,
   qualifiedTechnicians,
 }: CheckoutEditorProps) {
   const [isEditing, setIsEditing] = useState(false);
@@ -162,6 +175,21 @@ export default function CheckoutEditor({
   );
 
   const [discountInput, setDiscountInput] = useState<number | "">(0);
+
+  const [loyaltyPreview, setLoyaltyPreview] =
+    useState<CheckoutLoyaltyPreview | null>(null);
+
+  const [loyaltyLoading, setLoyaltyLoading] =
+    useState(false);
+
+  const [loyaltyError, setLoyaltyError] =
+    useState("");
+
+  const [loyaltyRefresh, setLoyaltyRefresh] =
+    useState(0);
+
+  const [appliedRewardId, setAppliedRewardId] =
+    useState<number | null>(null);
   // Stores how much was paid using each payment method
   const [payments, setPayments] = useState<Record<PaymentMethod, number>>({
     CASH: 0,
@@ -225,7 +253,105 @@ export default function CheckoutEditor({
       ? Math.round((checkoutSubtotal * Math.min(validDiscountInput, 100)) / 100)
       : Math.round(Math.min(validDiscountInput, checkoutSubtotal));
 
-  const finalTotal = Math.max(checkoutSubtotal - discount, 0);
+  const currentLoyaltyPreview =
+    loyaltyCheckoutEnabled &&
+    loyaltyPreview?.available === true &&
+    loyaltyPreview.subtotal === checkoutSubtotal &&
+    loyaltyPreview.regularDiscountTotal === discount
+      ? loyaltyPreview
+      : null;
+
+  const activeLoyaltyReward =
+    !loyaltyLoading &&
+    !loyaltyError &&
+    discount === 0 &&
+    currentLoyaltyPreview?.reward?.rewardId === appliedRewardId
+      ? currentLoyaltyPreview?.reward ?? null
+      : null;
+
+  const loyaltyDiscount =
+    activeLoyaltyReward?.discountAmount ?? 0;
+
+  const finalTotal = Math.max(
+    checkoutSubtotal - discount - loyaltyDiscount,
+    0
+  );
+
+  // Refresh the server preview when checkout prices change.
+  // Never retain an applied reward across financial changes.
+
+  useEffect(() => {
+    if (!loyaltyCheckoutEnabled || completedSale || isSubmitting) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    setAppliedRewardId(null);
+    setLoyaltyPreview(null);
+    setLoyaltyLoading(true);
+    setLoyaltyError("");
+
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(
+          "/api/loyalty/checkout-preview",
+          {
+            method: "POST",
+
+            headers: {
+              "Content-Type": "application/json",
+            },
+
+            body: JSON.stringify({
+              appointmentId,
+              subtotal: checkoutSubtotal,
+              regularDiscountTotal: discount,
+            }),
+
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.error || "No se pudo consultar TEFF Rewards."
+          );
+        }
+
+        if (!controller.signal.aborted) {
+          setLoyaltyPreview(data);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setLoyaltyError(
+            error instanceof Error
+              ? error.message
+              : "No se pudo consultar TEFF Rewards."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoyaltyLoading(false);
+        }
+      }
+    }, 400);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    loyaltyCheckoutEnabled,
+    appointmentId,
+    checkoutSubtotal,
+    discount,
+    loyaltyRefresh,
+    completedSale,
+    isSubmitting,
+  ]);
 
   // Cash tips go directly to technicians.
   // Electronic tips are collected by TEFF and must be included in checkout.
@@ -267,6 +393,10 @@ export default function CheckoutEditor({
   const canCompleteCheckout =
     selectedServices.length > 0 &&
     finalTotal > 0 &&
+    (
+      appliedRewardId === null ||
+      activeLoyaltyReward !== null
+    ) &&
     remainingBalance === 0 &&
     overpayment === 0;
 
@@ -718,6 +848,14 @@ export default function CheckoutEditor({
           })),
 
           discountTotal: discount,
+
+          ...(activeLoyaltyReward
+            ? {
+                loyaltyRewardId:
+                  activeLoyaltyReward.rewardId,
+              }
+            : {}),
+
           payments: paymentsToSubmit,
 
           // Send tip details separately from service revenue
@@ -768,6 +906,40 @@ export default function CheckoutEditor({
             ${completedSale.finalTotal.toLocaleString("es-CO")}
           </p>
         </div>
+
+        {completedSale.loyalty && (
+          <div className="mt-4 space-y-2 rounded-xl border border-[#D6DDCF] bg-[#F0F4EE] p-4 text-[#254F3B]">
+            <p className="font-semibold">
+              TEFF Rewards
+            </p>
+
+            {completedSale.loyalty.redeemedRewardId !== null && (
+              <p className="text-sm">
+                ✓ Recompensa redimida correctamente.
+              </p>
+            )}
+
+            {completedSale.loyalty.stampAwarded && (
+              <p className="text-sm font-medium">
+                ✓ Nuevo sello acumulado.
+              </p>
+            )}
+
+            {completedSale.loyalty.issuedRewardCount > 0 && (
+              <p className="text-sm font-semibold">
+                ¡Nueva recompensa desbloqueada! 🎁
+              </p>
+            )}
+
+            {!completedSale.loyalty.stampAwarded &&
+              completedSale.loyalty.redeemedRewardId === null &&
+              completedSale.loyalty.issuedRewardCount === 0 && (
+                <p className="text-sm">
+                  No se generaron nuevos beneficios en esta compra.
+                </p>
+              )}
+          </div>
+        )}
 
         {/* Keep navigation available after a successful checkout. */}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
@@ -1237,6 +1409,31 @@ export default function CheckoutEditor({
         </p>
       </div>
 
+      {loyaltyCheckoutEnabled && (
+        <LoyaltyCheckoutPanel
+          preview={
+            loyaltyPreview?.available === false
+              ? loyaltyPreview
+              : currentLoyaltyPreview
+          }
+          loading={loyaltyLoading}
+          error={loyaltyError}
+          applied={activeLoyaltyReward !== null}
+          disabled={isSubmitting}
+          onApply={() => {
+            if (currentLoyaltyPreview?.reward && discount === 0) {
+              setAppliedRewardId(
+                currentLoyaltyPreview.reward.rewardId
+              );
+            }
+          }}
+          onRemove={() => setAppliedRewardId(null)}
+          onRefresh={() =>
+            setLoyaltyRefresh((current) => current + 1)
+          }
+        />
+      )}
+
       {/* Tips are assigned directly to the technicians who worked on the visit. */}
       <div className="mt-6">
         <p className="font-semibold text-black">Propinas</p>
@@ -1330,6 +1527,18 @@ export default function CheckoutEditor({
           </div>
         )}
       </div>
+
+      {loyaltyDiscount > 0 && (
+        <div className="mt-4 flex items-center justify-between rounded-xl bg-[#F0F4EE] p-3 text-sm text-[#254F3B]">
+          <span className="font-medium">
+            Descuento TEFF Rewards
+          </span>
+
+          <span className="font-semibold">
+            -${loyaltyDiscount.toLocaleString("es-CO")}
+          </span>
+        </div>
+      )}
 
       {/* Amount that will actually be charged to the customer */}
       <div className="mt-5 border-t border-neutral-200 pt-4">

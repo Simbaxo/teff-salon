@@ -38,6 +38,9 @@ export async function validateAttributedCheckout(
         servicePrices: CheckoutPrice[];
         addonPrices: CheckoutAddonPrice[];
         discountTotal: number;
+
+        // Trusted server-calculated protection only.
+        protectedCommissionBaseAmount?: number;
         tips: CheckoutTip[];
     }
 ) {
@@ -71,6 +74,7 @@ export async function validateAttributedCheckout(
         input.services,
         input.addons,
         input.discountTotal,
-        input.tips
+        input.tips,
+        input.protectedCommissionBaseAmount ?? 0
     );
 }

@@ -139,13 +139,15 @@ export async function GET(request: Request) {
             }
         );
 
+        const snapshotIssuesBySale = new Map(
+            snapshot.issues.map(
+                (issue) => [issue.saleId, issue.codes]
+            )
+        );
+
         const results = sales.map((sale) => {
             const dates = sale.saleAppointments.map(
                 ({ appointment }) => appointment.date
-            );
-
-            const crossWeek = dates.some(
-                (date) => date < start || date >= end
             );
 
             const attributedCount = sale.lineItems.filter(
@@ -184,45 +186,13 @@ export async function GET(request: Request) {
                 })
             );
 
-            const allocatedProduction = technicians.reduce(
-                (sum, technician) =>
-                    sum + technician.production,
-                0
-            );
+            // Reuse the authoritative weekly snapshot validation.
+            // Both audit display and weekly confirmation must
+            // report the same financial reconciliation results.
 
-            const issues: string[] = [];
-
-            if (crossWeek) {
-                issues.push("VENTA_ENTRE_SEMANAS");
-            }
-
-            if (sale.commissions.length === 0) {
-                issues.push("SIN_ASIGNACION_PRODUCCION");
-            }
-
-            if (
-                attributionMode === "PARTIAL" ||
-                attributionMode === "NO_LINE_ITEMS"
-            ) {
-                issues.push("ATRIBUCION_INCOMPLETA");
-            }
-
-            if (allocatedProduction !== sale.finalTotal) {
-                issues.push("PRODUCCION_NO_CONCILIA");
-            }
-
-            if (
-                attributionMode === "ATTRIBUTED" &&
-                sale.lineItems.some(
-                    (item) =>
-                        !technicians.some(
-                            (technician) =>
-                                technician.employeeId === item.employeeId
-                        )
-                )
-            ) {
-                issues.push("TECNICA_SIN_PRODUCCION");
-            }
+            const issues = [
+                ...(snapshotIssuesBySale.get(sale.id) ?? []),
+            ];
 
             return {
                 saleId: sale.id,
