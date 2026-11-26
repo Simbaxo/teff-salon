@@ -1,6 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+
+import {
+  Search,
+  X,
+  ChevronRight,
+  UserRound,
+  MessageCircle,
+  RefreshCw,
+  Gift,
+  CalendarDays,
+  Copy,
+  CheckCircle,
+} from "lucide-react";
 
 type Customer = {
   id: number;
@@ -31,10 +46,8 @@ type MembershipDetail =
     }
   | {
       available: true;
-
       membershipStatus: string;
       programStatus: string;
-
       requiresOwnerReview: boolean;
 
       progress: {
@@ -42,13 +55,16 @@ type MembershipDetail =
         requiredStamps: number;
         remainingStamps: number;
         availableRewards: number;
+        progressPercent: number;
       };
 
       rewards: Reward[];
     };
 
+const ENROLLMENT_URL = "https://teffbeauty.com/rewards";
+
 function money(amount: number) {
-  return `$${amount.toLocaleString("es-CO")}`;
+  return `$${amount.toLocaleString("es-CO")} COP`;
 }
 
 function formatDate(value: string) {
@@ -58,6 +74,40 @@ function formatDate(value: string) {
     day: "numeric",
     timeZone: "America/Bogota",
   }).format(new Date(value));
+}
+
+function getWhatsAppUrl(phone: string | null) {
+  if (!phone) return null;
+
+  const normalized = phone.trim();
+
+  // Use only plausible international numbers.
+  // Never guess an international country code.
+
+  if (!/^\+[1-9]\d{7,14}$/.test(normalized)) {
+    return null;
+  }
+
+  return `https://wa.me/${normalized.slice(1)}`;
+}
+
+function MembershipBadge({ status }: { status: string | null | undefined }) {
+  const active = status === "ACTIVE";
+  const suspended = status === "SUSPENDED";
+
+  return (
+    <span
+      className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
+        active
+          ? "bg-green-100 text-green-800"
+          : suspended
+            ? "bg-amber-100 text-amber-800"
+            : "bg-neutral-100 text-neutral-600"
+      }`}
+    >
+      {active ? "Activa" : suspended ? "Suspendida" : "Sin membresía"}
+    </span>
+  );
 }
 
 export default function RewardsStaffClient() {
@@ -79,7 +129,11 @@ export default function RewardsStaffClient() {
 
   const [copied, setCopied] = useState(false);
 
-  // Debounced customer search.
+  const [refreshVersion, setRefreshVersion] = useState(0);
+
+  const selectedId = selected?.id ?? null;
+
+  // Customer search.
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,7 +145,6 @@ export default function RewardsStaffClient() {
 
     if (normalized.length < 2) {
       setSearching(false);
-
       return () => controller.abort();
     }
 
@@ -110,7 +163,7 @@ export default function RewardsStaffClient() {
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(data.error);
+          throw new Error(data.error || "Error de búsqueda.");
         }
 
         if (!controller.signal.aborted) {
@@ -135,16 +188,16 @@ export default function RewardsStaffClient() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, refreshVersion]);
 
-  // Load the selected customer's current balance.
+  // Selected customer membership.
 
   useEffect(() => {
     setDetail(null);
     setDetailError("");
     setCopied(false);
 
-    if (!selected) {
+    if (selectedId === null) {
       setLoadingDetail(false);
       return;
     }
@@ -156,7 +209,7 @@ export default function RewardsStaffClient() {
     async function loadMembership() {
       try {
         const response = await fetch(
-          `/api/loyalty/staff?customerId=${selected!.id}`,
+          `/api/loyalty/staff?customerId=${selectedId}`,
           {
             signal: controller.signal,
             cache: "no-store",
@@ -166,7 +219,7 @@ export default function RewardsStaffClient() {
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(data.error);
+          throw new Error(data.error || "Error de consulta.");
         }
 
         if (!controller.signal.aborted) {
@@ -190,45 +243,88 @@ export default function RewardsStaffClient() {
     void loadMembership();
 
     return () => controller.abort();
-  }, [selected]);
+  }, [selectedId, refreshVersion]);
 
   async function copyEnrollmentLink() {
     try {
-      const link = new URL("/rewards", window.location.origin).toString();
-
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(ENROLLMENT_URL);
 
       setCopied(true);
     } catch {
       setDetailError(
-        "No se pudo copiar el enlace. Abre la página de inscripción.",
+        "No se pudo copiar el enlace. Puedes abrir la página de inscripción.",
       );
     }
   }
 
+  function clearSearch() {
+    setQuery("");
+    setSelected(null);
+    setDetail(null);
+    setDetailError("");
+    setCopied(false);
+  }
+
+  const whatsappUrl = getWhatsAppUrl(selected?.phone ?? null);
+
+  const refreshedCustomer = customers.find(
+    (customer) => customer.id === selectedId,
+  );
+
+  const membershipStatus =
+    detail?.available === true
+      ? detail.membershipStatus
+      : detail?.available === false && detail.reason === "MEMBER_NOT_FOUND"
+        ? null
+        : (refreshedCustomer ?? selected)?.loyaltyMember?.status;
+
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
-      <section className="rounded-2xl border border-neutral-200 bg-white p-5">
+    <div className="grid items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      {/* Customer search */}
+
+      <section className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
         <h2 className="text-lg font-semibold">Buscar cliente</h2>
 
-        <p className="mt-1 text-sm text-neutral-500">
+        <p className="mt-1 text-xs text-neutral-600 sm:text-sm">
           Consulta por nombre o número de celular.
         </p>
 
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setSelected(null);
-          }}
-          placeholder="Nombre o celular"
-          aria-label="Buscar cliente"
-          className="mt-4 w-full rounded-xl border border-neutral-300 px-4 py-3 text-neutral-900"
-        />
+        <div className="relative mt-4">
+          <Search
+            size={19}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
+          />
+
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSelected(null);
+              setDetail(null);
+            }}
+            placeholder="Nombre o celular"
+            aria-label="Buscar cliente"
+            className="min-h-12 w-full rounded-xl border border-neutral-300 py-3 pl-10 pr-12 text-base text-neutral-900 outline-none focus:border-[#254F3B] [&::-webkit-search-cancel-button]:hidden"
+          />
+
+          {query && (
+            <button
+              type="button"
+              aria-label="Limpiar búsqueda"
+              onClick={clearSearch}
+              className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100"
+            >
+              <X size={18} />
+            </button>
+          )}
+        </div>
 
         {searching && (
-          <p className="mt-4 text-sm text-neutral-500">Buscando clientes...</p>
+          <p role="status" className="mt-4 text-sm text-neutral-500">
+            Buscando clientes...
+          </p>
         )}
 
         {searchError && (
@@ -251,146 +347,292 @@ export default function RewardsStaffClient() {
             <button
               key={customer.id}
               type="button"
-              onClick={() => setSelected(customer)}
-              className={`w-full rounded-xl border p-4 text-left transition ${
-                selected?.id === customer.id
+              onClick={() => {
+                setSelected(customer);
+                setDetail(null);
+
+                if (selectedId === customer.id) {
+                  setRefreshVersion((previous) => previous + 1);
+                }
+              }}
+              aria-pressed={selectedId === customer.id}
+              className={`w-full rounded-xl border p-3 text-left transition ${
+                selectedId === customer.id
                   ? "border-[#254F3B] bg-[#F0F4EE]"
                   : "border-neutral-200 hover:bg-neutral-50"
               }`}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold">{customer.name}</p>
-
-                  <p className="mt-1 text-xs text-neutral-500">
-                    {customer.phone || "Sin celular registrado"}
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-semibold">
+                    {customer.name}
                   </p>
+
+                  {customer.phone && (
+                    <p className="mt-1 break-all text-xs text-neutral-600">
+                      {customer.phone}
+                    </p>
+                  )}
+
+                  <div className="mt-2">
+                    <MembershipBadge status={customer.loyaltyMember?.status} />
+                  </div>
                 </div>
 
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-medium ${
-                    customer.loyaltyMember?.status === "ACTIVE"
-                      ? "bg-green-100 text-green-800"
-                      : "bg-neutral-100 text-neutral-600"
-                  }`}
-                >
-                  {customer.loyaltyMember?.status === "ACTIVE"
-                    ? "Activa"
-                    : customer.loyaltyMember?.status === "SUSPENDED"
-                      ? "Suspendida"
-                      : "Sin membresía"}
-                </span>
+                <ChevronRight
+                  size={18}
+                  className="mt-1 shrink-0 text-[#254F3B]"
+                />
               </div>
             </button>
           ))}
         </div>
       </section>
 
-      <section className="rounded-2xl border border-neutral-200 bg-white p-5">
+      {/* Customer details */}
+
+      <section className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
         {!selected ? (
-          <div className="py-12 text-center">
-            <p className="text-3xl text-[#254F3B]">✧</p>
+          <div className="py-10 text-center">
+            <Image
+              src="/images/brand/teff-emblem.png"
+              alt=""
+              width={48}
+              height={48}
+              className="mx-auto opacity-70"
+            />
 
-            <h2 className="mt-3 font-semibold">Selecciona un cliente</h2>
+            <h2 className="mt-4 font-semibold text-[#254F3B]">
+              Selecciona un cliente
+            </h2>
 
-            <p className="mt-2 text-sm text-neutral-500">
+            <p className="mt-2 text-sm text-neutral-600">
               Consulta su membresía y beneficios.
             </p>
           </div>
         ) : (
           <>
-            <h2 className="text-xl font-semibold">{selected.name}</h2>
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="min-w-0 break-words text-xl font-semibold">
+                {selected.name}
+              </h2>
 
-            <p className="mt-1 text-sm text-neutral-500">
-              {selected.phone || "Sin celular"}
-            </p>
+              <MembershipBadge status={membershipStatus} />
+            </div>
+
+            {/* Phone and WhatsApp shortcut */}
+
+            {selected.phone && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <p className="break-all text-sm text-neutral-600">
+                  {selected.phone}
+                </p>
+
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Abrir WhatsApp de ${selected.name}`}
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-800 hover:bg-green-100"
+                  >
+                    <MessageCircle size={17} />
+                    WhatsApp
+                  </a>
+                )}
+              </div>
+            )}
+
+            {/* Customer actions */}
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+              <Link
+                href={`/staff/customers/${selected.id}`}
+                className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[#254F3B] hover:underline"
+              >
+                <UserRound size={17} />
+                Ver perfil del cliente
+              </Link>
+
+              <button
+                type="button"
+                disabled={loadingDetail || searching}
+                onClick={() => setRefreshVersion((previous) => previous + 1)}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-xs font-medium text-[#254F3B] disabled:opacity-50"
+              >
+                <RefreshCw
+                  size={16}
+                  className={loadingDetail ? "animate-spin" : ""}
+                />
+                Actualizar
+              </button>
+            </div>
 
             {loadingDetail && (
-              <p className="mt-5 text-sm text-neutral-500">
+              <p role="status" className="mt-5 text-sm text-neutral-600">
                 Consultando membresía...
               </p>
             )}
 
             {detailError && (
-              <p role="alert" className="mt-4 text-sm text-red-700">
+              <p
+                role="alert"
+                className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+              >
                 {detailError}
               </p>
             )}
+
+            {/* Customer without membership */}
 
             {!loadingDetail && detail?.available === false && (
               <div className="mt-5 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
                 <p className="font-medium">{detail.message}</p>
 
-                {detail.reason === "MEMBER_NOT_FOUND" &&
-                  !selected.loyaltyMember && (
-                    <>
-                      <p className="mt-3 text-sm leading-relaxed text-neutral-600">
-                        Comparte el enlace de inscripción con el cliente para
-                        que pueda aceptar los términos y verificar su propio
-                        celular.
+                {detail.reason === "MEMBER_NOT_FOUND" && !membershipStatus && (
+                  <>
+                    <p className="mt-3 text-sm leading-relaxed text-neutral-600">
+                      Invita al cliente a formar parte de TEFF Rewards. El
+                      cliente debe aceptar los términos y verificar su celular
+                      desde su propio dispositivo.
+                    </p>
+
+                    <div className="mt-4 rounded-xl border border-[#D6DDCF] bg-white p-4 text-center">
+                      <Image
+    src="/images/brand/teff-rewards-qr.png"
+    alt="Código QR de inscripción en TEFF Rewards"
+    width={220}
+    height={220}
+    className="mx-auto h-48 w-48 rounded-lg bg-white"
+  />
+
+  <p className="mt-3 text-sm font-semibold text-[#254F3B]">
+    Escanea para inscribirte
+  </p>
+
+  <p className="mt-1 text-xs text-neutral-600">
+    Desde la cámara de tu celular.
+  </p>
+
+                      <p className="mt-3 font-medium text-[#254F3B]">
+                        Inscripción en TEFF Rewards
                       </p>
 
-                      <button
-                        type="button"
-                        onClick={copyEnrollmentLink}
-                        className="mt-4 w-full rounded-xl bg-[#254F3B] px-4 py-3 text-sm font-semibold text-white"
-                      >
-                        {copied
-                          ? "✓ Enlace copiado"
-                          : "Copiar enlace de inscripción"}
-                      </button>
+                      <p className="mt-2 break-all text-xs text-neutral-600">
+                        {ENROLLMENT_URL}
+                      </p>
+                    </div>
 
-                      <a
-                        href="/rewards"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-3 block text-center text-sm font-medium text-[#254F3B] underline"
-                      >
-                        Abrir página de inscripción
-                      </a>
-                    </>
-                  )}
+                    <button
+                      type="button"
+                      onClick={copyEnrollmentLink}
+                      className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#254F3B] px-4 py-3 text-sm font-medium text-white"
+                    >
+                      {copied ? <CheckCircle size={18} /> : <Copy size={18} />}
+
+                      {copied
+                        ? "Enlace copiado"
+                        : "Copiar enlace de inscripción"}
+                    </button>
+
+                    <a
+                      href={ENROLLMENT_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 block text-center text-sm font-medium text-[#254F3B] underline"
+                    >
+                      Abrir página de inscripción
+                    </a>
+                  </>
+                )}
               </div>
             )}
 
+            {/* Active customer benefits */}
+
             {!loadingDetail && detail?.available === true && (
               <div className="mt-5 space-y-5">
-                <div className="rounded-xl bg-[#F0F4EE] p-4">
-                  <div className="flex items-center justify-between">
-                    <p className="font-semibold text-[#254F3B]">
-                      Sellos acumulados
-                    </p>
+                <div className="rounded-2xl border border-[#BEAC82] bg-[#254F3B] p-4 text-white">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm font-medium">Sellos acumulados</p>
 
-                    <p className="font-semibold text-[#254F3B]">
+                    <p className="text-xl font-semibold text-[#E8D3A0]">
                       {detail.progress.availableStamps}/
                       {detail.progress.requiredStamps}
                     </p>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap justify-center gap-3">
+                  <div className="mt-5 flex flex-wrap justify-center gap-2">
                     {Array.from(
                       {
                         length: Math.min(detail.progress.requiredStamps, 20),
                       },
-                      (_, index) => (
-                        <div
-                          key={index}
-                          className={`flex h-11 w-11 items-center justify-center rounded-full border text-lg ${
-                            index < detail.progress.availableStamps
-                              ? "border-[#254F3B] bg-[#254F3B] text-[#E8D3A0]"
-                              : "border-[#BAC6B9] bg-white text-neutral-400"
-                          }`}
-                        >
-                          {index < detail.progress.availableStamps ? "✓" : "✧"}
-                        </div>
-                      ),
+                      (_, index) => {
+                        const filled = index < detail.progress.availableStamps;
+
+                        return (
+                          <div
+                            key={index}
+                            role="img"
+                            aria-label={`Sello ${index + 1}: ${
+                              filled ? "acumulado" : "pendiente"
+                            }`}
+                            className={`flex h-10 w-10 items-center justify-center rounded-full border ${
+                              filled
+                                ? "border-[#E8D3A0] bg-[#E8D3A0]"
+                                : "border-[#829986] bg-transparent"
+                            }`}
+                          >
+                            <Image
+                              src={
+                                filled
+                                  ? "/images/brand/teff-emblem.png"
+                                  : "/images/brand/teff-emblem-gold.png"
+                              }
+                              alt=""
+                              width={27}
+                              height={27}
+                              className={
+                                filled
+                                  ? "object-contain"
+                                  : "object-contain opacity-40"
+                              }
+                            />
+                          </div>
+                        );
+                      },
                     )}
                   </div>
 
-                  <p className="mt-4 text-center text-xs text-neutral-600">
+                  <div
+                    role="progressbar"
+                    aria-label="Progreso de fidelidad"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={detail.progress.progressPercent}
+                    className="mt-5 h-1.5 overflow-hidden rounded-full bg-[#193C2D]"
+                  >
+                    <div
+                      className="h-full rounded-full bg-[#E8D3A0]"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(0, detail.progress.progressPercent),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+
+                  <p className="mt-4 text-center text-xs text-white/85">
                     Sellos restantes: {detail.progress.remainingStamps}
                   </p>
                 </div>
+
+                {detail.programStatus === "PAUSED" && (
+                  <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+                    El programa está temporalmente pausado.
+                  </p>
+                )}
 
                 {detail.requiresOwnerReview && (
                   <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
@@ -398,52 +640,75 @@ export default function RewardsStaffClient() {
                   </p>
                 )}
 
-                <h3 className="font-semibold">Recompensas</h3>
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-semibold text-[#254F3B]">Recompensas</h3>
+
+                  <span className="text-xs text-neutral-600">
+                    {detail.progress.availableRewards}{" "}
+                    {detail.progress.availableRewards === 1
+                      ? "disponible"
+                      : "disponibles"}
+                  </span>
+                </div>
 
                 {detail.rewards.length === 0 && (
-                  <p className="text-sm text-neutral-500">
+                  <p className="rounded-xl bg-neutral-50 p-4 text-center text-sm text-neutral-600">
                     No hay recompensas registradas.
                   </p>
                 )}
 
                 {detail.rewards.map((reward) => (
-                  <div
+                  <article
                     key={reward.id}
-                    className="rounded-xl border border-[#D6DDCF] bg-[#FAF9F5] p-4"
+                    className="rounded-xl border border-[#DDD0B3] bg-[#F3EBDD] p-4"
                   >
-                    <p className="text-xs font-medium text-neutral-500">
-                      {reward.type === "WELCOME"
-                        ? "BIENVENIDA"
-                        : "RECOMPENSA DE FIDELIDAD"}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 text-[#806330]">
+                      <p className="text-xs font-medium">
+                        {reward.type === "WELCOME" ? "BIENVENIDA" : "FIDELIDAD"}
+                      </p>
 
-                    <p className="mt-2 text-2xl font-bold text-[#254F3B]">
+                      <Gift size={23} />
+                    </div>
+
+                    <p className="mt-3 text-2xl font-semibold text-[#254F3B]">
                       {reward.discountPercent}% de descuento
                     </p>
 
-                    <p className="mt-2 text-sm text-neutral-600">
+                    <p className="mt-2 text-sm text-neutral-700">
                       Hasta {money(reward.maximumDiscount)}
                     </p>
 
-                    <p className="text-sm text-neutral-600">
+                    <p className="mt-1 text-sm text-neutral-700">
                       Compra mínima: {money(reward.minimumPurchase)}
                     </p>
 
-                    <p className="mt-2 text-xs text-neutral-500">
-                      Vence: {formatDate(reward.expiresAt)}
-                    </p>
+                    <div className="mt-3 space-y-3 border-t border-[#DDD0B3] pt-3">
+                      <div className="flex items-center gap-2 text-[#675331]">
+                        <CalendarDays size={16} />
 
-                    <p className="mt-2 text-sm font-medium text-[#254F3B]">
-                      {reward.status === "AVAILABLE"
-                        ? "Disponible"
-                        : reward.status === "REQUIRES_REVIEW"
-                          ? "Requiere revisión"
-                          : "No elegible"}
-                    </p>
-                  </div>
+                        <p className="text-xs">
+                          Vence: {formatDate(reward.expiresAt)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-[#254F3B]">
+                        {reward.status === "AVAILABLE" && (
+                          <CheckCircle size={17} />
+                        )}
+
+                        <p className="text-sm font-medium">
+                          {reward.status === "AVAILABLE"
+                            ? "Disponible"
+                            : reward.status === "REQUIRES_REVIEW"
+                              ? "Requiere revisión"
+                              : "No elegible"}
+                        </p>
+                      </div>
+                    </div>
+                  </article>
                 ))}
 
-                <p className="text-xs text-neutral-500">
+                <p className="text-xs leading-relaxed text-neutral-600">
                   La elegibilidad final de cada recompensa se confirma durante
                   el cobro.
                 </p>

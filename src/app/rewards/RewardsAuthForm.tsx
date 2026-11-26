@@ -3,6 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 
+import { useLanguage } from "@/context/LanguageContext";
+
 type Props = {
   termsVersion: string;
   privacyPolicyVersion: string;
@@ -22,13 +24,116 @@ type AuthResult = {
   message?: string;
   challengeId?: string;
   expiresAt?: string;
-  welcomeRewardIssued?: boolean;
 };
+
+const englishErrors: Record<string, string> = {
+  INVALID_PHONE: "Enter a valid mobile number.",
+
+  INVALID_NAME: "Enter your full name.",
+
+  CONSENT_REQUIRED: "Please accept the terms and privacy policy.",
+
+  INVALID_CONSENT: "Your consent information is invalid.",
+
+  RESEND_TOO_SOON: "Please wait before requesting another code.",
+
+  VERIFICATION_RATE_LIMIT:
+    "Too many verification requests. Please try again later.",
+
+  VERIFICATION_EXPIRED: "Your code has expired. Request a new one.",
+
+  VERIFICATION_LOCKED: "You have reached the maximum number of attempts.",
+
+  INVALID_VERIFICATION_CODE: "The verification code is incorrect.",
+
+  INVALID_VERIFICATION: "Request a new verification code.",
+
+  MEMBER_ALREADY_ENROLLED:
+    "You already have a TEFF Rewards membership. Please sign in.",
+
+  MEMBER_NOT_FOUND: "You do not have a TEFF Rewards membership yet.",
+
+  PROGRAM_INACTIVE: "TEFF Rewards is currently unavailable.",
+
+  REQUIRES_OWNER_REVIEW:
+    "Your membership requires review. Please contact TEFF.",
+
+  VERIFICATION_DELIVERY_FAILED:
+    "We couldn't send your verification code. Please try again later.",
+
+  POLICY_VERSION_CHANGED:
+    "Our terms have changed. Refresh the page and review them again.",
+
+  CONCURRENT_REQUEST: "Please try again in a few seconds.",
+};
+
+function GiftIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="25"
+      height="25"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="mx-auto"
+    >
+      <rect x="3" y="8" width="18" height="4" rx="1" />
+      <path d="M5 12v9h14v-9M12 8v13" />
+      <path d="M12 8H7.5A2.5 2.5 0 1 1 10 5.5L12 8Z" />
+      <path d="M12 8h4.5A2.5 2.5 0 1 0 14 5.5L12 8Z" />
+    </svg>
+  );
+}
+
+function SparkleIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="25"
+      height="25"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+      className="mx-auto"
+    >
+      <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2Z" />
+    </svg>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 3L21 7V12C21 17 16 21 12 22C8 21 3 17 3 12V7L12 3Z" />
+      <path d="M8 12L11 15L16 9" />
+    </svg>
+  );
+}
 
 export default function RewardsAuthForm({
   termsVersion,
   privacyPolicyVersion,
 }: Props) {
+  const { language } = useLanguage();
+
+  const es = language === "es";
+
   const [mode, setMode] = useState<AuthMode>("enroll");
 
   const [name, setName] = useState("");
@@ -43,14 +148,12 @@ export default function RewardsAuthForm({
   const [challenge, setChallenge] = useState<Challenge | null>(null);
 
   const [code, setCode] = useState("");
-
   const [loading, setLoading] = useState(false);
-
   const [error, setError] = useState("");
 
-  const [authenticated, setAuthenticated] = useState(false);
-
-  const [welcomeRewardIssued, setWelcomeRewardIssued] = useState(false);
+  function t(spanish: string, english: string) {
+    return es ? spanish : english;
+  }
 
   async function sendRequest(
     body: Record<string, unknown>,
@@ -68,19 +171,22 @@ export default function RewardsAuthForm({
       body: JSON.stringify(body),
     });
 
-    const result = await response.json();
+    const result: AuthResult = await response.json();
 
     if (!response.ok || !result.success) {
-      throw new Error(result.message || "No se pudo completar la solicitud.");
+      throw new Error(
+        es
+          ? result.message || "No se pudo completar la solicitud."
+          : englishErrors[result.reason ?? ""] ||
+              "We couldn't complete your request. Please try again.",
+      );
     }
 
     return result;
   }
 
   function changeMode(nextMode: AuthMode) {
-    if (loading) {
-      return;
-    }
+    if (loading) return;
 
     setMode(nextMode);
     setChallenge(null);
@@ -89,18 +195,22 @@ export default function RewardsAuthForm({
   }
 
   async function requestCode() {
-    if (loading) {
-      return;
-    }
+    if (loading) return;
 
     if (mode === "enroll") {
       if (name.trim().length < 2) {
-        setError("Ingresa tu nombre completo.");
+        setError(t("Ingresa tu nombre completo.", "Enter your full name."));
+
         return;
       }
 
       if (!acceptedTerms || !acceptedPrivacyPolicy) {
-        setError("Debes aceptar los términos y la política de privacidad.");
+        setError(
+          t(
+            "Debes aceptar los términos y la política de privacidad.",
+            "Please accept the terms and privacy policy.",
+          ),
+        );
 
         return;
       }
@@ -109,7 +219,8 @@ export default function RewardsAuthForm({
     const submittedPhone = phone.trim();
 
     if (!submittedPhone) {
-      setError("Ingresa tu número de celular.");
+      setError(t("Ingresa tu número de celular.", "Enter your mobile number."));
+
       return;
     }
 
@@ -123,7 +234,12 @@ export default function RewardsAuthForm({
       });
 
       if (!result.challengeId || !result.expiresAt) {
-        throw new Error("No se pudo iniciar la verificación.");
+        throw new Error(
+          t(
+            "No se pudo iniciar la verificación.",
+            "We couldn't start verification.",
+          ),
+        );
       }
 
       setChallenge({
@@ -135,7 +251,9 @@ export default function RewardsAuthForm({
       setCode("");
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "No se pudo enviar el código.",
+        error instanceof Error
+          ? error.message
+          : t("No se pudo enviar el código.", "We couldn't send your code."),
       );
     } finally {
       setLoading(false);
@@ -143,12 +261,16 @@ export default function RewardsAuthForm({
   }
 
   async function verifyCode() {
-    if (loading || !challenge) {
-      return;
-    }
+    if (loading || !challenge) return;
 
     if (!/^\d{6}$/.test(code)) {
-      setError("Ingresa los 6 dígitos del código.");
+      setError(
+        t(
+          "Ingresa los 6 dígitos del código.",
+          "Enter the six-digit verification code.",
+        ),
+      );
+
       return;
     }
 
@@ -156,7 +278,7 @@ export default function RewardsAuthForm({
     setError("");
 
     try {
-      const result = await sendRequest({
+      await sendRequest({
         action: mode === "enroll" ? "ENROLL" : "LOGIN",
 
         challengeId: challenge.challengeId,
@@ -175,45 +297,15 @@ export default function RewardsAuthForm({
           : {}),
       });
 
-      setWelcomeRewardIssued(result.welcomeRewardIssued === true);
-
-      // Reload the portal using the authenticated
-      // HttpOnly customer session.
       window.location.replace("/rewards");
-      setChallenge(null);
-      setCode("");
     } catch (error) {
       setError(
         error instanceof Error
           ? error.message
-          : "No se pudo verificar el código.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function logout() {
-    if (loading) {
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-
-    try {
-      await sendRequest({
-        action: "LOGOUT",
-      });
-
-      setAuthenticated(false);
-      setWelcomeRewardIssued(false);
-      setChallenge(null);
-      setCode("");
-      setMode("login");
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "No se pudo cerrar la sesión.",
+          : t(
+              "No se pudo verificar el código.",
+              "We couldn't verify your code.",
+            ),
       );
     } finally {
       setLoading(false);
@@ -221,146 +313,132 @@ export default function RewardsAuthForm({
   }
 
   const inputClassName =
-    "mt-2 w-full rounded-xl border border-[#D6DDCF] bg-white px-4 py-3 text-neutral-900 outline-none focus:border-[#254F3B] disabled:opacity-60";
+    "mt-2 w-full rounded-xl border border-[#D6DDCF] bg-white px-4 py-3 text-base text-neutral-900 outline-none focus:border-[#254F3B] focus:ring-1 focus:ring-[#254F3B] disabled:opacity-60";
 
   const buttonClassName =
-    "w-full rounded-xl bg-[#254F3B] px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-[#1B3D2D] disabled:cursor-not-allowed disabled:opacity-50";
-
-  if (authenticated) {
-    return (
-      <section className="mt-6 rounded-2xl border border-[#D6DDCF] bg-white p-6 text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#254F3B] text-3xl text-[#E8D3A0]">
-          ✓
-        </div>
-
-        <h2 className="mt-4 text-2xl font-semibold text-[#254F3B]">
-          {mode === "enroll"
-            ? "¡Bienvenida a TEFF Rewards!"
-            : "¡Qué bueno tenerte de vuelta!"}
-        </h2>
-
-        <p className="mt-3 text-sm text-neutral-600">
-          Tu sesión se ha iniciado correctamente.
-        </p>
-
-        {welcomeRewardIssued && (
-          <div className="mt-5 rounded-xl bg-[#F3EBDD] p-5">
-            <p className="text-sm font-medium text-[#96753E]">
-              REGALO DE BIENVENIDA
-            </p>
-
-            <p className="mt-2 text-4xl font-bold text-[#254F3B]">10%</p>
-
-            <p className="mt-2 text-sm text-neutral-600">
-              Hasta $20.000 de descuento en una compra elegible. Aplican
-              términos y condiciones.
-            </p>
-          </div>
-        )}
-
-        <Link href="/book" className={`mt-6 block ${buttonClassName}`}>
-          Reservar mi próxima cita
-        </Link>
-
-        <button
-          type="button"
-          disabled={loading}
-          onClick={logout}
-          className="mt-5 text-sm text-neutral-500 underline"
-        >
-          Cerrar sesión
-        </button>
-
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
-            {error}
-          </p>
-        )}
-      </section>
-    );
-  }
+    "min-h-12 w-full rounded-xl bg-[#254F3B] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#1B3D2D] disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
-    <div className="space-y-5">
-      <div className="-mt-5 grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-[#D6DDCF] bg-[#F0F2E9] p-4 text-center shadow-sm">
-          <p className="text-2xl">🎁</p>
+    <div className="space-y-4">
+      {/* Promotional benefits */}
+      <div className="-mt-4 grid grid-cols-2 gap-3">
+        <article className="rounded-2xl border border-[#D6DDCF] bg-[#F0F2E9] p-3 text-center text-[#254F3B] sm:p-4">
+          <GiftIcon />
 
-          <p className="mt-2 text-3xl font-bold text-[#254F3B]">10%</p>
+          <p className="mt-2 font-serif text-4xl">10%</p>
 
-          <p className="mt-2 text-xs leading-relaxed text-[#254F3B]">
-            De bienvenida para clientes nuevos elegibles
+          <p className="mt-1 text-sm font-semibold">
+            {t("Bienvenida", "Welcome reward")}
           </p>
-        </div>
 
-        <div className="rounded-2xl border border-[#E6DBC6] bg-[#F3EBDD] p-4 text-center shadow-sm">
-          <p className="text-2xl">✧</p>
-
-          <p className="mt-2 text-3xl font-bold text-[#96753E]">20%</p>
-
-          <p className="mt-2 text-xs leading-relaxed text-[#675331]">
-            Al completar 5 sellos
+          <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+            {t("Clientes nuevos elegibles", "Eligible new customers")}
           </p>
-        </div>
+
+          <p className="mt-2 text-xs font-medium">
+            {t("Hasta", "Up to")} $20.000 COP
+          </p>
+        </article>
+
+        <article className="rounded-2xl border border-[#E6DBC6] bg-[#F3EBDD] p-3 text-center text-[#806330] sm:p-4">
+          <SparkleIcon />
+
+          <p className="mt-2 font-serif text-4xl">20%</p>
+
+          <p className="mt-1 text-sm font-semibold">
+            {t("Fidelidad", "Loyalty reward")}
+          </p>
+
+          <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+            {t("Al completar 5 sellos", "Collect 5 stamps")}
+          </p>
+
+          <p className="mt-2 text-xs font-medium">
+            {t("Hasta", "Up to")} $40.000 COP
+          </p>
+        </article>
       </div>
 
-      <section className="rounded-2xl border border-[#D6DDCF] bg-white p-5 shadow-sm">
+      <p className="px-2 text-center text-xs leading-relaxed text-neutral-600">
+        {t(
+          "Compra mínima elegible de $60.000 COP para utilizar cada recompensa.",
+          "Minimum eligible purchase of COP $60,000 to redeem each reward.",
+        )}{" "}
+        <Link
+          href="/rewards/terminos"
+          className="font-medium text-[#254F3B] underline"
+        >
+          {t("Aplican términos y condiciones.", "Terms and conditions apply.")}
+        </Link>
+      </p>
+
+      {/* Enrollment and login */}
+      <section className="rounded-2xl border border-[#D6DDCF] bg-white p-4 shadow-sm sm:p-6">
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F0F2E9] p-1">
           <button
             type="button"
             disabled={loading}
+            aria-pressed={mode === "enroll"}
             onClick={() => changeMode("enroll")}
-            className={`rounded-lg px-3 py-2.5 text-sm font-semibold ${
+            className={`min-h-11 rounded-lg px-2 py-2 text-sm font-medium ${
               mode === "enroll" ? "bg-[#254F3B] text-white" : "text-[#254F3B]"
             }`}
           >
-            Inscribirme
+            {t("Inscribirme", "Join now")}
           </button>
 
           <button
             type="button"
             disabled={loading}
+            aria-pressed={mode === "login"}
             onClick={() => changeMode("login")}
-            className={`rounded-lg px-3 py-2.5 text-sm font-semibold ${
+            className={`min-h-11 rounded-lg px-2 py-2 text-sm font-medium ${
               mode === "login" ? "bg-[#254F3B] text-white" : "text-[#254F3B]"
             }`}
           >
-            Ya soy miembro
+            {t("Ya soy miembro", "Sign in")}
           </button>
         </div>
 
         {!challenge ? (
           <form
-            className="mt-6 space-y-5"
+            className="mt-5 space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
               void requestCode();
             }}
           >
-            <div>
-              <h2 className="text-xl font-semibold text-[#254F3B]">
+            <div className="pb-1 text-center">
+              <h2 className="font-serif text-2xl text-[#254F3B] sm:text-3xl">
                 {mode === "enroll"
-                  ? "¡Únete a TEFF Rewards!"
-                  : "Ingresa a tu tarjeta"}
+                  ? t("Sé parte de TEFF.", "Be part of TEFF.")
+                  : t("Bienvenido de nuevo.", "Welcome back.")}
               </h2>
 
-              <p className="mt-2 text-sm text-neutral-500">
+              <p className="mt-2 text-sm text-neutral-600">
                 {mode === "enroll"
-                  ? "Cada visita te acerca a tu próxima recompensa."
-                  : "Accede de forma segura con tu celular."}
+                  ? t(
+                      "Cada visita tiene su recompensa.",
+                      "Every visit brings its rewards.",
+                    )
+                  : t(
+                      "Accede a tus recompensas con tu celular.",
+                      "Access your rewards with your mobile number.",
+                    )}
               </p>
             </div>
 
             {mode === "enroll" && (
               <label className="block text-sm font-medium">
-                Nombre completo
+                {t("Nombre completo", "Full name")}
+
                 <input
                   className={inputClassName}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   autoComplete="name"
                   maxLength={100}
-                  placeholder="Tu nombre completo"
+                  placeholder={t("Tu nombre completo", "Your full name")}
                   required
                   disabled={loading}
                 />
@@ -368,7 +446,8 @@ export default function RewardsAuthForm({
             )}
 
             <label className="block text-sm font-medium">
-              Número de celular
+              {t("Número de celular", "Mobile number")}
+
               <input
                 className={inputClassName}
                 type="tel"
@@ -381,9 +460,12 @@ export default function RewardsAuthForm({
                 required
                 disabled={loading}
               />
-              <span className="mt-2 block text-xs text-neutral-500">
-                Puedes usar un número colombiano o internacional con código de
-                país.
+
+              <span className="mt-2 block text-xs leading-relaxed text-neutral-600">
+                {t(
+                  "Puedes usar un número colombiano o internacional con código de país.",
+                  "Use a Colombian or international number with its country code.",
+                )}
               </span>
             </label>
 
@@ -400,15 +482,19 @@ export default function RewardsAuthForm({
                   />
 
                   <span>
-                    Acepto los{" "}
+                    {t("Acepto los", "I accept the")}{" "}
                     <Link
                       href="/rewards/terminos"
                       target="_blank"
+                      rel="noopener noreferrer"
                       className="font-medium text-[#254F3B] underline"
                     >
-                      términos y condiciones
+                      {t(
+                        "términos y condiciones",
+                        "terms and conditions (Spanish)",
+                      )}
                     </Link>{" "}
-                    de TEFF Rewards.
+                    {t("de TEFF Rewards.", "of TEFF Rewards.")}
                   </span>
                 </label>
 
@@ -425,13 +511,17 @@ export default function RewardsAuthForm({
                   />
 
                   <span>
-                    Acepto la{" "}
+                    {t("Acepto la", "I accept the")}{" "}
                     <Link
                       href="/privacidad"
                       target="_blank"
+                      rel="noopener noreferrer"
                       className="font-medium text-[#254F3B] underline"
                     >
-                      política de tratamiento de datos personales.
+                      {t(
+                        "política de tratamiento de datos personales.",
+                        "privacy policy (Spanish).",
+                      )}
                     </Link>
                   </span>
                 </label>
@@ -448,8 +538,10 @@ export default function RewardsAuthForm({
                   />
 
                   <span>
-                    Deseo recibir novedades y beneficios por WhatsApp
-                    (opcional).
+                    {t(
+                      "Deseo recibir novedades y beneficios por WhatsApp (opcional).",
+                      "I would like to receive news and exclusive offers via WhatsApp (optional).",
+                    )}
                   </span>
                 </label>
               </div>
@@ -460,31 +552,39 @@ export default function RewardsAuthForm({
               className={buttonClassName}
               disabled={loading}
             >
-              {loading ? "Enviando código..." : "Enviar código de verificación"}
+              {loading
+                ? t("Enviando código...", "Sending code...")
+                : t("Enviar código de verificación", "Send verification code")}
             </button>
           </form>
         ) : (
           <form
-            className="mt-6 space-y-5"
+            className="mt-5 space-y-5"
             onSubmit={(event) => {
               event.preventDefault();
               void verifyCode();
             }}
           >
             <div className="text-center">
-              <p className="text-3xl">🔐</p>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F0F2E9] text-[#254F3B]">
+                <ShieldIcon />
+              </div>
 
-              <h2 className="mt-3 text-xl font-semibold text-[#254F3B]">
-                Verifica tu celular
+              <h2 className="mt-3 font-serif text-2xl text-[#254F3B]">
+                {t("Verifica tu celular.", "Verify your number.")}
               </h2>
 
               <p className="mt-2 text-sm text-neutral-600">
-                Ingresa el código enviado al número que registraste.
+                {t(
+                  "Ingresa el código enviado al número que registraste.",
+                  "Enter the code sent to your registered mobile number.",
+                )}
               </p>
             </div>
 
             <label className="block text-center text-sm font-medium">
-              Código de verificación
+              {t("Código de verificación", "Verification code")}
+
               <input
                 className="mt-3 w-full rounded-xl border border-[#D6DDCF] px-3 py-4 text-center text-3xl font-semibold tracking-[0.35em] text-[#254F3B] outline-none focus:border-[#254F3B]"
                 value={code}
@@ -501,8 +601,11 @@ export default function RewardsAuthForm({
               />
             </label>
 
-            <p className="text-center text-xs text-neutral-500">
-              El código tiene una vigencia de 5 minutos.
+            <p className="text-center text-xs text-neutral-600">
+              {t(
+                "El código tiene una vigencia de 5 minutos.",
+                "Your code is valid for 5 minutes.",
+              )}
             </p>
 
             <button
@@ -510,16 +613,18 @@ export default function RewardsAuthForm({
               className={buttonClassName}
               disabled={loading || code.length !== 6}
             >
-              {loading ? "Verificando..." : "Verificar código"}
+              {loading
+                ? t("Verificando...", "Verifying...")
+                : t("Verificar código", "Verify code")}
             </button>
 
             <button
               type="button"
               disabled={loading}
               onClick={requestCode}
-              className="block w-full text-center text-sm font-medium text-[#254F3B] underline"
+              className="block min-h-11 w-full text-center text-sm font-medium text-[#254F3B] underline"
             >
-              Reenviar código
+              {t("Reenviar código", "Resend code")}
             </button>
 
             <button
@@ -530,9 +635,9 @@ export default function RewardsAuthForm({
                 setCode("");
                 setError("");
               }}
-              className="block w-full text-center text-xs text-neutral-500"
+              className="block min-h-11 w-full text-center text-xs text-neutral-600"
             >
-              Cambiar número de celular
+              {t("Cambiar número de celular", "Change mobile number")}
             </button>
           </form>
         )}
@@ -546,9 +651,13 @@ export default function RewardsAuthForm({
           </div>
         )}
 
-        <p className="mt-5 text-center text-xs text-neutral-500">
-          🔒 Acceso seguro sin contraseña
-        </p>
+        <div className="mt-4 flex items-center justify-center gap-2 text-[#254F3B]">
+          <ShieldIcon />
+
+          <p className="text-xs text-neutral-600">
+            {t("Acceso seguro sin contraseña", "Secure, password-free access")}
+          </p>
+        </div>
       </section>
     </div>
   );

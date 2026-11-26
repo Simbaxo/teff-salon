@@ -1,9 +1,12 @@
 "use client";
 
-import RewardsPreferences from "./RewardsPreferences";
-
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+
+import { useLanguage } from "@/context/LanguageContext";
+
+import RewardsPreferences from "./RewardsPreferences";
 
 type DigitalCard = {
   customer: {
@@ -69,25 +72,70 @@ type Props = {
   onLogout: () => Promise<void>;
 };
 
-function money(amount: number) {
-  return `$${amount.toLocaleString("es-CO")}`;
-}
+const englishActivity: Record<string, string> = {
+  MEMBER_ENROLLED: "Joined TEFF Rewards",
+  STAMP_EARNED: "New stamp earned",
+  STAMP_EXPIRED: "Stamp expired",
+  STAMP_REVERSED: "Stamp adjusted",
+  STAMP_RECOVERED: "Stamp restored",
+  REWARD_ISSUED: "New reward unlocked",
+  REWARD_REDEEMED: "Reward redeemed",
+  REWARD_EXPIRED: "Reward expired",
+  REWARD_REVOKED: "Reward adjusted",
+  REWARD_RESTORED: "Reward restored",
+  REDEMPTION_REVERSED: "Redemption corrected",
+};
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("es-CO", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "America/Bogota",
-  }).format(new Date(value));
-}
+function RewardIcon({
+  type = "gift",
+  size = 24,
+}: {
+  type?: "gift" | "calendar" | "check" | "refresh";
+  size?: number;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {type === "gift" && (
+        <>
+          <rect x="3" y="8" width="18" height="4" rx="1" />
+          <path d="M5 12v9h14v-9M12 8v13" />
+          <path d="M12 8H7.5A2.5 2.5 0 1 1 10 5.5L12 8Z" />
+          <path d="M12 8h4.5A2.5 2.5 0 1 0 14 5.5L12 8Z" />
+        </>
+      )}
 
-function activityIcon(type: string) {
-  if (type.startsWith("STAMP")) return "✧";
-  if (type.startsWith("REWARD")) return "🎁";
-  if (type === "MEMBER_ENROLLED") return "✓";
+      {type === "calendar" && (
+        <>
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M16 3v4M8 3v4M3 10h18" />
+        </>
+      )}
 
-  return "↻";
+      {type === "check" && (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M8 12l3 3 5-6" />
+        </>
+      )}
+
+      {type === "refresh" && (
+        <>
+          <path d="M20 7v5h-5" />
+          <path d="M19.5 11a8 8 0 1 0-2 7" />
+        </>
+      )}
+    </svg>
+  );
 }
 
 export default function RewardsDigitalCard({
@@ -95,8 +143,12 @@ export default function RewardsDigitalCard({
   onRefresh,
   onLogout,
 }: Props) {
+  const { language } = useLanguage();
+
+  const es = language === "es";
+
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
 
   const {
     customer,
@@ -108,53 +160,114 @@ export default function RewardsDigitalCard({
     activity,
   } = card;
 
+  function t(spanish: string, english: string) {
+    return es ? spanish : english;
+  }
+
+  function money(amount: number) {
+    return `$${amount.toLocaleString(es ? "es-CO" : "en-US")} COP`;
+  }
+
+  function formatDate(value: string) {
+    return new Intl.DateTimeFormat(es ? "es-CO" : "en-US", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "America/Bogota",
+    }).format(new Date(value));
+  }
+
+  function progressMessage() {
+    if (permissions.milestoneIssuancePending) {
+      return t(
+        "Tu próxima recompensa está pendiente de confirmación.",
+        "Your next reward is awaiting confirmation.",
+      );
+    }
+
+    if (!permissions.canEarnStamps) {
+      return t(
+        "La acumulación de sellos no está disponible actualmente.",
+        "Stamp collection is currently unavailable.",
+      );
+    }
+
+    const remaining = progress.remainingStamps;
+    const discount = program.nextRewardDiscountPercent;
+
+    if (remaining === 1) {
+      return t(
+        `¡Solo te falta 1 sello para tu próximo ${discount}% de descuento!`,
+        `Just 1 more stamp until your next ${discount}% reward!`,
+      );
+    }
+
+    return t(
+      `Estás a ${remaining} sellos de tu próximo ${discount}% de descuento.`,
+      `You're ${remaining} stamps away from your next ${discount}% reward.`,
+    );
+  }
+
   async function performAction(action: () => Promise<void>) {
     if (busy) return;
 
     setBusy(true);
-    setError("");
+    setError(false);
 
     try {
       await action();
     } catch {
-      setError("No se pudo completar la solicitud. Intenta nuevamente.");
+      setError(true);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-6 pb-4">
+    <div className="space-y-5 pb-4">
       {/* Personalized membership card */}
-      <section className="-mt-5 overflow-hidden rounded-3xl border border-[#BDAC7F] bg-[#254F3B] p-5 text-white shadow-lg sm:p-6">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs tracking-[0.25em] text-[#E8D3A0]">
-              MI TARJETA DIGITAL
+      <section className="-mt-4 overflow-hidden rounded-3xl border border-[#BDAC7F] bg-[#254F3B] p-4 text-white shadow-md sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] tracking-[0.22em] text-[#E8D3A0]">
+              {t("MI TARJETA DIGITAL", "MY DIGITAL CARD")}
             </p>
 
-            <h2 className="mt-3 text-2xl font-semibold">
-              ¡Hola, {customer.firstName}!
+            <h2 className="mt-3 break-words font-serif text-3xl">
+              {t(
+                `¡Hola, ${customer.firstName}!`,
+                `Hello, ${customer.firstName}!`,
+              )}
             </h2>
 
-            <p className="mt-2 text-xs text-white/70">
-              Miembro desde {formatDate(customer.enrolledAt)}
+            <p className="mt-2 text-xs text-white/80">
+              {t("Miembro desde", "Member since")}{" "}
+              {formatDate(customer.enrolledAt)}
             </p>
           </div>
 
-          <span className="text-3xl text-[#E8D3A0]">✧</span>
+          <Image
+            src="/images/brand/teff-emblem-gold.png"
+            alt=""
+            width={48}
+            height={48}
+            className="h-11 w-11 shrink-0 object-contain"
+          />
         </div>
 
-        <div className="mt-6 rounded-2xl border border-white/10 bg-[#315E49] p-4">
+        <div className="mt-5 border-t border-white/20 pt-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">Mis sellos</p>
+            <p className="text-sm font-medium">
+              {t("Mis sellos", "My stamps")}
+            </p>
 
-            <p className="text-xl font-bold text-[#E8D3A0]">
+            <p className="font-serif text-2xl text-[#E8D3A0]">
               {progress.availableStamps}/{progress.requiredStamps}
             </p>
           </div>
 
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
+          {/* Official TEFF digital stamps */}
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             {Array.from(
               {
                 length: Math.min(progress.requiredStamps, 20),
@@ -165,18 +278,37 @@ export default function RewardsDigitalCard({
                 return (
                   <div
                     key={index}
+                    role="img"
                     aria-label={
                       filled
-                        ? `Sello ${index + 1} acumulado`
-                        : `Sello ${index + 1} pendiente`
+                        ? t(
+                            `Sello ${index + 1} acumulado`,
+                            `Stamp ${index + 1} earned`,
+                          )
+                        : t(
+                            `Sello ${index + 1} pendiente`,
+                            `Stamp ${index + 1} pending`,
+                          )
                     }
-                    className={`flex h-11 w-11 items-center justify-center rounded-full border border-[#E8D3A0] text-xl font-semibold ${
+                    className={`flex h-10 w-10 items-center justify-center rounded-full border sm:h-12 sm:w-12 ${
                       filled
-                        ? "bg-[#E8D3A0] text-[#254F3B]"
-                        : "bg-[#254F3B] text-[#E8D3A0]"
+                        ? "border-[#E8D3A0] bg-[#E8D3A0]"
+                        : "border-[#829986] bg-transparent"
                     }`}
                   >
-                    {filled ? "✓" : "✧"}
+                    <Image
+                      src={
+                        filled
+                          ? "/images/brand/teff-emblem.png"
+                          : "/images/brand/teff-emblem-gold.png"
+                      }
+                      alt=""
+                      width={28}
+                      height={28}
+                      className={`h-6 w-6 object-contain sm:h-7 sm:w-7 ${
+                        filled ? "opacity-100" : "opacity-40"
+                      }`}
+                    />
                   </div>
                 );
               },
@@ -185,14 +317,14 @@ export default function RewardsDigitalCard({
 
           <div
             role="progressbar"
-            aria-label="Progreso de fidelidad"
+            aria-label={t("Progreso de fidelidad", "Loyalty progress")}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={progress.progressPercent}
-            className="mt-5 h-2 overflow-hidden rounded-full bg-[#254F3B]"
+            className="mt-5 h-1.5 overflow-hidden rounded-full bg-[#193C2D]"
           >
             <div
-              className="h-full rounded-full bg-[#E8D3A0]"
+              className="h-full rounded-full bg-[#E8D3A0] transition-all"
               style={{
                 width: `${Math.min(
                   100,
@@ -203,20 +335,21 @@ export default function RewardsDigitalCard({
           </div>
 
           <p className="mt-4 text-center text-sm leading-relaxed">
-            {permissions.milestoneIssuancePending
-              ? "Tu próxima recompensa está pendiente de confirmación."
-              : `¡Te faltan ${progress.remainingStamps} sellos para tu próximo ${program.nextRewardDiscountPercent}% de descuento!`}
+            {progressMessage()}
           </p>
         </div>
 
-        <p className="mt-4 text-center text-xs text-white/80">
-          Acumula un sello con una compra elegible de{" "}
-          {money(program.minimumQualifyingPurchase)} después de descuentos.
+        <p className="mt-5 text-center text-xs leading-relaxed text-white/80">
+          {t(
+            `Acumula un sello con una compra elegible de ${money(program.minimumQualifyingPurchase)} después de descuentos.`,
+            `Earn a stamp with an eligible purchase of ${money(program.minimumQualifyingPurchase)} after discounts.`,
+          )}
         </p>
 
         {progress.stampExpirationAt && progress.availableStamps > 0 && (
           <p className="mt-2 text-center text-xs text-[#E8D3A0]">
-            Vigencia de sellos hasta {formatDate(progress.stampExpirationAt)}
+            {t("Vigencia de sellos hasta", "Stamps valid until")}{" "}
+            {formatDate(progress.stampExpirationAt)}
           </p>
         )}
       </section>
@@ -224,48 +357,75 @@ export default function RewardsDigitalCard({
       {/* Program status */}
       {program.status === "PAUSED" && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          El programa está temporalmente pausado. Puedes utilizar tus
-          recompensas existentes si cumplen las condiciones.
+          {t(
+            "El programa está temporalmente pausado. Puedes utilizar tus recompensas existentes si cumplen las condiciones.",
+            "The program is temporarily paused. You may still redeem existing rewards if eligible.",
+          )}
         </div>
       )}
 
       {permissions.requiresOwnerReview && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          Algunos beneficios requieren revisión. Nuestro equipo puede ayudarte
-          en recepción.
+          {t(
+            "Algunos beneficios requieren revisión. Nuestro equipo puede ayudarte en recepción.",
+            "Some benefits require review. Our reception team can assist you.",
+          )}
         </div>
       )}
 
-      {/* Available rewards */}
+      {/* Rewards */}
       <section>
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold text-[#254F3B]">
-            Mis recompensas
+          <h2 className="font-serif text-2xl text-[#254F3B]">
+            {t("Mis recompensas", "My rewards")}
           </h2>
 
-          <span className="rounded-full bg-[#E8EDE3] px-3 py-1 text-xs font-semibold text-[#254F3B]">
-            {progress.availableRewards} disponibles
+          <span className="shrink-0 rounded-full bg-[#E8EDE3] px-3 py-1 text-xs font-medium text-[#254F3B]">
+            {progress.availableRewards}{" "}
+            {t(
+              progress.availableRewards === 1 ? "disponible" : "disponibles",
+              "available",
+            )}
           </span>
         </div>
 
         {permissions.dailyRedemptionLimitReached && (
           <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-            Ya utilizaste una recompensa hoy. Podrás utilizar otra a partir del
-            próximo día.
+            {t(
+              "Ya utilizaste una recompensa hoy. Podrás utilizar otra a partir del próximo día.",
+              "You've already redeemed a reward today. You may redeem another starting tomorrow.",
+            )}
           </p>
         )}
 
         <div className="mt-4 space-y-3">
           {rewards.length === 0 && (
             <div className="rounded-2xl border border-[#D6DDCF] bg-white p-6 text-center">
-              <p className="text-3xl text-[#96753E]">✧</p>
+              <Image
+                src="/images/brand/teff-emblem.png"
+                alt=""
+                width={40}
+                height={40}
+                className="mx-auto h-10 w-10 opacity-70"
+              />
 
-              <p className="mt-3 font-semibold text-[#254F3B]">
-                Tu próxima recompensa te espera
+              <p className="mt-3 font-serif text-xl text-[#254F3B]">
+                {t(
+                  "Tu próxima recompensa te espera.",
+                  "Your next reward awaits.",
+                )}
               </p>
 
               <p className="mt-2 text-sm text-neutral-600">
-                Sigue acumulando sellos en tus visitas.
+                {permissions.canEarnStamps
+                  ? t(
+                      "Sigue acumulando sellos en tus visitas.",
+                      "Keep collecting stamps with your visits.",
+                    )
+                  : t(
+                      "Consulta nuevamente cuando la acumulación de sellos esté disponible.",
+                      "Check back when stamp collection is available.",
+                    )}
               </p>
             </div>
           )}
@@ -275,87 +435,138 @@ export default function RewardsDigitalCard({
               key={reward.id}
               className="rounded-2xl border border-[#DDD0B3] bg-[#F3EBDD] p-5"
             >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold tracking-wide text-[#806330]">
+              <div className="flex items-center justify-between gap-3 text-[#806330]">
+                <p className="text-xs font-medium tracking-wide">
                   {reward.type === "WELCOME"
-                    ? "REGALO DE BIENVENIDA"
-                    : "RECOMPENSA DE FIDELIDAD"}
+                    ? t("REGALO DE BIENVENIDA", "WELCOME REWARD")
+                    : t("RECOMPENSA DE FIDELIDAD", "LOYALTY REWARD")}
                 </p>
 
-                <span className="text-2xl">🎁</span>
+                <div className="shrink-0">
+                  <RewardIcon size={28} />
+                </div>
               </div>
 
-              <p className="mt-3 text-4xl font-bold text-[#254F3B]">
+              <p className="mt-3 font-serif text-5xl text-[#254F3B]">
                 {reward.discountPercent}%
               </p>
 
-              <p className="mt-1 font-medium text-[#254F3B]">de descuento</p>
+              <p className="mt-1 font-medium text-[#254F3B]">
+                {t("de descuento", "off")}
+              </p>
 
               <p className="mt-3 text-sm text-neutral-700">
-                Hasta {money(reward.maximumDiscount)} COP
+                {t("Hasta", "Up to")} {money(reward.maximumDiscount)}
               </p>
 
               <p className="mt-1 text-sm text-neutral-700">
-                Compra mínima: {money(reward.minimumPurchase)}
+                {t("Compra mínima:", "Minimum purchase:")}{" "}
+                {money(reward.minimumPurchase)}
               </p>
 
-              <div className="mt-4 border-t border-[#DDD0B3] pt-3">
-                <p className="text-xs text-[#675331]">
-                  Vence el {formatDate(reward.expiresAt)}
-                </p>
+              <div className="mt-4 space-y-3 border-t border-[#DDD0B3] pt-4">
+                <div className="flex items-center gap-2 text-[#675331]">
+                  <RewardIcon type="calendar" size={16} />
 
-                <p className="mt-2 text-sm font-semibold text-[#254F3B]">
-                  {reward.status === "REQUIRES_REVIEW"
-                    ? "Requiere revisión"
-                    : reward.status !== "AVAILABLE"
-                      ? "No elegible actualmente"
-                      : !permissions.canRedeemRewards
-                        ? "Uso no disponible actualmente"
-                        : "Disponible para una compra elegible"}
-                </p>
+                  <p className="text-xs">
+                    {t("Vence el", "Expires on")} {formatDate(reward.expiresAt)}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 text-[#254F3B]">
+                  {reward.status === "AVAILABLE" &&
+                    permissions.canRedeemRewards && (
+                      <RewardIcon type="check" size={18} />
+                    )}
+
+                  <p className="text-sm font-medium">
+                    {reward.status === "REQUIRES_REVIEW"
+                      ? t("Requiere revisión", "Review required")
+                      : reward.status !== "AVAILABLE"
+                        ? t("No elegible actualmente", "Currently ineligible")
+                        : !permissions.canRedeemRewards
+                          ? t(
+                              "Uso no disponible actualmente",
+                              "Redemption currently unavailable",
+                            )
+                          : t(
+                              "Disponible para una compra elegible",
+                              "Available for an eligible purchase",
+                            )}
+                  </p>
+                </div>
               </div>
             </article>
           ))}
         </div>
 
-        <p className="mt-3 text-xs leading-relaxed text-neutral-500">
-          La elegibilidad de las recompensas se confirma al finalizar el cobro
-          en TEFF.
+        <p className="mt-3 text-xs leading-relaxed text-neutral-600">
+          {t(
+            "La elegibilidad de las recompensas se confirma al finalizar el cobro en TEFF.",
+            "Reward eligibility is confirmed at checkout at TEFF.",
+          )}
         </p>
       </section>
 
-      {/* Booking action */}
+      {/* Booking */}
       <Link
         href="/book"
-        className="block rounded-2xl bg-[#254F3B] px-5 py-4 text-center font-semibold text-white transition hover:bg-[#1B3D2D]"
+        className="flex min-h-12 items-center justify-center gap-3 rounded-xl bg-[#254F3B] px-4 py-3 text-center text-sm font-medium text-white transition hover:bg-[#1B3D2D]"
       >
-        Reservar mi próxima cita
+        <RewardIcon type="calendar" size={20} />
+
+        {t("Reservar mi próxima cita", "Book my next appointment")}
       </Link>
 
       {/* Recent activity */}
-      <section className="rounded-2xl border border-[#D6DDCF] bg-white p-5">
-        <h2 className="text-lg font-semibold text-[#254F3B]">
-          Actividad reciente
+      <section className="rounded-2xl border border-[#D6DDCF] bg-white p-4 sm:p-5">
+        <h2 className="font-serif text-2xl text-[#254F3B]">
+          {t("Actividad reciente", "Recent activity")}
         </h2>
 
         {activity.length === 0 ? (
-          <p className="mt-3 text-sm text-neutral-500">
-            Tus próximas visitas aparecerán aquí.
+          <p className="mt-3 text-sm text-neutral-600">
+            {t(
+              "Tus próximas visitas aparecerán aquí.",
+              "Your upcoming loyalty activity will appear here.",
+            )}
           </p>
         ) : (
           <div className="mt-3 divide-y divide-neutral-100">
             {activity.map((event) => (
               <div key={event.id} className="flex items-center gap-3 py-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E8EDE3] text-lg text-[#254F3B]">
-                  {activityIcon(event.type)}
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E8EDE3] text-[#254F3B]">
+                  {event.type.startsWith("STAMP") ? (
+                    <Image
+                      src="/images/brand/teff-emblem.png"
+                      alt=""
+                      width={23}
+                      height={23}
+                      className="h-6 w-6 object-contain"
+                    />
+                  ) : (
+                    <RewardIcon
+                      type={
+                        event.type.startsWith("REWARD")
+                          ? "gift"
+                          : event.type === "MEMBER_ENROLLED"
+                            ? "check"
+                            : "refresh"
+                      }
+                      size={20}
+                    />
+                  )}
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-medium text-neutral-800">
-                    {event.title}
+                    {es
+                      ? event.title
+                      : (englishActivity[event.type] ??
+                        "TEFF Rewards activity")}
                   </p>
 
-                  <p className="mt-1 text-xs text-neutral-500">
+                  <p className="mt-1 text-xs text-neutral-600">
                     {formatDate(event.date)}
                   </p>
                 </div>
@@ -365,9 +576,7 @@ export default function RewardsDigitalCard({
         )}
       </section>
 
-      {/* Communication preferences */}
       <RewardsPreferences
-        key={String(preferences.whatsappConsent)}
         whatsappConsent={preferences.whatsappConsent}
         onRefresh={onRefresh}
       />
@@ -378,30 +587,41 @@ export default function RewardsDigitalCard({
           type="button"
           disabled={busy}
           onClick={() => void performAction(onRefresh)}
-          className="w-full rounded-xl border border-[#254F3B] bg-white px-4 py-3 text-sm font-semibold text-[#254F3B] disabled:opacity-50"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#254F3B] bg-white px-4 py-3 text-sm font-medium text-[#254F3B] disabled:opacity-50"
         >
-          {busy ? "Procesando..." : "Actualizar mi tarjeta"}
+          <RewardIcon type="refresh" size={18} />
+
+          {busy
+            ? t("Procesando...", "Processing...")
+            : t("Actualizar mi tarjeta", "Refresh my card")}
         </button>
 
         <button
           type="button"
           disabled={busy}
           onClick={() => void performAction(onLogout)}
-          className="w-full px-4 py-3 text-sm text-neutral-600 underline disabled:opacity-50"
+          className="min-h-11 w-full px-4 py-3 text-sm text-neutral-600 underline disabled:opacity-50"
         >
-          Cerrar sesión
+          {t("Cerrar sesión", "Sign out")}
         </button>
 
         {error && (
           <p role="alert" className="text-center text-sm text-red-700">
-            {error}
+            {t(
+              "No se pudo completar la solicitud. Intenta nuevamente.",
+              "We couldn't complete your request. Please try again.",
+            )}
           </p>
         )}
 
-        <div className="flex flex-wrap justify-center gap-4 text-xs text-neutral-500">
-          <Link href="/rewards/terminos">Términos y condiciones</Link>
+        <div className="flex flex-wrap justify-center gap-4 text-xs text-neutral-600">
+          <Link href="/rewards/terminos">
+            {t("Términos y condiciones", "Terms and conditions (Spanish)")}
+          </Link>
 
-          <Link href="/privacidad">Privacidad</Link>
+          <Link href="/privacidad">
+            {t("Privacidad", "Privacy policy (Spanish)")}
+          </Link>
         </div>
       </section>
     </div>

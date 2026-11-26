@@ -1,36 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+
+import { useLanguage } from "@/context/LanguageContext";
 
 type Props = {
   whatsappConsent: boolean;
   onRefresh: () => Promise<void>;
 };
 
+type Feedback = "saved" | "refresh-required" | "error" | null;
+
 export default function RewardsPreferences({
   whatsappConsent,
   onRefresh,
 }: Props) {
+  const { language } = useLanguage();
+
+  const es = language === "es";
+
   const [currentConsent, setCurrentConsent] = useState(whatsappConsent);
 
   const [consent, setConsent] = useState(whatsappConsent);
 
   const [saving, setSaving] = useState(false);
 
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback>(null);
+
+  useEffect(() => {
+    setCurrentConsent(whatsappConsent);
+    setConsent(whatsappConsent);
+  }, [whatsappConsent]);
 
   const changed = consent !== currentConsent;
 
+  function t(spanish: string, english: string) {
+    return es ? spanish : english;
+  }
+
   async function savePreferences() {
-    if (saving || !changed) {
-      return;
-    }
+    if (saving || !changed) return;
 
     setSaving(true);
-    setError("");
-    setMessage("");
+    setFeedback(null);
 
     try {
       const response = await fetch("/api/loyalty/auth", {
@@ -55,51 +68,53 @@ export default function RewardsPreferences({
         return;
       }
 
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "No se pudieron actualizar tus preferencias.",
-        );
+      if (
+        !response.ok ||
+        !result.success ||
+        typeof result.preferences?.whatsappConsent !== "boolean"
+      ) {
+        throw new Error("PREFERENCES_UPDATE_FAILED");
       }
 
-      setCurrentConsent(result.preferences.whatsappConsent);
+      const savedConsent = result.preferences.whatsappConsent;
 
-      setConsent(result.preferences.whatsappConsent);
+      setCurrentConsent(savedConsent);
+      setConsent(savedConsent);
 
-      setMessage("Tus preferencias se actualizaron correctamente.");
+      setFeedback("saved");
 
       try {
         await onRefresh();
       } catch {
-        setMessage(
-          "Preferencias guardadas. Actualiza tu tarjeta para consultar los datos recientes.",
-        );
+        setFeedback("refresh-required");
       }
-    } catch (error) {
-      setError(
-        error instanceof Error
-          ? error.message
-          : "No se pudo completar la solicitud.",
-      );
+    } catch {
+      setFeedback("error");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <section className="rounded-2xl border border-[#D6DDCF] bg-white p-5">
-      <h2 className="text-lg font-semibold text-[#254F3B]">Mis preferencias</h2>
+    <section className="rounded-2xl border border-[#D6DDCF] bg-white p-4 sm:p-5">
+      <h2 className="font-serif text-2xl text-[#254F3B]">
+        {t("Mis preferencias", "My preferences")}
+      </h2>
 
       <div className="mt-5 flex items-start justify-between gap-4">
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <p
             id="rewards-whatsapp-label"
-            className="text-sm font-semibold text-[#254F3B]"
+            className="text-sm font-medium text-[#254F3B]"
           >
-            Comunicaciones por WhatsApp
+            {t("Comunicaciones por WhatsApp", "WhatsApp communications")}
           </p>
 
           <p className="mt-2 text-sm leading-relaxed text-neutral-600">
-            Recibe novedades, promociones y beneficios exclusivos de TEFF.
+            {t(
+              "Recibe novedades, promociones y beneficios exclusivos de TEFF.",
+              "Receive news, special offers and exclusive benefits from TEFF.",
+            )}
           </p>
         </div>
 
@@ -111,57 +126,75 @@ export default function RewardsPreferences({
           disabled={saving}
           onClick={() => {
             setConsent(!consent);
-            setMessage("");
-            setError("");
+            setFeedback(null);
           }}
-          className={`relative h-8 w-14 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#254F3B] disabled:opacity-50 ${
-            consent ? "bg-[#254F3B]" : "bg-neutral-300"
-          }`}
+          className={`relative flex h-11 w-14 shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#254F3B] disabled:opacity-50`}
         >
           <span
-            className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-transform ${
-              consent ? "translate-x-1" : "-translate-x-5"
+            className={`absolute inset-x-0 h-8 rounded-full transition-colors ${
+              consent ? "bg-[#254F3B]" : "bg-neutral-300"
+            }`}
+          />
+
+          <span
+            className={`absolute left-1 h-6 w-6 rounded-full bg-white shadow-sm transition-transform ${
+              consent ? "translate-x-6" : "translate-x-0"
             }`}
           />
         </button>
       </div>
 
-      <p className="mt-4 text-xs leading-relaxed text-neutral-500">
-        Esta autorización es opcional. Tus recompensas no se verán afectadas si
-        decides desactivarla. Puedes cambiar tu decisión en cualquier momento.
+      <p className="mt-4 text-xs leading-relaxed text-neutral-600">
+        {t(
+          "Esta autorización es opcional. Tus recompensas no se verán afectadas si decides desactivarla. Puedes cambiar tu decisión en cualquier momento.",
+          "This permission is optional. Turning it off will not affect your rewards. You can change your preference at any time.",
+        )}
       </p>
 
       <Link
         href="/privacidad"
         className="mt-3 inline-block text-xs font-medium text-[#254F3B] underline"
       >
-        Consultar política de privacidad
+        {t(
+          "Consultar política de privacidad",
+          "Read our privacy policy (Spanish)",
+        )}
       </Link>
 
       <button
         type="button"
         disabled={saving || !changed}
         onClick={() => void savePreferences()}
-        className="mt-5 w-full rounded-xl bg-[#254F3B] px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+        className="mt-5 min-h-12 w-full rounded-xl bg-[#254F3B] px-4 py-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:bg-[#E8EDE3] disabled:text-[#52685A]"
       >
-        {saving ? "Guardando..." : "Guardar preferencias"}
+        {saving
+          ? t("Guardando...", "Saving...")
+          : t("Guardar preferencias", "Save preferences")}
       </button>
 
-      {message && (
+      {feedback && (
         <p
-          role="status"
-          className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-800"
+          role={feedback === "error" ? "alert" : "status"}
+          className={`mt-3 rounded-xl p-3 text-sm ${
+            feedback === "error"
+              ? "bg-red-50 text-red-700"
+              : "bg-green-50 text-green-800"
+          }`}
         >
-          ✓ {message}
-        </p>
-      )}
-
-      {error && (
-        <p
-          role="alert"
-          className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700"
-        >
-          {error}
+          {feedback === "saved"
+            ? t(
+                "✓ Tus preferencias se actualizaron correctamente.",
+                "✓ Your preferences have been updated.",
+              )
+            : feedback === "refresh-required"
+              ? t(
+                  "Preferencias guardadas. Actualiza tu tarjeta para consultar los datos recientes.",
+                  "Preferences saved. Refresh your card to see the latest information.",
+                )
+              : t(
+                  "No se pudieron actualizar tus preferencias. Intenta nuevamente.",
+                  "We couldn't update your preferences. Please try again.",
+                )}
         </p>
       )}
     </section>

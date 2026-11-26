@@ -4,17 +4,73 @@ export const metadata: Metadata = {
   title: "Política de tratamiento de datos personales | TEFF Beauty Salon",
 };
 
+
+import LegalDocument from "@/components/legal/LegalDocument";
+import EnglishPrivacyPolicy from "./EnglishPrivacyPolicy";
+
+const sections = [
+  {
+    "id": "responsable",
+    "es": "Responsable del tratamiento",
+    "en": "Data controller"
+  },
+  {
+    "id": "datos",
+    "es": "Datos que usamos y para qué",
+    "en": "Personal data and its purposes"
+  },
+  {
+    "id": "google-calendar",
+    "es": "Integración con Google Calendar",
+    "en": "Google Calendar integration"
+  },
+  {
+    "id": "rewards",
+    "es": "Programa de fidelización TEFF Rewards",
+    "en": "TEFF Rewards loyalty program"
+  },
+  {
+    "id": "seguridad",
+    "es": "Verificación de identidad y seguridad",
+    "en": "Identity verification and security"
+  },
+  {
+    "id": "whatsapp",
+    "es": "Comunicaciones por WhatsApp",
+    "en": "WhatsApp communications"
+  },
+  {
+    "id": "proveedores",
+    "es": "Proveedores tecnológicos y seguridad de los datos",
+    "en": "Technology providers and data security"
+  },
+  {
+    "id": "conservacion",
+    "es": "Conservación y acceso",
+    "en": "Data retention and access"
+  },
+  {
+    "id": "derechos",
+    "es": "Tus derechos y cómo ejercerlos",
+    "en": "Your rights"
+  }
+];
+
 export default function PrivacyPolicyPage() {
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-6 py-12">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold">
-          Política de tratamiento de datos personales
-        </h1>
-        <p>TEFF Beauty Salon · Vigente desde el 13 de noviembre de 2026</p>
-      </header>
+    <LegalDocument
+      titleEs="Política de tratamiento de datos personales"
+      titleEn="Privacy policy"
+      backHref="/"
+      rewards={false}
+      sections={sections}
+      spanishContent={
+        <>
+          <p className="text-sm text-neutral-600">
+        TEFF Beauty Salon · Política original vigente desde el 13 de noviembre de 2026
+      </p>
 
-      <section className="space-y-2">
+          <section id="responsable" className="space-y-2">
         <h2 className="text-xl font-semibold">Responsable del tratamiento</h2>
         <p>
           Allure Beauty Group S.A.S., que opera TEFF Beauty Salon, es
@@ -24,8 +80,8 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           Correo:{" "}
-          <a className="underline" href="mailto:teffglobalgroup@gmail.com">
-            teffglobalgroup@gmail.com
+          <a className="underline" href="mailto:med.allurebeautygroup@gmail.com">
+            med.allurebeautygroup@gmail.com
           </a>
           {" · "}
           Teléfono:{" "}
@@ -35,7 +91,7 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+<section id="datos" className="space-y-2">
         <h2 className="text-xl font-semibold">Datos que usamos y para qué</h2>
         <p>
           Tratamos el nombre, los datos de contacto y los datos de la cita que
@@ -46,7 +102,7 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+<section id="google-calendar" className="space-y-2">
         <h2 className="text-xl font-semibold">
           Integración con Google Calendar
         </h2>
@@ -75,7 +131,7 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+<section id="rewards" className="space-y-2">
         <h2 className="text-xl font-semibold">
           Programa de fidelización TEFF Rewards
         </h2>
@@ -96,7 +152,7 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+<section id="seguridad" className="space-y-2">
         <h2 className="text-xl font-semibold">
           Verificación de identidad y seguridad
         </h2>
@@ -122,7 +178,7 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+<section id="whatsapp" className="space-y-2">
         <h2 className="text-xl font-semibold">
           Comunicaciones por WhatsApp
         </h2>
@@ -147,7 +203,7 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+<section id="proveedores" className="space-y-2">
         <h2 className="text-xl font-semibold">
           Proveedores tecnológicos y seguridad de los datos
         </h2>
@@ -167,7 +223,7 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+<section id="conservacion" className="space-y-2">
         <h2 className="text-xl font-semibold">Conservación y acceso</h2>
         <p>
           Conservamos los datos durante el tiempo necesario para las finalidades
@@ -178,7 +234,7 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+<section id="derechos" className="space-y-2">
         <h2 className="text-xl font-semibold">
           Tus derechos y cómo ejercerlos
         </h2>
@@ -190,13 +246,16 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           Allure Beauty Group S.A.S. atiende las consultas y reclamos en
-          teffglobalgroup@gmail.com. Indica tu nombre, un medio de contacto y
+          med.allurebeautygroup@gmail.com. Indica tu nombre, un medio de contacto y
           qué datos o solicitud quieres que revisemos. Atenderemos la solicitud
           conforme a los plazos de la Ley 1581 de 2012. Una vez agotado el
           trámite de consulta o reclamo ante TEFF, puedes presentar una queja
           ante la Superintendencia de Industria y Comercio.
         </p>
       </section>
-    </main>
+        </>
+      }
+      englishContent={<EnglishPrivacyPolicy />}
+    />
   );
 }

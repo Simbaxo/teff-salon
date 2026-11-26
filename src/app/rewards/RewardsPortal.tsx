@@ -1,27 +1,35 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useLanguage } from "@/context/LanguageContext";
 
 import RewardsAuthForm from "./RewardsAuthForm";
-
 import RewardsDigitalCard, { type DigitalCard } from "./RewardsDigitalCard";
 
 type Props = {
   termsVersion: string;
   privacyPolicyVersion: string;
+  onCardStateChange: (hasCard: boolean) => void;
 };
 
 export default function RewardsPortal({
   termsVersion,
   privacyPolicyVersion,
+  onCardStateChange,
 }: Props) {
-  const [card, setCard] = useState<DigitalCard | null>(null);
+  const { language } = useLanguage();
+  const es = language === "es";
 
+  const [card, setCard] = useState<DigitalCard | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    onCardStateChange(card !== null);
+  }, [card, onCardStateChange]);
 
   const refreshCard = useCallback(async () => {
-    setError("");
+    setError(false);
 
     const response = await fetch("/api/loyalty/card", {
       credentials: "same-origin",
@@ -36,7 +44,7 @@ export default function RewardsPortal({
     const result = await response.json();
 
     if (!response.ok || !result.success || !result.card) {
-      throw new Error("No se pudo cargar tu tarjeta.");
+      throw new Error("CARD_UNAVAILABLE");
     }
 
     setCard(result.card);
@@ -48,7 +56,7 @@ export default function RewardsPortal({
     refreshCard()
       .catch(() => {
         if (active) {
-          setError("No se pudo consultar tu membresía.");
+          setError(true);
         }
       })
       .finally(() => {
@@ -69,6 +77,7 @@ export default function RewardsPortal({
         "Content-Type": "application/json",
       },
       credentials: "same-origin",
+      cache: "no-store",
       body: JSON.stringify({
         action: "LOGOUT",
       }),
@@ -77,7 +86,7 @@ export default function RewardsPortal({
     const result = await response.json();
 
     if (!response.ok || !result.success) {
-      throw new Error("No se pudo cerrar la sesión.");
+      throw new Error("LOGOUT_FAILED");
     }
 
     setCard(null);
@@ -87,7 +96,9 @@ export default function RewardsPortal({
     return (
       <section className="mt-8 rounded-2xl border border-[#D6DDCF] bg-white p-8 text-center">
         <p role="status" className="text-sm text-[#254F3B]">
-          Consultando tu tarjeta TEFF Rewards...
+          {es
+            ? "Consultando tu tarjeta TEFF Rewards..."
+            : "Loading your TEFF Rewards card..."}
         </p>
       </section>
     );
@@ -97,15 +108,17 @@ export default function RewardsPortal({
     return (
       <section className="mt-8 rounded-2xl border border-[#D6DDCF] bg-white p-6 text-center">
         <p role="alert" className="text-sm text-neutral-700">
-          {error}
+          {es
+            ? "No se pudo consultar tu membresía."
+            : "We couldn't load your membership."}
         </p>
 
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="mt-4 rounded-xl bg-[#254F3B] px-5 py-3 text-sm font-semibold text-white"
+          className="mt-4 min-h-11 rounded-xl bg-[#254F3B] px-5 py-3 text-sm font-medium text-white"
         >
-          Volver a intentar
+          {es ? "Volver a intentar" : "Try again"}
         </button>
       </section>
     );

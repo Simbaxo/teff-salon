@@ -1,11 +1,10 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 
 import InternalHeader from "@/components/InternalHeader";
-
 import { canManageStaff } from "@/lib/auth-roles";
-
 import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
 
 import RewardsStaffClient from "./RewardsStaffClient";
@@ -23,24 +22,34 @@ export default async function ReceptionistRewardsPage() {
 
   return (
     <main className="min-h-screen bg-neutral-100 p-4 text-neutral-900 sm:p-6">
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-6xl space-y-5">
         <InternalHeader
           userRole={session.user.role}
           userName={session.user.name}
         />
 
-        <header className="rounded-2xl bg-[#254F3B] p-6 text-white">
-          <p className="text-xs tracking-[0.25em] text-[#E8D3A0]">
-            TEFF BEAUTY SALON
-          </p>
+        <header className="flex items-center justify-between gap-4 rounded-2xl bg-[#254F3B] p-4 text-white sm:p-5">
+          <div className="min-w-0">
+            <p className="text-[10px] tracking-[0.2em] text-[#E8D3A0]">
+              PROGRAMA DE FIDELIZACIÓN
+            </p>
 
-          <h1 className="mt-2 text-3xl font-semibold text-[#E8D3A0]">
-            TEFF Rewards
-          </h1>
+            <h1 className="mt-1 text-2xl font-semibold text-[#E8D3A0]">
+              TEFF Rewards
+            </h1>
 
-          <p className="mt-2 text-sm text-white/80">
-            Gestión de membresías, sellos y recompensas.
-          </p>
+            <p className="mt-1 text-xs text-white/80 sm:text-sm">
+              Membresías, sellos y recompensas.
+            </p>
+          </div>
+
+          <Image
+            src="/images/brand/teff-emblem-gold.png"
+            alt=""
+            width={64}
+            height={64}
+            className="h-12 w-12 shrink-0 object-contain sm:h-16 sm:w-16"
+          />
         </header>
 
         {enabled ? (

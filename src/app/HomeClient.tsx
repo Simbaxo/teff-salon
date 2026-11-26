@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useLanguage } from "@/context/LanguageContext";
 
 type Props = {
@@ -15,7 +16,7 @@ export default function HomeClient({ rewardsEnabled }: Props) {
   return (
     <main className="flex min-h-dvh flex-col bg-[#FAF9F5] text-[#254F3B]">
       {/* Top navigation */}
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-6 py-6 sm:px-10">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-5 py-4 sm:px-10 sm:py-6">
         <p className="text-[10px] font-medium tracking-[0.18em] sm:text-xs">
           MEDELLÍN · EL POBLADO
         </p>
@@ -48,41 +49,50 @@ export default function HomeClient({ rewardsEnabled }: Props) {
       </header>
 
       {/* Main brand experience */}
-      <section className="flex flex-1 items-center justify-center px-7 py-12">
+      <section className="flex flex-1 items-center justify-center px-5 py-6 sm:px-7 sm:py-12">
         <div className="flex w-full max-w-[400px] flex-col items-center text-center">
           {/* Brand */}
-          <h1 className="pl-[0.22em] text-6xl font-medium tracking-[0.22em] sm:text-7xl">
+          <Image
+            src="/images/brand/teff-emblem.png"
+            alt=""
+            width={128}
+            height={128}
+            priority
+            className="mb-2 h-20 w-20 object-contain sm:mb-4 sm:h-32 sm:w-32"
+          />
+
+          <h1 className="pl-[0.22em] text-5xl font-medium tracking-[0.22em] sm:text-7xl">
             TEFF
           </h1>
 
-          <p className="mt-3 pl-[0.35em] text-[11px] font-medium tracking-[0.35em] text-[#96753E]">
+          <p className="mt-2 pl-[0.35em] sm:mt-3 text-[11px] font-medium tracking-[0.35em] text-[#96753E]">
             BEAUTY SALON
           </p>
 
-          <div className="mt-8 h-px w-12 bg-[#BEAC82]" />
+          <div className="mt-5 h-px w-12 sm:mt-8 bg-[#BEAC82]" />
 
           {/* Welcome message */}
-          <div className="mt-8">
-            <h2 className="font-serif text-4xl leading-tight sm:text-5xl">
-              {isSpanish ? "Tu momento." : "Your moment."}
+          <div className="mt-5 sm:mt-8">
+            <h2 className="font-serif text-[28px] leading-tight min-[375px]:text-[32px] sm:text-5xl">
+              {isSpanish ? "Más que belleza." : "Beyond beauty."}
             </h2>
 
-            <p className="mt-1 font-serif text-4xl italic leading-tight sm:text-5xl">
-              {isSpanish ? "Tu belleza." : "Your beauty."}
+            <p className="mt-1 font-serif text-[28px] italic leading-tight min-[375px]:text-[32px] sm:text-5xl">
+              {isSpanish ? "Una experiencia." : "Beyond expectations."}
             </p>
 
-            <p className="mt-5 text-sm leading-relaxed text-[#74776F]">
+            <p className="mt-3 text-sm leading-relaxed sm:mt-5 text-[#74776F]">
               {isSpanish
-                ? "Un espacio diseñado para consentirte."
-                : "A space designed to pamper you."}
+                ? "Tu destino de belleza en El Poblado."
+                : "Your beauty destination in El Poblado."}
             </p>
           </div>
 
           {/* Primary and secondary actions */}
-          <div className="mt-10 w-full space-y-3">
+          <div className="mt-6 w-full space-y-3 sm:mt-10">
             <Link
               href="/book"
-              className="flex min-h-14 w-full items-center justify-center gap-3 rounded-xl bg-[#254F3B] px-5 py-4 text-sm font-medium text-white transition-colors hover:bg-[#1B3D2D]"
+              className="flex min-h-12 w-full sm:min-h-14 items-center justify-center gap-3 rounded-xl bg-[#254F3B] px-5 py-3 text-sm font-medium sm:py-4 text-white transition-colors hover:bg-[#1B3D2D]"
             >
               <svg
                 aria-hidden="true"
@@ -106,7 +116,7 @@ export default function HomeClient({ rewardsEnabled }: Props) {
             {rewardsEnabled && (
               <Link
                 href="/rewards"
-                className="flex min-h-14 w-full items-center justify-center gap-3 rounded-xl border border-[#BEAC82] px-5 py-4 text-sm font-medium text-[#254F3B] transition-colors hover:bg-[#F0EBDD]"
+                className="flex min-h-12 w-full sm:min-h-14 items-center justify-center gap-3 rounded-xl border border-[#BEAC82] px-5 py-3 text-sm font-medium sm:py-4 text-[#254F3B] transition-colors hover:bg-[#F0EBDD]"
               >
                 <svg
                   aria-hidden="true"
@@ -132,14 +142,14 @@ export default function HomeClient({ rewardsEnabled }: Props) {
           </div>
 
           {/* Services */}
-          <p className="mt-9 text-xs leading-relaxed tracking-wide text-[#74776F]">
+          <p className="mt-6 text-xs sm:mt-9 leading-relaxed tracking-wide text-[#74776F]">
             {isSpanish
               ? "Uñas · Pestañas · Cejas · Estética"
               : "Nails · Lashes · Brows · Aesthetics"}
           </p>
 
           {/* Social and contact links */}
-          <div className="mt-7 flex items-center justify-center gap-8">
+          <div className="mt-5 flex items-center sm:mt-7 justify-center gap-8">
             <a
               href="https://www.instagram.com/teffbeautysalon/"
               target="_blank"
@@ -219,7 +229,7 @@ export default function HomeClient({ rewardsEnabled }: Props) {
       {/* Signature footer */}
       <footer className="bg-[#254F3B] px-6 py-5 text-center">
         <p className="text-[10px] font-medium tracking-[0.3em] text-[#E8D3A0]">
-          BEAUTY. CONFIDENCE. TEFF.
+          {isSpanish ? "LA EXCLUSIVIDAD ESTÁ EN LOS DETALLES" : "LUXURY IS IN THE DETAILS"}
         </p>
 
         <Link

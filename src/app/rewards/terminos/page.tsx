@@ -5,31 +5,94 @@ export const metadata: Metadata = {
   title: "Términos y condiciones de TEFF Rewards",
 };
 
+
+import LegalDocument from "@/components/legal/LegalDocument";
+import EnglishRewardsTerms from "./EnglishRewardsTerms";
+
+const sections = [
+  {
+    "id": "organizador",
+    "es": "Organizador",
+    "en": "Program organizer"
+  },
+  {
+    "id": "inscripcion",
+    "es": "Inscripción",
+    "en": "Enrollment"
+  },
+  {
+    "id": "sellos",
+    "es": "Acumulación de sellos",
+    "en": "Earning stamps"
+  },
+  {
+    "id": "bienvenida",
+    "es": "Recompensa de bienvenida",
+    "en": "Welcome reward"
+  },
+  {
+    "id": "fidelidad",
+    "es": "Recompensa por fidelidad",
+    "en": "Loyalty reward"
+  },
+  {
+    "id": "redencion",
+    "es": "Uso de recompensas",
+    "en": "Redeeming rewards"
+  },
+  {
+    "id": "vigencia",
+    "es": "Vigencia de los sellos",
+    "en": "Stamp validity"
+  },
+  {
+    "id": "devoluciones",
+    "es": "Correcciones y devoluciones",
+    "en": "Corrections and refunds"
+  },
+  {
+    "id": "historico",
+    "es": "Compras anteriores al lanzamiento",
+    "en": "Purchases before launch"
+  },
+  {
+    "id": "seguridad",
+    "es": "Seguridad y uso adecuado",
+    "en": "Security and appropriate use"
+  },
+  {
+    "id": "cambios",
+    "es": "Cambios y disponibilidad",
+    "en": "Changes and availability"
+  },
+  {
+    "id": "privacidad",
+    "es": "Tratamiento de datos personales",
+    "en": "Personal data processing"
+  },
+  {
+    "id": "contacto",
+    "es": "Atención al cliente",
+    "en": "Customer service"
+  }
+];
+
 export default function RewardsTermsPage() {
   return (
-    <main lang="es" className="min-h-screen bg-[#FAF9F5] text-neutral-900">
-      <header className="bg-[#254F3B] px-6 py-8 text-center">
-        <Link
-          href="/rewards"
-          className="text-sm text-white/80 hover:text-white"
-        >
-          ← Volver a TEFF Rewards
-        </Link>
+    <LegalDocument
+      titleEs="Términos y condiciones"
+      titleEn="Terms and conditions"
+      backHref="/rewards"
+      rewards={true}
+      sections={sections}
+      spanishContent={
+        <>
+          <p className="rounded-xl border border-[#D6DDCF] bg-white p-4 text-neutral-600">
+        Versión propuesta para el lanzamiento del programa. Los beneficios
+        estarán disponibles a partir de su activación oficial.
+      </p>
 
-        <h1 className="mt-5 text-3xl font-semibold text-[#E8D3A0]">
-          Términos y condiciones
-        </h1>
-
-        <p className="mt-2 text-sm text-white">TEFF Rewards</p>
-      </header>
-
-      <article className="mx-auto max-w-3xl space-y-8 px-6 py-10 text-sm leading-relaxed">
-        <p className="rounded-xl border border-[#D6DDCF] bg-white p-4 text-neutral-600">
-          Versión propuesta para el lanzamiento del programa. Los beneficios
-          estarán disponibles a partir de su activación oficial.
-        </p>
-
-        <section className="space-y-3">
+          <section id="organizador" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             1. Organizador
           </h2>
@@ -46,7 +109,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="inscripcion" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             2. Inscripción
           </h2>
@@ -68,7 +131,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="sellos" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             3. Acumulación de sellos
           </h2>
@@ -99,7 +162,7 @@ export default function RewardsTermsPage() {
           </ul>
         </section>
 
-        <section className="space-y-3">
+<section id="bienvenida" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             4. Recompensa de bienvenida
           </h2>
@@ -136,7 +199,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="fidelidad" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             5. Recompensa por fidelidad
           </h2>
@@ -165,7 +228,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="redencion" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             6. Uso de recompensas
           </h2>
@@ -199,7 +262,7 @@ export default function RewardsTermsPage() {
           </ul>
         </section>
 
-        <section className="space-y-3">
+<section id="vigencia" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             7. Vigencia de los sellos
           </h2>
@@ -216,7 +279,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="devoluciones" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             8. Correcciones y devoluciones
           </h2>
@@ -234,7 +297,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="historico" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             9. Compras anteriores al lanzamiento
           </h2>
@@ -251,7 +314,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="seguridad" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             10. Seguridad y uso adecuado
           </h2>
@@ -268,7 +331,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="cambios" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             11. Cambios y disponibilidad
           </h2>
@@ -291,7 +354,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="privacidad" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             12. Tratamiento de datos personales
           </h2>
@@ -309,7 +372,7 @@ export default function RewardsTermsPage() {
           </p>
         </section>
 
-        <section className="space-y-3">
+<section id="contacto" className="space-y-3">
           <h2 className="text-xl font-semibold text-[#254F3B]">
             13. Atención al cliente
           </h2>
@@ -328,10 +391,10 @@ export default function RewardsTermsPage() {
 
             <p>
               <a
-                href="mailto:teffglobalgroup@gmail.com"
+                href="mailto:med.allurebeautygroup@gmail.com"
                 className="text-[#254F3B] underline"
               >
-                teffglobalgroup@gmail.com
+                med.allurebeautygroup@gmail.com
               </a>
             </p>
 
@@ -342,14 +405,9 @@ export default function RewardsTermsPage() {
             </p>
           </div>
         </section>
-
-        <Link
-          href="/rewards"
-          className="block rounded-xl bg-[#254F3B] px-5 py-3 text-center font-semibold text-white"
-        >
-          Volver a TEFF Rewards
-        </Link>
-      </article>
-    </main>
+        </>
+      }
+      englishContent={<EnglishRewardsTerms />}
+    />
   );
 }
