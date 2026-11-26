@@ -3,6 +3,7 @@ import { loadLoyaltyMemberActivity } from "./member-activity";
 
 import { loadLoyaltyCustomerSession } from "./session-service";
 import { loadLoyaltyMemberBalance } from "./member-balance";
+import { countUnreadLoyaltyNotifications } from "./customer-notifications";
 
 // Only expose customer-facing loyalty activity.
 // Never expose internal audit descriptions,
@@ -51,7 +52,9 @@ export async function loadLoyaltyCustomerCard(
 
   // Load recent customer-facing activity only.
 
-  const activity = await loadLoyaltyMemberActivity(
+  const activity = await loadLoyaltyMemberActivity(tx, member.id, now);
+
+  const unreadNotifications = await countUnreadLoyaltyNotifications(
     tx,
     member.id,
     now,
@@ -133,6 +136,10 @@ export async function loadLoyaltyCustomerCard(
     },
 
     activity,
+
+    notifications: {
+      unreadCount: unreadNotifications,
+    },
 
     calculatedAt: balance.calculatedAt,
   };

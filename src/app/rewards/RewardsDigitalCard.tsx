@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 
 import RewardsPreferences from "./RewardsPreferences";
+import RewardsNotifications from "./RewardsNotifications";
 
 type DigitalCard = {
   customer: {
@@ -61,6 +62,9 @@ type DigitalCard = {
     date: string;
   }[];
 
+  notifications: {
+    unreadCount: number;
+  };
   calculatedAt: string;
 };
 
@@ -149,6 +153,18 @@ export default function RewardsDigitalCard({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+
+  const [notificationCountOverride, setNotificationCountOverride] = useState<{
+    count: number;
+    calculatedAt: string;
+  } | null>(null);
+
+  const unreadCount =
+    notificationCountOverride?.calculatedAt === card.calculatedAt
+      ? notificationCountOverride.count
+      : card.notifications.unreadCount;
 
   const {
     customer,
@@ -246,13 +262,50 @@ export default function RewardsDigitalCard({
             </p>
           </div>
 
-          <Image
-            src="/images/brand/teff-emblem-gold.png"
-            alt=""
-            width={48}
-            height={48}
-            className="h-11 w-11 shrink-0 object-contain"
-          />
+          <div className="flex shrink-0 flex-col items-center gap-3">
+            <Image
+              src="/images/brand/teff-emblem-gold.png"
+              alt=""
+              width={48}
+              height={48}
+              className="h-11 w-11 object-contain"
+            />
+
+            <button
+              type="button"
+              aria-expanded={notificationsOpen}
+              aria-controls={
+                notificationsOpen ? "rewards-notifications" : undefined
+              }
+              aria-label={t(
+                `Notificaciones: ${unreadCount} sin leer`,
+                `Notifications: ${unreadCount} unread`,
+              )}
+              onClick={() => setNotificationsOpen((previous) => !previous)}
+              className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[#829986] text-[#E8D3A0] transition hover:bg-white/10"
+            >
+              <svg
+                aria-hidden="true"
+                width={22}
+                height={22}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                <path d="M10 21h4" />
+              </svg>
+
+              {unreadCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#E8D3A0] px-1 text-[10px] font-bold text-[#254F3B]">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         <div className="mt-5 border-t border-white/20 pt-5">
@@ -353,6 +406,19 @@ export default function RewardsDigitalCard({
           </p>
         )}
       </section>
+
+      {notificationsOpen && (
+        <RewardsNotifications
+          unreadCount={unreadCount}
+          onUnreadCountChange={(count) =>
+            setNotificationCountOverride({
+              count,
+              calculatedAt: card.calculatedAt,
+            })
+          }
+          onClose={() => setNotificationsOpen(false)}
+        />
+      )}
 
       {/* Program status */}
       {program.status === "PAUSED" && (

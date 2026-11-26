@@ -18,6 +18,12 @@ import { appendLoyaltyAudit, type LoyaltyAuditInput } from "./audit-repository";
 
 import { verifyLoyaltyVerification } from "./verification-service";
 
+import { createLoyaltyNotifications } from "./notification-repository";
+
+import { buildLoyaltyNotificationTemplate } from "./notification-templates";
+
+import { runOptionalLoyaltyNotification } from "./notification-safety";
+
 import {
   generateLoyaltySessionToken,
   hashLoyaltySessionToken,
@@ -374,6 +380,25 @@ export async function enrollLoyaltyCustomer(
 
     requiresOwnerReview = requiresOwnerReview || historical.requiresOwnerReview;
   }
+
+  // Register the welcome notification without
+  // making enrollment dependent on notification
+  // persistence.
+
+  await runOptionalLoyaltyNotification(tx, () =>
+    createLoyaltyNotifications(tx, {
+      program,
+      member,
+
+      template: buildLoyaltyNotificationTemplate({
+        type: "WELCOME",
+      }),
+
+      eventKey: `enrollment:${member.id}`,
+
+      now,
+    }),
+  );
 
   // Establish a separate authenticated customer
   // session. Only the token hash is persisted.

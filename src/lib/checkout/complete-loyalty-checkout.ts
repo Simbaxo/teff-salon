@@ -12,6 +12,12 @@ import { getLoyaltyLocalDate } from "@/lib/loyalty/dates";
 
 import type { LoyaltyFailureReason } from "@/lib/loyalty/types";
 
+import { createLoyaltyNotifications } from "@/lib/loyalty/notification-repository";
+
+import { buildLoyaltyNotificationTemplate } from "@/lib/loyalty/notification-templates";
+
+import { runOptionalLoyaltyNotification } from "@/lib/loyalty/notification-safety";
+
 import {
   LoyaltyCheckoutRejected,
   type PreparedLoyaltyCheckout,
@@ -283,6 +289,71 @@ export async function completeLoyaltyCheckout(
     result.issuedRewardIds = milestones.rewards.map((item) => item.reward.id);
 
     result.issuedRewardCount = milestones.issuedRewardCount;
+
+    // Register one notification for each newly
+    // unlocked milestone reward.
+
+    for (const { reward } of milestones.rewards) {
+      await runOptionalLoyaltyNotification(tx, () =>
+        createLoyaltyNotifications(tx, {
+          program,
+          member: accumulation.member,
+
+          template: buildLoyaltyNotificationTemplate({
+            type: "REWARD_UNLOCKED",
+
+            reward: {
+              discountPercent: reward.discountPercent,
+              maximumDiscount: reward.maximumDiscount,
+              minimumPurchase: reward.minimumPurchase,
+              expiresAt: reward.expiresAt,
+            },
+          }),
+
+          rewardId: reward.id,
+
+          eventKey: `reward:${reward.id}`,
+
+          now,
+        }),
+      );
+    }
+
+    // Notify ordinary stamp accumulation only
+    // when no milestone reward was issued and
+    // the remaining stamp balance is reliable.
+
+    const awardedStampId = result.stampId;
+
+    const remainingStamps = milestones.remainingAvailableStamps;
+
+    if (
+      milestones.status === "NO_REWARD" &&
+      milestones.issuedRewardCount === 0 &&
+      awardedStampId !== null &&
+      remainingStamps !== null
+    ) {
+      await runOptionalLoyaltyNotification(tx, () =>
+        createLoyaltyNotifications(tx, {
+          program,
+          member: accumulation.member,
+
+          template: buildLoyaltyNotificationTemplate({
+            type: "STAMP_EARNED",
+
+            availableStamps: remainingStamps,
+
+            stampsRequired: program.stampsRequired,
+          }),
+
+          stampId: awardedStampId,
+
+          eventKey: `stamp:${awardedStampId}`,
+
+          now,
+        }),
+      );
+    }
   }
 
   return result;

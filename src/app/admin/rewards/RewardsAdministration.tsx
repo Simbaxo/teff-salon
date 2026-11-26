@@ -73,7 +73,7 @@ export default function RewardsAdministration({
       description: "Comunicaciones",
       Icon: Bell,
       href: "/admin/rewards/notifications",
-      enabled: false,
+      enabled: true,
       alert: false,
     },
   ];

@@ -1,0 +1,148 @@
+import { timingSafeEqual } from "node:crypto";
+
+import { prisma } from "@/lib/prisma";
+
+import { runLoyaltyReminderMaintenance } from "@/lib/loyalty/notification-reminder-runner";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const headers = {
+  "Cache-Control": "private, no-store",
+};
+
+function isAuthorizedCronRequest(request: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+
+  if (!secret || secret.length < 32) {
+    return false;
+  }
+
+  const authorization = request.headers.get("authorization");
+
+  if (!authorization?.startsWith("Bearer ")) {
+    return false;
+  }
+
+  const expected = Buffer.from(`Bearer ${secret}`);
+
+  const provided = Buffer.from(authorization);
+
+  return (
+    expected.length === provided.length && timingSafeEqual(expected, provided)
+  );
+}
+
+export async function GET(request: Request) {
+  if (!isAuthorizedCronRequest(request)) {
+    return Response.json(
+      {
+        error: "Unauthorized",
+      },
+      {
+        status: 401,
+        headers,
+      },
+    );
+  }
+
+  // Reminder maintenance is independently
+  // controlled and disabled by default.
+
+  const enabled = process.env.TEFF_LOYALTY_REMINDERS_ENABLED === "true";
+
+  if (!enabled) {
+    return Response.json(
+      {
+        status: "disabled",
+
+        processed: 0,
+        created: 0,
+        sent: 0,
+      },
+      { headers },
+    );
+  }
+
+  // Production scheduling remains blocked
+  // until the reminder workflow is launch-ready.
+
+  if (
+    process.env.NODE_ENV !== "development" &&
+    process.env.NODE_ENV !== "test"
+  ) {
+    return Response.json(
+      {
+        status: "unavailable",
+
+        reason: "PRODUCTION_NOT_ENABLED",
+
+        sent: 0,
+      },
+      {
+        status: 503,
+        headers,
+      },
+    );
+  }
+
+  // Protect the isolated local database.
+
+  try {
+    const url = new URL(process.env.DATABASE_URL ?? "");
+
+    if (
+      url.protocol !== "postgresql:" ||
+      url.hostname !== "127.0.0.1" ||
+      url.port !== "5433" ||
+      url.username !== "teff_local" ||
+      url.pathname !== "/teff_rewards_history_test" ||
+      url.search !== "?sslmode=disable"
+    ) {
+      throw new Error("LOYALTY_REMINDER_DATABASE_NOT_ALLOWED");
+    }
+
+    const identity = await prisma.$queryRaw<{ database: string }[]>`
+      SELECT current_database() AS database
+    `;
+
+    if (identity[0]?.database !== "teff_rewards_history_test") {
+      throw new Error("LOYALTY_REMINDER_DATABASE_MISMATCH");
+    }
+
+    const result = await runLoyaltyReminderMaintenance(prisma);
+
+    return Response.json(
+      {
+        status: result.successful ? "completed" : "incomplete",
+
+        ...result,
+
+        // Maintenance creates notification
+        // records but never sends messages.
+
+        sent: 0,
+      },
+      {
+        status: result.successful ? 200 : 503,
+        headers,
+      },
+    );
+  } catch {
+    console.warn("TEFF Rewards: Reminder maintenance failed.");
+
+    return Response.json(
+      {
+        status: "failed",
+
+        reason: "REMINDER_MAINTENANCE_FAILED",
+
+        sent: 0,
+      },
+      {
+        status: 503,
+        headers,
+      },
+    );
+  }
+}

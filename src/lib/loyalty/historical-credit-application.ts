@@ -23,6 +23,12 @@ import { loadLoyaltyReviewRestrictions } from "./review-restrictions";
 
 import { appendLoyaltyAudit } from "./audit-repository";
 
+import { createLoyaltyNotifications } from "./notification-repository";
+
+import { buildLoyaltyNotificationTemplate } from "./notification-templates";
+
+import { runOptionalLoyaltyNotification } from "./notification-safety";
+
 type ApplicationInput = {
   program: LoyaltyProgramConfig;
   member: LoyaltyMemberRecord;
@@ -530,6 +536,37 @@ export async function applyHistoricalLoyaltyCredits(
     });
 
     result.issuedRewards = milestones.issuedRewardCount;
+
+    // Notify newly unlocked historical rewards.
+    //
+    // Do not generate individual notifications
+    // for imported historical stamps.
+
+    for (const { reward } of milestones.rewards) {
+      await runOptionalLoyaltyNotification(tx, () =>
+        createLoyaltyNotifications(tx, {
+          program,
+          member: activity.member,
+
+          template: buildLoyaltyNotificationTemplate({
+            type: "REWARD_UNLOCKED",
+
+            reward: {
+              discountPercent: reward.discountPercent,
+              maximumDiscount: reward.maximumDiscount,
+              minimumPurchase: reward.minimumPurchase,
+              expiresAt: reward.expiresAt,
+            },
+          }),
+
+          rewardId: reward.id,
+
+          eventKey: `reward:${reward.id}`,
+
+          now,
+        }),
+      );
+    }
 
     if (milestones.reason === "REQUIRES_OWNER_REVIEW") {
       result.requiresOwnerReview = true;
