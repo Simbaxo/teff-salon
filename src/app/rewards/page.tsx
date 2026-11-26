@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import RewardsAuthForm from "./RewardsAuthForm";
+import RewardsPortal from "./RewardsPortal";
 
 import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
 
@@ -47,7 +47,7 @@ export default function RewardsPage() {
 
       <div className="mx-auto max-w-lg px-5 pb-12">
         {enrollmentAvailable ? (
-          <RewardsAuthForm
+          <RewardsPortal
             termsVersion={termsVersion}
             privacyPolicyVersion={privacyPolicyVersion}
           />

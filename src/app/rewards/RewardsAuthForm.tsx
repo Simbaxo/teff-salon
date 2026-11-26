@@ -177,7 +177,9 @@ export default function RewardsAuthForm({
 
       setWelcomeRewardIssued(result.welcomeRewardIssued === true);
 
-      setAuthenticated(true);
+      // Reload the portal using the authenticated
+      // HttpOnly customer session.
+      window.location.replace("/rewards");
       setChallenge(null);
       setCode("");
     } catch (error) {

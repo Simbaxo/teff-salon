@@ -19,6 +19,8 @@ import {
 
 import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
 
+import { updateLoyaltyCustomerPreferences } from "@/lib/loyalty/customer-preferences";
+
 const transactionOptions = {
   isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
   maxWait: 5000,
@@ -336,6 +338,45 @@ export async function POST(request: Request) {
 
         return authenticatedResponse(result.data, {
           message: "Sesión iniciada correctamente.",
+        });
+      }
+
+      case "UPDATE_PREFERENCES": {
+        if (typeof body.whatsappConsent !== "boolean") {
+          return failure(
+            "INVALID_CONSENT",
+            "La preferencia seleccionada no es válida.",
+          );
+        }
+
+        const cookieStore = await cookies();
+
+        const token = cookieStore.get(
+          LOYALTY_SESSION_COOKIE_NAME,
+        )?.value;
+
+        const result = await prisma.$transaction(
+          (tx) =>
+            updateLoyaltyCustomerPreferences(tx, {
+              token,
+              whatsappConsent: body.whatsappConsent,
+              now,
+            }),
+          transactionOptions,
+        );
+
+        if (!result.success) {
+          return json(result, 401);
+        }
+
+        return json({
+          success: true,
+          preferences: {
+            whatsappConsent:
+              result.data.whatsappConsent,
+          },
+          message:
+            "Tus preferencias se actualizaron correctamente.",
         });
       }
 
