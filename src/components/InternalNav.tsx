@@ -24,11 +24,19 @@ const secondaryItems: NavigationItem[] = [
   { href: "/inventory", label: "Inventario" },
   { href: "/cashbox", label: "Caja" },
   { href: "/reviews", label: "Reseñas" },
+  { href: "/receptionist/rewards", label: "Rewards" },
 ];
 
 function isActivePath(pathname: string, href: string) {
   // Staff subpages have their own navigation destinations.
   // Do not highlight Agenda when viewing Clientes.
+  if (
+    href === "/receptionist" &&
+    pathname.startsWith("/receptionist/rewards")
+  ) {
+    return false;
+  }
+
   if (href === "/staff") {
     return pathname === "/staff";
   }

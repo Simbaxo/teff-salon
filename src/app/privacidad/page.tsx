@@ -76,6 +76,98 @@ export default function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-2">
+        <h2 className="text-xl font-semibold">
+          Programa de fidelización TEFF Rewards
+        </h2>
+
+        <p>
+          Cuando decides inscribirte en TEFF Rewards, tratamos tu nombre,
+          número de celular, historial de compras, sellos acumulados,
+          recompensas, redenciones y registros de consentimiento.
+          Utilizamos estos datos para administrar tu membresía,
+          determinar los beneficios aplicables, verificar compras
+          elegibles, prevenir duplicidades y atender solicitudes
+          relacionadas con el programa.
+        </p>
+
+        <p>
+          La inscripción es voluntaria y no constituye un requisito
+          para reservar citas o contratar los servicios del salón.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold">
+          Verificación de identidad y seguridad
+        </h2>
+
+        <p>
+          Para proteger el acceso a tu membresía, utilizamos códigos
+          temporales de verificación enviados al número de celular
+          registrado. Conservamos registros de verificación, intentos
+          de acceso y sesiones de autenticación para proteger tu cuenta
+          y prevenir usos no autorizados.
+        </p>
+
+        <p>
+          Los códigos de verificación y las credenciales de sesión
+          se almacenan mediante mecanismos criptográficos y no
+          como texto legible.
+        </p>
+
+        <p>
+          La tarjeta digital utiliza una cookie de autenticación
+          necesaria para mantener tu sesión iniciada. Puedes cerrar
+          tu sesión cuando lo desees.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold">
+          Comunicaciones por WhatsApp
+        </h2>
+
+        <p>
+          Podemos utilizar tu número de celular para enviar códigos
+          de verificación y comunicaciones necesarias para gestionar
+          tu membresía.
+        </p>
+
+        <p>
+          El envío de publicidad, promociones, novedades y mensajes
+          comerciales por WhatsApp requiere una autorización
+          adicional y voluntaria. No aceptar estas comunicaciones
+          no afecta tu inscripción ni los beneficios del programa.
+        </p>
+
+        <p>
+          Puedes retirar esta autorización en cualquier momento,
+          sin costo, mediante nuestros canales de atención o las
+          opciones de preferencias que habilitemos en tu tarjeta digital.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold">
+          Proveedores tecnológicos y seguridad de los datos
+        </h2>
+
+        <p>
+          Para operar TEFF Rewards podemos utilizar proveedores
+          tecnológicos de alojamiento, almacenamiento, autenticación
+          y mensajería. El acceso a los datos se limita a las
+          finalidades necesarias para prestar estos servicios,
+          bajo las obligaciones de protección de datos aplicables.
+        </p>
+
+        <p>
+          Aplicamos medidas técnicas y organizativas para proteger
+          la información contra accesos no autorizados, pérdida,
+          alteración o divulgación indebida.
+        </p>
+      </section>
+
+      <section className="space-y-2">
         <h2 className="text-xl font-semibold">Conservación y acceso</h2>
         <p>
           Conservamos los datos durante el tiempo necesario para las finalidades
