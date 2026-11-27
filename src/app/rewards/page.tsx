@@ -8,6 +8,8 @@ import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
 
 import { loadLoyaltyProgram } from "@/lib/loyalty/program-repository";
 
+import { getConfiguredLoyaltyLegalVersions } from "@/lib/loyalty/legal-documents";
+
 import {
   getPublicRewardsProgram,
   type PublicRewardsProgram,
@@ -24,9 +26,11 @@ export const metadata: Metadata = {
 export default async function RewardsPage() {
   const enabled = isLoyaltyAuthEnabled();
 
-  const termsVersion = process.env.TEFF_LOYALTY_TERMS_VERSION ?? "";
+  const legalVersions = getConfiguredLoyaltyLegalVersions();
 
-  const privacyPolicyVersion = process.env.TEFF_LOYALTY_PRIVACY_VERSION ?? "";
+  const termsVersion = legalVersions?.termsVersion ?? "";
+
+  const privacyPolicyVersion = legalVersions?.privacyPolicyVersion ?? "";
 
   let program: PublicRewardsProgram | null = null;
 
@@ -51,8 +55,7 @@ export default async function RewardsPage() {
   const enrollmentAvailable =
     memberAccessAvailable &&
     program?.status === "ACTIVE" &&
-    Boolean(termsVersion) &&
-    Boolean(privacyPolicyVersion);
+    legalVersions !== null;
 
   return (
     <RewardsLayout

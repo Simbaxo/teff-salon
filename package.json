@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate --config prisma7.config.ts && next build",
+    "verify:legal": "node scripts/loyalty/verify-legal-documents.mjs",
+    "build": "npm run verify:legal && prisma generate --config prisma7.config.ts && next build",
     "start": "next start",
     "lint": "eslint"
   },

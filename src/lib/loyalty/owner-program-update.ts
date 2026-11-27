@@ -8,13 +8,15 @@ import { validateLoyaltyConfig } from "./validate-config";
 
 import { appendLoyaltyAudit } from "./audit-repository";
 
+import { assertLocalLegalVersionDatabase } from "./legal-local-database";
+
 import {
   parseEditableRewardsSettings,
   pickEditableRewardsSettings,
   getChangedRewardsFields,
 } from "./owner-program-settings";
 
-import { validateRewardsTermsConsistency } from "./published-terms";
+import { validateCompleteRewardsTermsConsistency } from "./published-terms";
 
 type UpdateInput = {
   actorUserId: number;
@@ -132,18 +134,6 @@ export async function updateOwnerRewardsProgram(
     };
   }
 
-  // Require consistency with published customer terms.
-  // Production updates remain blocked until approval.
-
-  const termsValidation = validateRewardsTermsConsistency(
-    settings,
-    process.env.TEFF_LOYALTY_TERMS_VERSION,
-  );
-
-  if (!termsValidation.valid) {
-    return reject(termsValidation.code, termsValidation.message);
-  }
-
   const nextVersion = current.version + 1;
 
   const proposed = {
@@ -151,6 +141,18 @@ export async function updateOwnerRewardsProgram(
     ...settings,
     version: nextVersion,
   };
+
+  const termsValidation = validateCompleteRewardsTermsConsistency(
+    proposed,
+    process.env.TEFF_LOYALTY_TERMS_VERSION,
+    process.env.TEFF_LOYALTY_PRIVACY_VERSION,
+  );
+
+  if (!termsValidation.valid) {
+    return reject(termsValidation.code, termsValidation.message);
+  }
+
+  await assertLocalLegalVersionDatabase(tx, termsValidation.termsVersion);
 
   const validation = validateLoyaltyConfig(proposed);
 

@@ -12,6 +12,8 @@ import { deliverLoyaltyVerification } from "@/lib/loyalty/verification-delivery"
 
 import { enrollLoyaltyCustomer } from "@/lib/loyalty/enrollment-service";
 
+import { getConfiguredLoyaltyLegalVersions } from "@/lib/loyalty/legal-documents";
+
 import {
   loginLoyaltyMember,
   revokeLoyaltyCustomerSession,
@@ -270,7 +272,15 @@ export async function POST(request: Request) {
           );
         }
 
-        const versions = getPolicyVersions();
+        const versions = getConfiguredLoyaltyLegalVersions(now);
+
+        if (!versions) {
+          return failure(
+            "LEGAL_DOCUMENTS_NOT_APPROVED",
+            "Las inscripciones no están disponibles actualmente.",
+            503,
+          );
+        }
 
         // Ensure the customer accepted the same
         // policy versions currently configured.
@@ -351,9 +361,7 @@ export async function POST(request: Request) {
 
         const cookieStore = await cookies();
 
-        const token = cookieStore.get(
-          LOYALTY_SESSION_COOKIE_NAME,
-        )?.value;
+        const token = cookieStore.get(LOYALTY_SESSION_COOKIE_NAME)?.value;
 
         const result = await prisma.$transaction(
           (tx) =>
@@ -372,11 +380,9 @@ export async function POST(request: Request) {
         return json({
           success: true,
           preferences: {
-            whatsappConsent:
-              result.data.whatsappConsent,
+            whatsappConsent: result.data.whatsappConsent,
           },
-          message:
-            "Tus preferencias se actualizaron correctamente.",
+          message: "Tus preferencias se actualizaron correctamente.",
         });
       }
 

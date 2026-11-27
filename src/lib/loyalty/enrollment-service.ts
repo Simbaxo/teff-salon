@@ -24,11 +24,17 @@ import { buildLoyaltyNotificationTemplate } from "./notification-templates";
 
 import { runOptionalLoyaltyNotification } from "./notification-safety";
 
+import { validateCompleteRewardsTermsConsistency } from "./published-terms";
+
 import {
   generateLoyaltySessionToken,
   hashLoyaltySessionToken,
   getLoyaltySessionExpiration,
 } from "./auth-security";
+
+import { resolveApprovedLoyaltyLegalVersions } from "./legal-documents";
+
+import { assertLocalLegalVersionDatabase } from "./legal-local-database";
 
 export type LoyaltyEnrollmentInput = {
   challengeId: string;
@@ -122,9 +128,20 @@ export async function enrollLoyaltyCustomer(
     );
   }
 
-  if (!termsVersion.trim() || !privacyPolicyVersion.trim()) {
-    throw new Error("LOYALTY_POLICY_VERSION_NOT_CONFIGURED");
+  const approvedVersions = resolveApprovedLoyaltyLegalVersions({
+    termsVersion,
+    privacyPolicyVersion,
+    now,
+  });
+
+  if (!approvedVersions) {
+    return reject(
+      "LEGAL_DOCUMENTS_NOT_APPROVED",
+      "Los documentos legales del programa requieren aprobación.",
+    );
   }
+
+  await assertLocalLegalVersionDatabase(tx, approvedVersions.termsVersion);
 
   const configuration = await loadLoyaltyProgram(tx, "SHARED");
 
@@ -136,6 +153,17 @@ export async function enrollLoyaltyCustomer(
   }
 
   const program = configuration.data;
+
+  const termsValidation = validateCompleteRewardsTermsConsistency(
+    program,
+    termsVersion,
+    privacyPolicyVersion,
+    now,
+  );
+
+  if (!termsValidation.valid) {
+    return reject(termsValidation.code, termsValidation.message);
+  }
 
   // Maintain the established locking order:
   // program -> phone -> membership.

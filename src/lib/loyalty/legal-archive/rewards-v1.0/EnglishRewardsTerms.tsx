@@ -104,8 +104,21 @@ export default function EnglishRewardsTerms() {
         </p>
 
         <p>
-          The reward must be used on the customer's first eligible purchase,
-          subject to the promotional conditions.
+          The welcome reward must be redeemed on the customer's first service
+          purchase at TEFF Beauty Salon, provided that the purchase meets the
+          minimum purchase amount and all other promotional conditions.
+        </p>
+
+        <p>
+          If the customer completes their first service purchase without
+          redeeming the reward, even when the purchase amount is below the
+          required minimum, the benefit cannot be redeemed on subsequent
+          purchases.
+        </p>
+
+        <p>
+          If inconsistencies exist in the customer's purchase history or
+          identity, eligibility may remain subject to administrative review.
         </p>
       </section>
 
@@ -174,6 +187,28 @@ export default function EnglishRewardsTerms() {
           stamps. Rewards that have already been generated retain their own
           expiration dates.
         </p>
+
+        <p>
+          Expiration dates and times are calculated according to Colombian local
+          time. Stamps and rewards become unavailable when their applicable
+          validity periods expire.
+        </p>
+
+        <p>
+          TEFF may generate digital card notifications regarding accumulated
+          stamps, earned rewards and benefits approaching expiration.
+        </p>
+
+        <p>
+          WhatsApp reminders are subject to the customer's voluntary consent and
+          the availability of the communication channel.
+        </p>
+
+        <p>
+          Reminders are provided for informational purposes. Their absence,
+          delay or unread status does not automatically change expiration dates,
+          without prejudice to consumer rights established by applicable law.
+        </p>
       </section>
 
       <section id="devoluciones">
@@ -196,14 +231,39 @@ export default function EnglishRewardsTerms() {
         <h2>9. Purchases before launch</h2>
 
         <p>
-          Eligible purchases made during the 30 calendar days before launch may
-          be recognized following a review of the records and their correct
-          attribution to the customer.
+          As a special launch benefit, eligible purchases made during the 30
+          calendar days preceding the official launch of TEFF Rewards may be
+          recognized, excluding the launch date itself.
         </p>
 
         <p>
-          Recognition is subject to program conditions and does not imply
-          automatic approval of all previous purchases.
+          Purchases must meet the minimum eligible amount of $60,000 COP after
+          discounts and all other stamp accumulation requirements. A maximum of
+          one stamp per customer per calendar day will be recognized.
+        </p>
+
+        <p>
+          To receive stamps for previous purchases, customers must complete
+          enrollment, verify their identity and accept the terms and personal
+          data processing policy within 90 days of the official program launch
+          time.
+        </p>
+
+        <p>
+          Once this period expires, historical credits that have not been
+          claimed through valid enrollment will no longer be available.
+        </p>
+
+        <p>
+          Recognized historical stamps retain their original purchase dates.
+          Rewards generated from these stamps remain valid for 60 days from
+          issuance.
+        </p>
+
+        <p>
+          Recognition is subject to verification of purchase records, correct
+          customer attribution and review of possible cancellations, refunds or
+          inconsistencies. Previous purchases are not automatically approved.
         </p>
       </section>
 
