@@ -5,6 +5,7 @@ const MAX_DATABASE_INTEGER = 2_147_483_647;
 export type LoyaltyReviewRestrictionInput = {
   memberId: number;
   saleId?: number;
+  reconcilingRefundSaleId?: number;
 };
 
 export type LoyaltyPendingReview = {
@@ -274,6 +275,53 @@ export async function loadLoyaltyReviewRestrictions(
   });
 
   const restrictions = evaluateLoyaltyReviewRestrictions(reviews, input);
+
+  const pendingRefund = await tx.saleRefund.findFirst({
+    where: {
+      ...(input.reconcilingRefundSaleId !== undefined
+        ? {
+            saleId: {
+              not: input.reconcilingRefundSaleId,
+            },
+          }
+        : {}),
+      loyaltyReconciliation: {
+        in: ["PENDING", "REQUIRES_REVIEW"],
+      },
+      sale: {
+        OR: [
+          {
+            loyaltyQualifyingVisits: {
+              some: { memberId },
+            },
+          },
+          {
+            loyaltyStamps: {
+              some: { memberId },
+            },
+          },
+          {
+            loyaltyRedemption: {
+              is: { memberId },
+            },
+          },
+        ],
+      },
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (pendingRefund) {
+    return {
+      ...restrictions,
+      blockStampAccumulation: true,
+      blockMilestoneIssuance: true,
+      blockAllRedemptions: true,
+      blockWelcomeIssuance: true,
+    };
+  }
 
   // Historical credits awaiting administrative review
   // must not be bypassed through normal milestone issuance.

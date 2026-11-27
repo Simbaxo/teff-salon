@@ -30,6 +30,7 @@ import { reconcileLoyaltyMemberActivity } from "./member-activity-reconciliation
 import type { LoyaltyReviewCaseInput } from "./review-case-validation";
 
 export type LoyaltySaleCorrectionTransactionInput = {
+  reconcilingRefundSaleId?: number;
   program: LoyaltyProgramConfig;
 
   memberId: number;
@@ -230,6 +231,10 @@ export async function applyLoyaltySaleCorrection(
   const restrictions = await loadLoyaltyReviewRestrictions(tx, {
     memberId,
     saleId,
+    reconcilingRefundSaleId:
+      input.reconcilingRefundSaleId === saleId
+        ? saleId
+        : undefined,
   });
 
   if (

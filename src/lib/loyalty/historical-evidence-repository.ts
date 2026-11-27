@@ -129,6 +129,13 @@ export async function loadHistoricalSaleEvidence(
       finalTotal: true,
       createdAt: true,
 
+      refunds: {
+        take: 1,
+        select: {
+          id: true,
+        },
+      },
+
       saleAppointments: {
         select: {
           appointment: {
@@ -242,6 +249,7 @@ export async function loadHistoricalSaleEvidence(
     // does not prove absence of financial refunds.
 
     const hasCorrectionEvidence =
+      sale.refunds.length > 0 ||
       sale.loyaltyReviewCases.some((review) => review.status !== "PENDING") ||
       sale.loyaltyStamps.some((stamp) => stamp.status === "REVERSED") ||
       sale.loyaltyQualifyingVisits.some(

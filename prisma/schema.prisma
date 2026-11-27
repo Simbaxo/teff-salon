@@ -130,6 +130,14 @@ model User {
 
   loyaltyReviewCasesCreated  LoyaltyReviewCase[] @relation("LoyaltyReviewCaseCreator")
   loyaltyReviewCasesResolved LoyaltyReviewCase[] @relation("LoyaltyReviewCaseResolver")
+
+  saleRefundRequests SaleRefundRequest[] @relation("SaleRefundRequester")
+
+  saleRefundDecisions SaleRefundRequest[] @relation("SaleRefundDecisionMaker")
+
+  saleRefundCancellations SaleRefundRequest[] @relation("SaleRefundRequestCanceller")
+
+  saleRefundsRecorded SaleRefund[] @relation("SaleRefundRecorder")
 }
 
 model PushSubscription {
@@ -355,6 +363,9 @@ model Sale {
   loyaltyQualifyingVisits LoyaltyQualifyingVisit[]
 
   loyaltyReviewCases LoyaltyReviewCase[]
+
+  refundRequests SaleRefundRequest[]
+  refunds        SaleRefund[]
 }
 
 // Connects one sale to one or more appointments
@@ -394,6 +405,9 @@ model SaleLineItem {
   parentLineItem SaleLineItem?  @relation("SaleLineItemAddons", fields: [parentLineItemId], references: [id], onDelete: Restrict)
   addonLineItems SaleLineItem[] @relation("SaleLineItemAddons")
 
+  refundAllocations SaleRefundItem[]
+
+  @@unique([id, saleId])
   @@index([saleId])
   @@index([employeeId])
   @@index([appointmentId])
@@ -410,6 +424,10 @@ model Payment {
   createdAt     DateTime @default(now())
 
   sale Sale @relation(fields: [saleId], references: [id])
+
+  refundAllocations SaleRefundPayment[]
+
+  @@unique([id, saleId])
 }
 
 // Stores the commission earned by a technician from a sale
@@ -784,6 +802,8 @@ model CashMovement {
 
   recordedById Int
   employeeId   Int?
+
+  saleRefundPayment SaleRefundPayment?
 
   // One cashbox loan corresponds to one payroll adjustment.
   payrollAdjustmentId Int? @unique
@@ -2043,4 +2063,196 @@ model LoyaltyHistoricalCredit {
   @@index([saleId, status])
   @@index([memberId, status])
   @@index([importId, status])
+}
+
+enum SaleRefundRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum SaleRefundEvidenceType {
+  MANUAL_VERIFIED
+  PROVIDER_CONFIRMED
+}
+
+enum SaleRefundPaymentMethod {
+  CASH
+  BOLD
+  TRANSFER
+  OTHER
+}
+
+enum SaleRefundReconciliationStatus {
+  PENDING
+  REQUIRES_REVIEW
+  COMPLETED
+}
+
+model SaleRefundRequest {
+  id Int @id @default(autoincrement())
+
+  saleId Int
+
+  requestedAmount Int
+  reason          String
+
+  status SaleRefundRequestStatus @default(PENDING)
+
+  requestedByUserId Int
+  requestedAt       DateTime @default(now())
+
+  // Administrative approval or rejection.
+  decidedByUserId Int?
+  decidedAt       DateTime?
+  decisionNote    String?
+
+  approvedAmount Int?
+
+  // Cancellation is permitted before
+  // the actual refund is completed.
+  cancelledByUserId  Int?
+  cancelledAt        DateTime?
+  cancellationReason String?
+
+  idempotencyKey String @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  requestedBy User @relation("SaleRefundRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+
+  decidedBy User? @relation("SaleRefundDecisionMaker", fields: [decidedByUserId], references: [id], onDelete: Restrict)
+
+  cancelledBy User? @relation("SaleRefundRequestCanceller", fields: [cancelledByUserId], references: [id], onDelete: Restrict)
+
+  refund SaleRefund?
+
+  @@unique([id, saleId])
+  @@index([saleId, status])
+  @@index([status, createdAt])
+  @@index([requestedByUserId])
+  @@index([decidedByUserId])
+  @@index([cancelledByUserId])
+}
+
+model SaleRefund {
+  id Int @id @default(autoincrement())
+
+  saleId    Int
+  requestId Int @unique
+
+  // Original and cumulative financial snapshots.
+  originalSaleTotal Int
+
+  previouslyRefundedAmount Int
+  refundedAmount           Int
+  cumulativeRefundedAmount Int
+  remainingSaleAmount      Int
+
+  reason String
+
+  // Evidence of an already completed refund.
+  // Creating this record never initiates a payment.
+  evidenceType      SaleRefundEvidenceType
+  evidenceReference String
+  evidenceNote      String?
+
+  refundedAt DateTime
+
+  recordedByUserId Int
+  recordedAt       DateTime @default(now())
+
+  // Track independent reconciliation workflows.
+  loyaltyReconciliation    SaleRefundReconciliationStatus @default(PENDING)
+  commissionReconciliation SaleRefundReconciliationStatus @default(PENDING)
+
+  idempotencyKey String @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  request SaleRefundRequest @relation(fields: [requestId, saleId], references: [id, saleId], onDelete: Restrict)
+
+  recordedBy User @relation("SaleRefundRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  payments SaleRefundPayment[]
+  items    SaleRefundItem[]
+
+  @@unique([id, saleId])
+  @@unique([requestId, saleId])
+  @@index([saleId, refundedAt])
+  @@index([refundedAt])
+  @@index([recordedByUserId])
+  @@index([loyaltyReconciliation])
+  @@index([commissionReconciliation])
+}
+
+model SaleRefundPayment {
+  id Int @id @default(autoincrement())
+
+  refundId Int
+  saleId   Int
+
+  originalPaymentId Int
+
+  paymentMethod SaleRefundPaymentMethod
+
+  // Amount actually returned to the customer.
+  amount Int
+
+  // Reference to supporting financial evidence.
+  paymentReference String?
+
+  // Cash refunds must eventually be linked
+  // to their corresponding cashbox outflow.
+  cashMovementId Int? @unique
+
+  createdAt DateTime @default(now())
+
+  refund SaleRefund @relation(fields: [refundId, saleId], references: [id, saleId], onDelete: Restrict)
+
+  originalPayment Payment @relation(fields: [originalPaymentId, saleId], references: [id, saleId], onDelete: Restrict)
+
+  cashMovement CashMovement? @relation(fields: [cashMovementId], references: [id], onDelete: Restrict)
+
+  @@index([refundId])
+  @@index([originalPaymentId])
+}
+
+model SaleRefundItem {
+  id Int @id @default(autoincrement())
+
+  refundId Int
+  saleId   Int
+
+  originalLineItemId Int
+
+  // Preserve the original item classification.
+  itemType String
+
+  originalUnitPrice Int
+
+  // Amount allocated to this item after
+  // accounting for the original discounts.
+  refundedAmount Int
+
+  // Preserve the qualifying classification
+  // used for loyalty reconciliation.
+  loyaltyEligible Boolean
+
+  createdAt DateTime @default(now())
+
+  refund SaleRefund @relation(fields: [refundId, saleId], references: [id, saleId], onDelete: Restrict)
+
+  originalLineItem SaleLineItem @relation(fields: [originalLineItemId, saleId], references: [id, saleId], onDelete: Restrict)
+
+  @@unique([refundId, originalLineItemId])
+  @@index([originalLineItemId])
 }
