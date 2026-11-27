@@ -15,8 +15,8 @@ import { expireInactiveLoyaltyStamps } from "./stamp-expiration";
 import { appendLoyaltyAudit } from "./audit-repository";
 
 import {
-  loadLoyaltyHistoricalReviewRestrictions,
-} from "./historical-review-restrictions";
+  loadLoyaltySaleReviewRestrictions,
+} from "./sale-review-restrictions";
 
 import { loadLoyaltyReviewRestrictions } from "./review-restrictions";
 
@@ -224,14 +224,14 @@ export async function issueAvailableLoyaltyMilestones(
   // Prevent disputed historical purchases from
   // generating new milestone rewards.
 
-  const historicalRestrictions =
-    await loadLoyaltyHistoricalReviewRestrictions(tx, {
+  const saleRestrictions =
+    await loadLoyaltySaleReviewRestrictions(tx, {
       saleIds: availableStamps.flatMap((stamp) =>
         stamp.saleId === null ? [] : [stamp.saleId],
       ),
     });
 
-  if (historicalRestrictions.requiresOwnerReview) {
+  if (saleRestrictions.requiresOwnerReview) {
     result.status = "SKIPPED";
     result.reason = "REQUIRES_OWNER_REVIEW";
     result.remainingAvailableStamps = availableStamps.length;

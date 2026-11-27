@@ -160,10 +160,10 @@ export default function PrivacyPolicyPage() {
             </p>
 
             <p>
-              También tratamos los registros de compras anteriores al
-              lanzamiento del programa cuando corresponda, con el fin de
-              verificar la elegibilidad y reconocer los beneficios históricos
-              asociados al cliente.
+              También tratamos los registros de compras anteriores cuando sea
+              necesario para verificar la elegibilidad del cliente para el
+              descuento de bienvenida. Las compras anteriores no generan sellos
+              ni recompensas retroactivas.
             </p>
 
             <p>

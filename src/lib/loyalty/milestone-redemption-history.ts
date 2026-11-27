@@ -1,6 +1,6 @@
 import type { Prisma, LoyaltyReward } from "@/generated/prisma/client";
 
-import { loadLoyaltyHistoricalReviewRestrictions } from "./historical-review-restrictions";
+import { loadLoyaltySaleReviewRestrictions } from "./sale-review-restrictions";
 
 export async function hasRestrictedMilestoneHistory(
   tx: Prisma.TransactionClient,
@@ -95,7 +95,7 @@ export async function hasRestrictedMilestoneHistory(
     return true;
   }
 
-  const restrictions = await loadLoyaltyHistoricalReviewRestrictions(tx, {
+  const restrictions = await loadLoyaltySaleReviewRestrictions(tx, {
     saleIds,
   });
 

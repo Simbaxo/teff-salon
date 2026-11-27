@@ -20,9 +20,9 @@ import {
 } from "./review-restrictions";
 
 import {
-  loadLoyaltyHistoricalReviewRestrictions,
-  isLoyaltyHistoricalSaleRestricted,
-} from "./historical-review-restrictions";
+  loadLoyaltySaleReviewRestrictions,
+  isLoyaltySaleRestricted,
+} from "./sale-review-restrictions";
 
 import {
   loadAvailableLoyaltyRewards,
@@ -257,7 +257,7 @@ export async function loadLoyaltyMemberBalance(
 
   balance.recordedAvailableStamps = stamps.length;
 
-  const historicalRestrictions = await loadLoyaltyHistoricalReviewRestrictions(
+  const saleRestrictions = await loadLoyaltySaleReviewRestrictions(
     tx,
     {
       saleIds: stamps.flatMap((stamp) =>
@@ -306,7 +306,7 @@ export async function loadLoyaltyMemberBalance(
       restrictions.restrictedStampIds.includes(stamp.id) ||
       stamp.source === "MANUAL_ADJUSTMENT" ||
       stamp.saleId === null ||
-      isLoyaltyHistoricalSaleRestricted(historicalRestrictions, stamp.saleId)
+      isLoyaltySaleRestricted(saleRestrictions, stamp.saleId)
     ) {
       balance.restrictedStampCount++;
       balance.requiresOwnerReview = true;

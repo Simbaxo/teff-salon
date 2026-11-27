@@ -47,8 +47,6 @@ const allowedSnapshotFields = new Set([
   "earnStampsOnRedemption",
   "allowRewardAccumulation",
 
-  "historicalLookbackDays",
-  "historicalImportedAt",
 
   "digitalNotificationsEnabled",
   "whatsappNotificationsEnabled",
@@ -111,7 +109,6 @@ const allowedSnapshotFields = new Set([
   "importId",
   "previousImportId",
   "replacedImportId",
-  "historicalCreditId",
   "qualifyingVisitId",
   "plannedLaunchAt",
   "claimExpiresAt",

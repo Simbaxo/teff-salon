@@ -142,15 +142,3 @@ export type LoyaltyMemberProgress = {
   lastQualifyingVisitAt: Date | null;
   stampExpirationAt: Date | null;
 };
-
-// Historical import eligibility summary.
-export type LoyaltyHistoricalImportSummary = {
-  windowStart: string;
-  windowEnd: string;
-  customersEvaluated: number;
-  salesEvaluated: number;
-  qualifyingVisits: number;
-  skippedVisits: number;
-  ambiguousSales: number;
-  potentialRewards: number;
-};

@@ -50,9 +50,9 @@ const sections = [
     en: "Corrections and refunds",
   },
   {
-    id: "historico",
-    es: "Compras anteriores al lanzamiento",
-    en: "Purchases before launch",
+    id: "inicio",
+    es: "Inicio del programa y acumulación de sellos",
+    en: "Program launch and stamp accumulation",
   },
   {
     id: "seguridad",
@@ -354,50 +354,28 @@ export default function RewardsTermsPage() {
             </p>
           </section>
 
-          <section id="historico" className="space-y-3">
+          <section id="inicio" className="space-y-3">
             <h2 className="text-xl font-semibold text-[#254F3B]">
-              9. Compras anteriores al lanzamiento
+              9. Inicio del programa y acumulación de sellos
             </h2>
 
             <p>
-              Como beneficio especial de lanzamiento, podrán reconocerse las
-              compras elegibles realizadas durante los 30 días calendario
-              anteriores a la fecha oficial de lanzamiento de TEFF Rewards, sin
-              incluir el día del lanzamiento.
+              TEFF Rewards tiene como fecha prevista de lanzamiento el 1 de
+              diciembre de 2026. Todos los participantes iniciarán su membresía
+              con cero (0) sellos, independientemente de sus compras o visitas
+              anteriores.
             </p>
 
             <p>
-              Las compras deberán cumplir el valor mínimo elegible de $60.000
-              COP después de descuentos y las demás condiciones de acumulación
-              de sellos. Se reconocerá como máximo un sello por cliente por día
-              calendario.
+              Únicamente se reconocerán las compras elegibles realizadas a
+              partir del lanzamiento oficial del programa y después de completar
+              la inscripción. No se otorgarán sellos ni recompensas de manera
+              retroactiva.
             </p>
 
             <p>
-              Para recibir los sellos correspondientes a las compras anteriores,
-              el cliente deberá completar su inscripción, verificar su identidad
-              y aceptar los términos y la política de tratamiento de datos
-              personales dentro de los 90 días siguientes al momento oficial de
-              lanzamiento del programa.
-            </p>
-
-            <p>
-              Una vez vencido este plazo, los créditos históricos que no hayan
-              sido reclamados mediante una inscripción válida dejarán de estar
-              disponibles.
-            </p>
-
-            <p>
-              Los sellos históricos reconocidos conservarán la fecha original de
-              la compra. Las recompensas que se generen mediante estos sellos
-              tendrán una vigencia de 60 días contados desde su emisión.
-            </p>
-
-            <p>
-              El reconocimiento estará sujeto a la verificación de los
-              registros, su correcta atribución al cliente y la revisión de
-              posibles anulaciones, devoluciones o inconsistencias. No implica
-              la aprobación automática de todas las compras anteriores.
+              La elegibilidad para el descuento de bienvenida se determinará
+              conforme a las condiciones establecidas en estos términos.
             </p>
           </section>
 

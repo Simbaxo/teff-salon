@@ -5,7 +5,6 @@ import {
   Users,
   Settings,
   ClipboardList,
-  History,
   Bell,
   ChevronRight,
 } from "lucide-react";
@@ -57,14 +56,6 @@ export default function RewardsAdministration({
       description: "Historial administrativo",
       Icon: ClipboardList,
       href: "/admin/rewards/audit",
-      enabled: true,
-      alert: false,
-    },
-    {
-      label: "Importación histórica",
-      description: "Visitas anteriores",
-      Icon: History,
-      href: "/admin/rewards/history",
       enabled: true,
       alert: false,
     },

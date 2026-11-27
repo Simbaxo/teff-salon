@@ -23,7 +23,6 @@ const program: LoyaltyProgramConfig = {
   status: "ACTIVE",
   launchedAt: now,
   pausedAt: null,
-  historicalImportedAt: null,
   createdAt: now,
   updatedAt: now,
 };

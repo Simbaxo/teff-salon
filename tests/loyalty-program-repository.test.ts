@@ -22,7 +22,6 @@ const program: LoyaltyProgramConfig = {
   ...LOYALTY_DEFAULTS,
   launchedAt: null,
   pausedAt: null,
-  historicalImportedAt: null,
   createdAt: now,
   updatedAt: now,
 };

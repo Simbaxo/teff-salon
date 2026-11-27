@@ -227,43 +227,24 @@ export default function EnglishRewardsTerms() {
         </p>
       </section>
 
-      <section id="historico">
-        <h2>9. Purchases before launch</h2>
+      <section id="inicio">
+        <h2>9. Program launch and stamp accumulation</h2>
 
         <p>
-          As a special launch benefit, eligible purchases made during the 30
-          calendar days preceding the official launch of TEFF Rewards may be
-          recognized, excluding the launch date itself.
+          TEFF Rewards is scheduled to launch on December 1, 2026. All
+          participants will begin their membership with zero (0) stamps,
+          regardless of previous purchases or visits.
         </p>
 
         <p>
-          Purchases must meet the minimum eligible amount of $60,000 COP after
-          discounts and all other stamp accumulation requirements. A maximum of
-          one stamp per customer per calendar day will be recognized.
+          Only qualifying purchases made on or after the official program launch
+          and after completing enrollment will count toward the program. Stamps
+          and rewards will not be awarded retroactively.
         </p>
 
         <p>
-          To receive stamps for previous purchases, customers must complete
-          enrollment, verify their identity and accept the terms and personal
-          data processing policy within 90 days of the official program launch
-          time.
-        </p>
-
-        <p>
-          Once this period expires, historical credits that have not been
-          claimed through valid enrollment will no longer be available.
-        </p>
-
-        <p>
-          Recognized historical stamps retain their original purchase dates.
-          Rewards generated from these stamps remain valid for 60 days from
-          issuance.
-        </p>
-
-        <p>
-          Recognition is subject to verification of purchase records, correct
-          customer attribution and review of possible cancellations, refunds or
-          inconsistencies. Previous purchases are not automatically approved.
+          Eligibility for the welcome discount will be determined according to
+          the conditions established in these terms.
         </p>
       </section>
 

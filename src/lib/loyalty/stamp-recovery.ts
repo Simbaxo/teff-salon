@@ -3,8 +3,8 @@ import type { Prisma, LoyaltyStamp } from "@/generated/prisma/client";
 import { appendLoyaltyAudit } from "./audit-repository";
 
 import {
-  loadLoyaltyHistoricalReviewRestrictions,
-} from "./historical-review-restrictions";
+  loadLoyaltySaleReviewRestrictions,
+} from "./sale-review-restrictions";
 
 import {
   loadLoyaltyReviewRestrictions,
@@ -388,14 +388,14 @@ export async function recoverLoyaltyRewardStamps(
   // Check every original sale still associated
   // with this revoked milestone before recovery.
 
-  const historicalRestrictions =
-    await loadLoyaltyHistoricalReviewRestrictions(tx, {
+  const saleRestrictions =
+    await loadLoyaltySaleReviewRestrictions(tx, {
       saleIds: stamps.flatMap((stamp) =>
         stamp.saleId === null ? [] : [stamp.saleId],
       ),
     });
 
-  if (historicalRestrictions.requiresOwnerReview) {
+  if (saleRestrictions.requiresOwnerReview) {
     throw new Error(
       "LOYALTY_STAMP_RECOVERY_HISTORICAL_SALE_PENDING_REVIEW",
     );

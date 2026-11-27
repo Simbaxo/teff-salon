@@ -12,7 +12,6 @@ import { loadLoyaltyProgram } from "./program-repository";
 import { loadLoyaltyCustomerPurchaseHistory } from "./customer-purchase-history";
 
 import { issueLoyaltyWelcomeReward } from "./welcome-issuance";
-import { applyHistoricalLoyaltyCredits } from "./historical-credit-application";
 
 import { appendLoyaltyAudit, type LoyaltyAuditInput } from "./audit-repository";
 
@@ -367,7 +366,7 @@ export async function enrollLoyaltyCustomer(
     customerId: customer.id,
   });
 
-  let requiresOwnerReview = purchaseHistory.status === "REQUIRES_REVIEW";
+  const requiresOwnerReview = purchaseHistory.status === "REQUIRES_REVIEW";
 
   let welcomeRewardId: number | null = null;
   let welcomeRewardIssued = false;
@@ -388,25 +387,6 @@ export async function enrollLoyaltyCustomer(
       welcomeRewardId = welcome.reward.id;
       welcomeRewardIssued = true;
     }
-  }
-
-  // Apply approved historical credits after
-  // verified enrollment and consent registration.
-  //
-  // Historical benefits must participate in
-  // the same protected enrollment transaction.
-
-  if (
-    program.historicalImportedAt !== null &&
-    purchaseHistory.status === "EXISTING_CUSTOMER"
-  ) {
-    const historical = await applyHistoricalLoyaltyCredits(tx, {
-      program,
-      member,
-      now,
-    });
-
-    requiresOwnerReview = requiresOwnerReview || historical.requiresOwnerReview;
   }
 
   // Register the welcome notification without

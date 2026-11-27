@@ -161,19 +161,6 @@ test("preserves reward accumulation", () => {
   expectInvalid({ allowRewardAccumulation: false }, "allowRewardAccumulation");
 });
 
-test("rejects negative historical lookback periods", () => {
-  expectInvalid({ historicalLookbackDays: -1 }, "historicalLookbackDays");
-});
-
-test("accepts disabling historical lookback", () => {
-  const result = validateLoyaltyConfig({
-    ...validConfig,
-    historicalLookbackDays: 0,
-  });
-
-  assert.equal(result.valid, true);
-});
-
 test("rejects invalid configuration revisions", () => {
   expectInvalid({ version: 0 }, "version");
 });

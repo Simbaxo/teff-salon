@@ -7,8 +7,8 @@ import type {
 import { appendLoyaltyAudit } from "./audit-repository";
 
 import {
-  loadLoyaltyHistoricalReviewRestrictions,
-} from "./historical-review-restrictions";
+  loadLoyaltySaleReviewRestrictions,
+} from "./sale-review-restrictions";
 
 import {
   loadLoyaltyReviewRestrictions,
@@ -442,14 +442,14 @@ export async function restoreLoyaltyRedeemedReward(
       return requireOwnerReview("MILESTONE_STAMP_COUNT_MISMATCH");
     }
 
-    const historicalRestrictions =
-      await loadLoyaltyHistoricalReviewRestrictions(tx, {
+    const saleRestrictions =
+      await loadLoyaltySaleReviewRestrictions(tx, {
         saleIds: stamps.flatMap((stamp) =>
           stamp.saleId === null ? [] : [stamp.saleId],
         ),
       });
 
-    if (historicalRestrictions.requiresOwnerReview) {
+    if (saleRestrictions.requiresOwnerReview) {
       return requireOwnerReview(
         "MILESTONE_HISTORICAL_SALE_PENDING_REVIEW",
       );

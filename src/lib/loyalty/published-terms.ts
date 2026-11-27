@@ -42,7 +42,6 @@ export const REWARDS_PROTECTED_TERMS_SETTINGS = Object.freeze({
   earnStampsOnRedemption: true,
   allowRewardAccumulation: true,
 
-  historicalLookbackDays: 30,
 } satisfies Partial<LoyaltyProgramConfig>);
 
 export type ProtectedRewardsTermsField =

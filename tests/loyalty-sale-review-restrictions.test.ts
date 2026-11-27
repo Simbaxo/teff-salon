@@ -6,10 +6,10 @@ import type { Prisma } from "../src/generated/prisma/client";
 import type { LoyaltyPendingReview } from "../src/lib/loyalty/review-restrictions";
 
 import {
-  normalizeLoyaltyHistoricalSaleIds,
-  loadLoyaltyHistoricalReviewRestrictions,
-  isLoyaltyHistoricalSaleRestricted,
-} from "../src/lib/loyalty/historical-review-restrictions";
+  normalizeLoyaltyReviewSaleIds,
+  loadLoyaltySaleReviewRestrictions,
+  isLoyaltySaleRestricted,
+} from "../src/lib/loyalty/sale-review-restrictions";
 
 function createReview(
   changes: Partial<LoyaltyPendingReview> = {},
@@ -59,7 +59,7 @@ function load(
   db: ReturnType<typeof createMockTransaction>,
   saleIds: readonly number[] = [400],
 ) {
-  return loadLoyaltyHistoricalReviewRestrictions(db.tx, {
+  return loadLoyaltySaleReviewRestrictions(db.tx, {
     saleIds,
   });
 }
@@ -67,23 +67,23 @@ function load(
 // Historical sale identifier normalization.
 
 test("normalizes an empty historical sale collection", () => {
-  assert.deepEqual(normalizeLoyaltyHistoricalSaleIds([]), []);
+  assert.deepEqual(normalizeLoyaltyReviewSaleIds([]), []);
 });
 
 test("preserves a single historical sale identifier", () => {
-  assert.deepEqual(normalizeLoyaltyHistoricalSaleIds([400]), [400]);
+  assert.deepEqual(normalizeLoyaltyReviewSaleIds([400]), [400]);
 });
 
 test("sorts historical sale identifiers deterministically", () => {
   assert.deepEqual(
-    normalizeLoyaltyHistoricalSaleIds([403, 401, 405, 402, 404]),
+    normalizeLoyaltyReviewSaleIds([403, 401, 405, 402, 404]),
     [401, 402, 403, 404, 405],
   );
 });
 
 test("deduplicates repeated historical sale identifiers", () => {
   assert.deepEqual(
-    normalizeLoyaltyHistoricalSaleIds([400, 401, 400, 402, 401]),
+    normalizeLoyaltyReviewSaleIds([400, 401, 400, 402, 401]),
     [400, 401, 402],
   );
 });
@@ -93,21 +93,21 @@ test("does not mutate the supplied historical sale collection", () => {
 
   const before = structuredClone(saleIds);
 
-  normalizeLoyaltyHistoricalSaleIds(saleIds);
+  normalizeLoyaltyReviewSaleIds(saleIds);
 
   assert.deepEqual(saleIds, before);
 });
 
 test("accepts the maximum PostgreSQL integer identifier", () => {
   assert.deepEqual(
-    normalizeLoyaltyHistoricalSaleIds([2_147_483_647]),
+    normalizeLoyaltyReviewSaleIds([2_147_483_647]),
     [2_147_483_647],
   );
 });
 
 test("rejects invalid historical sale collections", () => {
   assert.throws(
-    () => normalizeLoyaltyHistoricalSaleIds(null as unknown as number[]),
+    () => normalizeLoyaltyReviewSaleIds(null as unknown as number[]),
     /LOYALTY_INVALID_HISTORICAL_SALE_COLLECTION/,
   );
 });
@@ -117,7 +117,7 @@ const invalidIds = [0, -1, 1.5, NaN, Infinity, 2_147_483_648];
 test("rejects invalid historical sale identifiers", () => {
   for (const saleId of invalidIds) {
     assert.throws(
-      () => normalizeLoyaltyHistoricalSaleIds([saleId]),
+      () => normalizeLoyaltyReviewSaleIds([saleId]),
       /LOYALTY_INVALID_HISTORICAL_REVIEW_SALE_ID/,
     );
   }
@@ -125,7 +125,7 @@ test("rejects invalid historical sale identifiers", () => {
 
 test("rejects collections containing a mixture of valid and invalid identifiers", () => {
   assert.throws(
-    () => normalizeLoyaltyHistoricalSaleIds([400, 401, -1, 402]),
+    () => normalizeLoyaltyReviewSaleIds([400, 401, -1, 402]),
     /LOYALTY_INVALID_HISTORICAL_REVIEW_SALE_ID/,
   );
 });
@@ -197,10 +197,10 @@ test("does not mark unrelated supplied sales as restricted", async () => {
 
   const result = await load(db, [401, 402, 403, 404, 405]);
 
-  assert.equal(isLoyaltyHistoricalSaleRestricted(result, 403), true);
+  assert.equal(isLoyaltySaleRestricted(result, 403), true);
 
   for (const saleId of [401, 402, 404, 405]) {
-    assert.equal(isLoyaltyHistoricalSaleRestricted(result, saleId), false);
+    assert.equal(isLoyaltySaleRestricted(result, saleId), false);
   }
 });
 
@@ -538,7 +538,7 @@ test("rejects invalid identifiers during individual historical sale checks", asy
 
   for (const saleId of invalidIds) {
     assert.throws(
-      () => isLoyaltyHistoricalSaleRestricted(restrictions, saleId),
+      () => isLoyaltySaleRestricted(restrictions, saleId),
       /LOYALTY_INVALID_HISTORICAL_REVIEW_SALE_ID/,
     );
   }

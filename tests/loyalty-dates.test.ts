@@ -11,8 +11,6 @@ import {
   calculateStampExpiration,
   areLoyaltyStampsExpired,
   calculateLoyaltyReminderTime,
-  getLoyaltyHistoricalWindow,
-  isWithinLoyaltyHistoricalWindow,
 } from "../src/lib/loyalty/dates";
 
 const earnedAt = new Date("2026-11-25T15:00:00.000Z");
@@ -184,65 +182,6 @@ test("calculates stamp inactivity reminders", () => {
   assert.equal(
     calculateLoyaltyReminderTime(expiresAt, 30).toISOString(),
     "2027-10-26T15:00:00.000Z",
-  );
-});
-
-test("calculates the 30-day historical import window", () => {
-  const result = getLoyaltyHistoricalWindow(earnedAt, 30);
-
-  assert.equal(result.windowStart, "2026-10-26");
-
-  assert.equal(result.windowEnd, "2026-11-25");
-
-  assert.equal(result.startInclusive.toISOString(), "2026-10-26T05:00:00.000Z");
-
-  assert.equal(result.endExclusive.toISOString(), "2026-11-25T05:00:00.000Z");
-});
-
-test("includes the first historical calendar day", () => {
-  assert.equal(
-    isWithinLoyaltyHistoricalWindow("2026-10-26", earnedAt, 30),
-    true,
-  );
-});
-
-test("includes the day before launch", () => {
-  assert.equal(
-    isWithinLoyaltyHistoricalWindow("2026-11-24", earnedAt, 30),
-    true,
-  );
-});
-
-test("excludes the launch date from historical import", () => {
-  assert.equal(
-    isWithinLoyaltyHistoricalWindow("2026-11-25", earnedAt, 30),
-    false,
-  );
-});
-
-test("excludes visits before the historical window", () => {
-  assert.equal(
-    isWithinLoyaltyHistoricalWindow("2026-10-25", earnedAt, 30),
-    false,
-  );
-});
-
-test("zero-day historical lookback excludes every visit", () => {
-  assert.equal(
-    isWithinLoyaltyHistoricalWindow("2026-11-24", earnedAt, 0),
-    false,
-  );
-
-  assert.equal(
-    isWithinLoyaltyHistoricalWindow("2026-11-25", earnedAt, 0),
-    false,
-  );
-});
-
-test("rejects invalid historical visit dates", () => {
-  assert.equal(
-    isWithinLoyaltyHistoricalWindow("2026-11-31", earnedAt, 30),
-    false,
   );
 });
 

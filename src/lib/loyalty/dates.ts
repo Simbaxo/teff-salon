@@ -1,5 +1,3 @@
-import { addTeffDays, getTeffDayStart } from "@/lib/datetime";
-
 import { LOYALTY_TIME_ZONE } from "./constants";
 
 const MILLISECONDS_PER_DAY = 86_400_000;
@@ -158,52 +156,4 @@ export function calculateLoyaltyReminderTime(
   assertValidDate(result);
 
   return result;
-}
-
-// Historical import includes the preceding calendar days,
-// excluding the launch date itself.
-//
-// Start is inclusive; end is exclusive.
-export function getLoyaltyHistoricalWindow(
-  launchedAt: Date,
-  lookbackDays: number,
-): {
-  windowStart: string;
-  windowEnd: string;
-  startInclusive: Date;
-  endExclusive: Date;
-} {
-  assertValidDate(launchedAt);
-  assertValidDays(lookbackDays);
-
-  const windowEnd = getLoyaltyLocalDate(launchedAt);
-
-  const windowStart = addTeffDays(windowEnd, -lookbackDays);
-
-  if (!isValidLoyaltyCalendarDate(windowStart)) {
-    throw new Error("LOYALTY_INVALID_DATE");
-  }
-
-  return {
-    windowStart,
-    windowEnd,
-    startInclusive: getTeffDayStart(windowStart),
-    endExclusive: getTeffDayStart(windowEnd),
-  };
-}
-
-// Evaluate an existing service calendar date against
-// the approved historical import window.
-export function isWithinLoyaltyHistoricalWindow(
-  visitDate: string,
-  launchedAt: Date,
-  lookbackDays: number,
-): boolean {
-  if (!isValidLoyaltyCalendarDate(visitDate)) {
-    return false;
-  }
-
-  const window = getLoyaltyHistoricalWindow(launchedAt, lookbackDays);
-
-  return visitDate >= window.windowStart && visitDate < window.windowEnd;
 }

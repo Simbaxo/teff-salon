@@ -2,11 +2,11 @@ import type { Prisma } from "@/generated/prisma/client";
 
 const MAX_DATABASE_INTEGER = 2_147_483_647;
 
-export type LoyaltyHistoricalReviewInput = {
+export type LoyaltySaleReviewInput = {
   saleIds: readonly number[];
 };
 
-export type LoyaltyHistoricalReviewRestrictions = {
+export type LoyaltySaleReviewRestrictions = {
   requiresOwnerReview: boolean;
 
   pendingCaseIds: number[];
@@ -23,7 +23,7 @@ function isValidId(value: number): boolean {
 // Normalize the sale identifiers supplied by
 // trusted server-side loyalty services.
 
-export function normalizeLoyaltyHistoricalSaleIds(
+export function normalizeLoyaltyReviewSaleIds(
   saleIds: readonly number[],
 ): number[] {
   if (!Array.isArray(saleIds)) {
@@ -55,11 +55,11 @@ export function normalizeLoyaltyHistoricalSaleIds(
 // - Consistent transaction snapshot.
 // - Trusted historical sale identifiers.
 
-export async function loadLoyaltyHistoricalReviewRestrictions(
+export async function loadLoyaltySaleReviewRestrictions(
   tx: Prisma.TransactionClient,
-  input: LoyaltyHistoricalReviewInput,
-): Promise<LoyaltyHistoricalReviewRestrictions> {
-  const saleIds = normalizeLoyaltyHistoricalSaleIds(input.saleIds);
+  input: LoyaltySaleReviewInput,
+): Promise<LoyaltySaleReviewRestrictions> {
+  const saleIds = normalizeLoyaltyReviewSaleIds(input.saleIds);
 
   // Avoid database queries when there are
   // no historical sales to investigate.
@@ -152,8 +152,8 @@ export async function loadLoyaltyHistoricalReviewRestrictions(
 // Check whether a specific historical sale
 // is restricted by an administrative review.
 
-export function isLoyaltyHistoricalSaleRestricted(
-  restrictions: LoyaltyHistoricalReviewRestrictions,
+export function isLoyaltySaleRestricted(
+  restrictions: LoyaltySaleReviewRestrictions,
   saleId: number,
 ): boolean {
   if (!isValidId(saleId)) {

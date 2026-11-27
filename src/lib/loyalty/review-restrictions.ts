@@ -323,44 +323,7 @@ export async function loadLoyaltyReviewRestrictions(
     };
   }
 
-  // Historical credits awaiting administrative review
-  // must not be bypassed through normal milestone issuance.
-  //
-  // Only inspect credits belonging to this member's
-  // customer identity and the currently approved import.
-
-  const blockedHistoricalCredit = await tx.loyaltyHistoricalCredit.findFirst({
-    where: {
-      status: "REQUIRES_REVIEW",
-
-      historicalImport: {
-        programId: 1,
-        status: "APPROVED",
-      },
-
-      customer: {
-        loyaltyMember: {
-          is: {
-            id: memberId,
-          },
-        },
-      },
-    },
-
-    select: {
-      id: true,
-    },
-  });
-
-  if (!blockedHistoricalCredit) {
-    return restrictions;
-  }
-
-  return {
-    ...restrictions,
-
-    blockMilestoneIssuance: true,
-  };
+  return restrictions;
 }
 
 // Check whether an individual reward is

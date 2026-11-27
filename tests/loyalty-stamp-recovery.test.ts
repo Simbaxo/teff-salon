@@ -40,7 +40,6 @@ const program = {
 
   version: 1,
 
-  historicalImportedAt: null,
 
   launchedAt: new Date("2026-11-01T15:00:00.000Z"),
   pausedAt: null,

@@ -49,7 +49,6 @@ const program: LoyaltyProgramConfig = {
 
   launchedAt: enrolledAt,
   pausedAt: null,
-  historicalImportedAt: null,
 
   createdAt: enrolledAt,
   updatedAt: now,

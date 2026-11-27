@@ -25,7 +25,6 @@ export type LoyaltyConfigInput = Pick<
   | "allowDiscountStacking"
   | "earnStampsOnRedemption"
   | "allowRewardAccumulation"
-  | "historicalLookbackDays"
   | "digitalNotificationsEnabled"
   | "whatsappNotificationsEnabled"
   | "version"
@@ -114,7 +113,6 @@ export function validateLoyaltyConfig(config: LoyaltyConfigInput): {
   validateInteger("welcomeValidityDays", 1);
 
   // Validate historical import configuration.
-  validateInteger("historicalLookbackDays", 0);
 
   // Validate configuration revision.
   validateInteger("version", 1);

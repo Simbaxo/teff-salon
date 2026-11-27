@@ -3,9 +3,9 @@ import type { Prisma } from "@/generated/prisma/client";
 import { resolveSaleItemCustomer } from "../technicians/resolve-sale-item-customer";
 
 import {
-  loadLoyaltyHistoricalReviewRestrictions,
-  isLoyaltyHistoricalSaleRestricted,
-} from "./historical-review-restrictions";
+  loadLoyaltySaleReviewRestrictions,
+  isLoyaltySaleRestricted,
+} from "./sale-review-restrictions";
 
 const MAX_DATABASE_INTEGER = 2_147_483_647;
 
@@ -175,8 +175,8 @@ export async function loadLoyaltyCustomerPurchaseHistory(
   //
   // Include reviews without an identified membership.
 
-  const historicalRestrictions =
-    await loadLoyaltyHistoricalReviewRestrictions(tx, {
+  const saleRestrictions =
+    await loadLoyaltySaleReviewRestrictions(tx, {
       saleIds: sales.map((sale) => sale.id),
     });
 
@@ -191,8 +191,8 @@ export async function loadLoyaltyCustomerPurchaseHistory(
     // that the customer is not new.
 
     if (
-      isLoyaltyHistoricalSaleRestricted(
-        historicalRestrictions,
+      isLoyaltySaleRestricted(
+        saleRestrictions,
         sale.id,
       )
     ) {

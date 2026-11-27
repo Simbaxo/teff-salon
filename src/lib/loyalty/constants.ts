@@ -40,7 +40,6 @@ export const LOYALTY_DEFAULTS = Object.freeze({
   allowRewardAccumulation: true,
 
   // Historical visits.
-  historicalLookbackDays: 30,
 
   // Notifications.
   digitalNotificationsEnabled: true,

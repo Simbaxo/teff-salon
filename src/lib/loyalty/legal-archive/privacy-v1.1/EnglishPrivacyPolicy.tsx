@@ -103,9 +103,9 @@ export default function EnglishPrivacyPolicy() {
         </p>
 
         <p>
-          Where applicable, we also process purchase records from before the
-          program launch to verify eligibility and recognize historical benefits
-          associated with the customer.
+          Where necessary, we also process previous purchase records to
+          determine customer eligibility for the welcome discount. Previous
+          purchases do not generate retroactive stamps or rewards.
         </p>
 
         <p>
