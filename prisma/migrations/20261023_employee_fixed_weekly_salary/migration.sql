@@ -9,3 +9,4 @@ ADD COLUMN     "weeklySalary" INTEGER NOT NULL DEFAULT 0;
 
 -- AlterTable
 ALTER TABLE "PayrollEntry" ADD COLUMN     "salaryTotal" INTEGER NOT NULL DEFAULT 0;
+
