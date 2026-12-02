@@ -543,8 +543,8 @@ export default function RewardsAuthForm({
 
               <span className="mt-2 block text-xs leading-relaxed text-neutral-600">
                 {t(
-                  "Puedes usar un número colombiano o internacional con código de país.",
-                  "Use a Colombian or international number with its country code.",
+                  "Ingresa un número de celular con WhatsApp activo, incluyendo el código de país.",
+                  "Enter a mobile number with an active WhatsApp account, including the country code.",
                 )}
               </span>
             </label>
@@ -634,7 +634,7 @@ export default function RewardsAuthForm({
             >
               {loading
                 ? t("Enviando código...", "Sending code...")
-                : t("Enviar código de verificación", "Send verification code")}
+                : t("Enviar código por WhatsApp", "Send code via WhatsApp")}
             </button>
           </form>
         ) : (
@@ -656,8 +656,8 @@ export default function RewardsAuthForm({
 
               <p className="mt-2 text-sm text-neutral-600">
                 {t(
-                  "Ingresa el código enviado al número que registraste.",
-                  "Enter the code sent to your registered mobile number.",
+                  "Ingresa el código de 6 dígitos que recibirás por WhatsApp.",
+                  "Enter the six-digit code you will receive via WhatsApp.",
                 )}
               </p>
             </div>
@@ -704,7 +704,7 @@ export default function RewardsAuthForm({
               onClick={requestCode}
               className="block min-h-11 w-full text-center text-sm font-medium text-[#254F3B] underline"
             >
-              {t("Reenviar código", "Resend code")}
+              {t("Reenviar por WhatsApp", "Resend via WhatsApp")}
             </button>
 
             <button

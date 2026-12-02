@@ -19,8 +19,8 @@ import {
 
 import { loadLoyaltyProgram } from "./program-repository";
 
-const MAX_CHALLENGES_PER_HOUR = 5;
 const ONE_HOUR_MS = 3_600_000;
+const ONE_DAY_MS = 86_400_000;
 
 type VerificationFailure = {
   success: false;
@@ -80,6 +80,7 @@ export async function createLoyaltyVerification(
   input: {
     phone: string;
     now: Date;
+    requestIpHash?: string;
   },
 ): Promise<VerificationResult<CreatedVerification>> {
   const { now } = input;
@@ -103,7 +104,59 @@ export async function createLoyaltyVerification(
 
   // Serialize verification requests for this phone.
 
+  const requestIpHash = input.requestIpHash ?? null;
+
+  if (
+    (requestIpHash !== null && !/^[a-f0-9]{64}$/.test(requestIpHash)) ||
+    (process.env.NODE_ENV === "production" && requestIpHash === null)
+  ) {
+    throw new Error("LOYALTY_INVALID_REQUEST_IDENTITY");
+  }
+
+  // Serialize OTP budget checks across all phone numbers.
+  // Acquire this lock before the individual phone lock.
+  await tx.$queryRaw`
+  SELECT pg_advisory_xact_lock(
+    hashtext('teff-loyalty-otp-budget'),
+    1
+  )::text
+`;
+
   await lockLoyaltyPhoneIdentity(tx, phone);
+
+  // Count all challenges, including failed deliveries.
+  const dailyCount = await tx.loyaltyVerification.count({
+    where: {
+      createdAt: {
+        gt: new Date(now.getTime() - ONE_DAY_MS),
+      },
+    },
+  });
+
+  if (dailyCount >= LOYALTY_AUTH_LIMITS.maximumRequestsPerDay) {
+    return reject(
+      "VERIFICATION_DAILY_LIMIT",
+      "El servicio de verificación alcanzó su límite temporal. Intenta más tarde.",
+    );
+  }
+
+  if (requestIpHash !== null) {
+    const ipHourlyCount = await tx.loyaltyVerification.count({
+      where: {
+        requestIpHash,
+        createdAt: {
+          gt: new Date(now.getTime() - ONE_HOUR_MS),
+        },
+      },
+    });
+
+    if (ipHourlyCount >= LOYALTY_AUTH_LIMITS.maximumRequestsPerIpPerHour) {
+      return reject(
+        "VERIFICATION_IP_RATE_LIMIT",
+        "Has solicitado demasiados códigos. Intenta más tarde.",
+      );
+    }
+  }
 
   const latest = await tx.loyaltyVerification.findFirst({
     where: { phone },
@@ -142,7 +195,7 @@ export async function createLoyaltyVerification(
     },
   });
 
-  if (hourlyCount >= MAX_CHALLENGES_PER_HOUR) {
+  if (hourlyCount >= LOYALTY_AUTH_LIMITS.maximumRequestsPerPhonePerHour) {
     return reject(
       "VERIFICATION_RATE_LIMIT",
       "Has solicitado demasiados códigos. Intenta más tarde.",
@@ -178,6 +231,7 @@ export async function createLoyaltyVerification(
     data: {
       id: challengeId,
       phone,
+      requestIpHash,
       codeHash,
       status: "PENDING",
       attempts: 0,

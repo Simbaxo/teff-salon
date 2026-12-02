@@ -1,26 +1,18 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
-
+import { getLoyaltyRequestIpHash } from "@/lib/loyalty/request-identity";
 import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
-
 import { createLoyaltyVerification } from "@/lib/loyalty/verification-service";
-
 import { deliverLoyaltyVerification } from "@/lib/loyalty/verification-delivery";
-
 import { enrollLoyaltyCustomer } from "@/lib/loyalty/enrollment-service";
-
 import { getConfiguredLoyaltyLegalVersions } from "@/lib/loyalty/legal-documents";
-
 import {
   loginLoyaltyMember,
   revokeLoyaltyCustomerSession,
 } from "@/lib/loyalty/session-service";
-
 import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
-
 import { updateLoyaltyCustomerPreferences } from "@/lib/loyalty/customer-preferences";
 
 const transactionOptions = {
@@ -184,19 +176,27 @@ export async function POST(request: Request) {
           );
         }
 
+        const requestIpHash = getLoyaltyRequestIpHash(request);
+
         const result = await prisma.$transaction(
           (tx) =>
             createLoyaltyVerification(tx, {
               phone: body.phone,
-              now,
+              requestIpHash,
+              now: new Date(),
             }),
-          transactionOptions,
+          {
+            ...transactionOptions,
+            isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+          },
         );
 
         if (!result.success) {
           const rateLimited =
             result.reason === "RESEND_TOO_SOON" ||
-            result.reason === "VERIFICATION_RATE_LIMIT";
+            result.reason === "VERIFICATION_RATE_LIMIT" ||
+            result.reason === "VERIFICATION_IP_RATE_LIMIT" ||
+            result.reason === "VERIFICATION_DAILY_LIMIT";
 
           return json(result, rateLimited ? 429 : 400);
         }
@@ -209,7 +209,7 @@ export async function POST(request: Request) {
         try {
           const delivery = await deliverLoyaltyVerification(challenge);
 
-          if (!delivery.delivered) {
+          if (!delivery.accepted) {
             throw new Error("LOYALTY_DELIVERY_FAILED");
           }
 
@@ -226,7 +226,8 @@ export async function POST(request: Request) {
             });
           }
         } catch {
-          // Cancel an undelivered challenge.
+          // Invalidate the challenge if delivery submission fails
+          // or its outcome cannot be confirmed.
           // It still counts toward resend limits.
 
           await prisma.loyaltyVerification.updateMany({
@@ -254,7 +255,8 @@ export async function POST(request: Request) {
           success: true,
           challengeId: challenge.challengeId,
           expiresAt: challenge.expiresAt,
-          message: "Hemos enviado un código de verificación.",
+          message:
+            "Hemos solicitado el envío de tu código de verificación por WhatsApp.",
         });
       }
 

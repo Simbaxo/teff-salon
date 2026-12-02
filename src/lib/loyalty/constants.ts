@@ -69,8 +69,12 @@ export const LOYALTY_AUTH_LIMITS = Object.freeze({
   maximumVerificationAttempts: 5,
   minimumResendIntervalSeconds: 60,
   sessionValidityDays: 30,
-} as const);
 
+  // Protect against OTP abuse and unexpected messaging costs.
+  maximumRequestsPerPhonePerHour: 5,
+  maximumRequestsPerIpPerHour: 15,
+  maximumRequestsPerDay: 200,
+} as const);
 // Customer authentication must remain separate
 // from the existing Auth.js staff session.
 export const LOYALTY_SESSION_COOKIE_NAME = "teff_rewards_session";

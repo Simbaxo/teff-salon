@@ -1,5 +1,7 @@
 import { isValidLoyaltyVerificationCode } from "./auth-security";
 import { normalizeLoyaltyPhone } from "./identity-lock";
+import { getWaiaAuthenticationConfig } from "@/lib/whatsapp/waia-config";
+import { sendWaiaTemplate } from "@/lib/whatsapp/waia-client";
 
 export type LoyaltyVerificationDeliveryInput = {
   challengeId: string;
@@ -9,6 +11,7 @@ export type LoyaltyVerificationDeliveryInput = {
 };
 
 export type LoyaltyVerificationDeliveryResult = {
+  accepted: boolean;
   delivered: boolean;
   providerMessageId: string | null;
 };
@@ -94,13 +97,67 @@ export async function deliverLoyaltyVerification(
     await localDeliveryHandler(input);
 
     return {
+      accepted: true,
       delivered: true,
       providerMessageId: null,
     };
   }
 
-  // Real WhatsApp authentication delivery will be
-  // connected once provider support is confirmed.
+  // Live WhatsApp authentication through WAIA.
+  // Use the challenge UUID to prevent duplicate sends.
+
+  if (mode === "waia") {
+    // Restrict live WhatsApp delivery during development.
+    if (process.env.NODE_ENV !== "production") {
+      const allowedPhone = normalizeLoyaltyPhone(
+        process.env.TEFF_LOYALTY_WAIA_TEST_PHONE ?? "",
+      );
+
+      if (!allowedPhone || input.phone !== allowedPhone) {
+        throw new Error("LOYALTY_WAIA_TEST_RECIPIENT_NOT_ALLOWED");
+      }
+    }
+
+    const config = getWaiaAuthenticationConfig();
+
+    const result = await sendWaiaTemplate({
+      phone: input.phone,
+      template: config.template,
+      language: config.language,
+      idempotencyKey: input.challengeId,
+
+      // Meta Authentication templates require the
+      // same verification code in both components.
+      components: [
+        {
+          type: "body",
+          parameters: [
+            {
+              type: "text",
+              text: input.code,
+            },
+          ],
+        },
+        {
+          type: "button",
+          sub_type: "url",
+          index: "0",
+          parameters: [
+            {
+              type: "text",
+              text: input.code,
+            },
+          ],
+        },
+      ],
+    });
+
+    return {
+      accepted: true,
+      delivered: false,
+      providerMessageId: result.providerMessageId,
+    };
+  }
 
   throw new Error("LOYALTY_DELIVERY_NOT_CONFIGURED");
 }

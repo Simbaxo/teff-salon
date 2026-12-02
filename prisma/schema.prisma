@@ -1621,6 +1621,10 @@ model LoyaltyVerification {
 
   phone String
 
+  // Hashed request IP for OTP abuse prevention.
+  // Never store the raw IP address.
+  requestIpHash String? @db.VarChar(64)
+
   status LoyaltyVerificationStatus @default(PENDING)
 
   // Secure keyed hash of the verification code.
@@ -1648,6 +1652,8 @@ model LoyaltyVerification {
   @@index([phone, status])
   @@index([status, expiresAt])
   @@index([memberId])
+  @@index([requestIpHash, createdAt])
+  @@index([createdAt])
 }
 
 // Authenticated customer session for the TEFF Rewards portal.
