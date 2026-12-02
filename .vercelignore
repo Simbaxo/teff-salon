@@ -1,18 +1,21 @@
 # Local environment files and database credentials
+
 .env
-.env.*
+.env.\*
 !.env.example
 
 # Generated Next.js builds and caches
+
 .next
 .next/
 .next-payroll-test/
 tsconfig.tsbuildinfo
 
 # Local testing and development tools
+
 tests/
-scripts/
+scripts/_
+!scripts/loyalty/
+scripts/loyalty/_
+!scripts/loyalty/verify-legal-documents.mjs
 .agents/
-.claude/
-.windsurf/
-.vscode/
