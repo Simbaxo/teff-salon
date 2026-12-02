@@ -231,7 +231,7 @@ export default function EnglishRewardsTerms() {
         <h2>9. Program launch and stamp accumulation</h2>
 
         <p>
-          TEFF Rewards is scheduled to launch on December 1, 2026. All
+          TEFF Rewards is scheduled to launch on January 2, 2027. All
           participants will begin their membership with zero (0) stamps,
           regardless of previous purchases or visits.
         </p>

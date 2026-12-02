@@ -360,9 +360,9 @@ export default function RewardsTermsPage() {
             </h2>
 
             <p>
-              TEFF Rewards tiene como fecha prevista de lanzamiento el 1 de
-              diciembre de 2026. Todos los participantes iniciarán su membresía
-              con cero (0) sellos, independientemente de sus compras o visitas
+              TEFF Rewards tiene como fecha prevista de lanzamiento el 2 de
+              enero de 2027. Todos los participantes iniciarán su membresía con
+              cero (0) sellos, independientemente de sus compras o visitas
               anteriores.
             </p>
 

@@ -2,7 +2,8 @@ export default function EnglishPrivacyPolicy() {
   return (
     <>
       <p className="text-sm text-neutral-600">
-        TEFF Beauty Salon · Original policy effective November 13, 2026.
+        TEFF Beauty Salon · Version 1.1 · Draft pending approval and
+        publication.
       </p>
 
       <section id="responsable">

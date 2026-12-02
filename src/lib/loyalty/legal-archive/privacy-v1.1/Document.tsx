@@ -66,8 +66,8 @@ export default function PrivacyPolicyPage() {
       spanishContent={
         <>
           <p className="text-sm text-neutral-600">
-            TEFF Beauty Salon · Política original vigente desde el 13 de
-            noviembre de 2026
+            TEFF Beauty Salon · Versión 1.1 · Borrador pendiente de aprobación y
+            publicación.
           </p>
 
           <section id="responsable" className="space-y-2">
