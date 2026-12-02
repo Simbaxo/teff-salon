@@ -20,6 +20,9 @@ export default function AppointmentStatusActions({
   bookingAppointmentCount,
   onUpdateStatus,
 }: Props) {
+  const isMultiServiceBooking =
+    appointment.bookingId !== null && bookingAppointmentCount > 1;
+
   return (
     <>
       {appointment.status === "REQUESTED" && (
@@ -78,28 +81,57 @@ export default function AppointmentStatusActions({
             }}
             className="rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-black"
           >
-            Cancelar Cita
+            {isMultiServiceBooking ? "Cancelar Servicio" : "Cancelar Cita"}
           </button>
         </div>
       )}
 
-      {appointment.status === "CHECKED_IN" && (
-        <button
-          type="button"
-          onClick={() => onUpdateStatus(appointment.id, "IN_PROGRESS")}
-          className="mt-5 rounded-xl bg-purple-600 px-4 py-3 text-sm font-semibold text-white hover:bg-purple-700"
-        >
-          Iniciar Servicio
-        </button>
-      )}
+      {(appointment.status === "CHECKED_IN" ||
+        appointment.status === "IN_PROGRESS") && (
+        <div className="mt-5 flex flex-wrap gap-3">
+          {!isMultiServiceBooking && (
+            <>
+              <Link
+                href={`/staff/checkout/${appointment.id}`}
+                className="inline-block rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white hover:bg-green-700"
+              >
+                Finalizar Servicio
+              </Link>
 
-      {appointment.status === "IN_PROGRESS" && (
-        <Link
-          href={`/staff/checkout/${appointment.id}`}
-          className="mt-5 inline-block rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white hover:bg-green-700"
-        >
-          Finalizar Servicio
-        </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  const confirmed = window.confirm(
+                    "¿Deseas deshacer la llegada del cliente y volver a reservar la cita?",
+                  );
+
+                  if (confirmed) {
+                    onUpdateStatus(appointment.id, "BOOKED");
+                  }
+                }}
+                className="rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-black"
+              >
+                Deshacer Llegada
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const confirmed = window.confirm(
+                "¿Seguro que deseas cancelar esta cita?",
+              );
+
+              if (confirmed) {
+                onUpdateStatus(appointment.id, "CANCELLED");
+              }
+            }}
+            className="rounded-xl border border-red-200 bg-white px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50"
+          >
+            {isMultiServiceBooking ? "Cancelar Servicio" : "Cancelar Cita"}
+          </button>
+        </div>
       )}
     </>
   );

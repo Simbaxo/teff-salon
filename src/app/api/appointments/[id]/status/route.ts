@@ -71,8 +71,8 @@ export async function PATCH(
     const allowedTransitions: Record<string, string[]> = {
       REQUESTED: ["BOOKED", "CANCELLED"],
       BOOKED: ["CHECKED_IN", "CANCELLED", "NO_SHOW"],
-      CHECKED_IN: ["IN_PROGRESS", "CANCELLED"],
-      IN_PROGRESS: ["COMPLETED"],
+      CHECKED_IN: ["BOOKED", "IN_PROGRESS", "CANCELLED"],
+      IN_PROGRESS: ["BOOKED", "COMPLETED", "CANCELLED"],
       COMPLETED: [],
       CANCELLED: [],
       NO_SHOW: [],
@@ -121,6 +121,14 @@ export async function PATCH(
           ...(status === "IN_PROGRESS" ? { startedAt: new Date() } : {}),
 
           ...(status === "COMPLETED" ? { completedAt: new Date() } : {}),
+
+          // Undo an accidental arrival without retaining false timestamps.
+          ...(status === "BOOKED"
+            ? {
+                checkedInAt: null,
+                startedAt: null,
+              }
+            : {}),
         },
       });
 

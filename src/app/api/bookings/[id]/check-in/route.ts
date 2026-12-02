@@ -2,6 +2,9 @@ import { auth } from "@/auth";
 import { canManageStaff } from "@/lib/auth-roles";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
+import { triggerGoogleCalendarSync } from "@/lib/google-calendar/trigger-sync";
+import { queueWhatsAppNotification } from "@/lib/whatsapp/queue";
 
 export const runtime = "nodejs";
 
@@ -9,7 +12,7 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-export async function PATCH(_request: Request, context: RouteContext) {
+export async function PATCH(request: Request, context: RouteContext) {
   const session = await auth();
 
   if (!session?.user) {
@@ -29,6 +32,24 @@ export async function PATCH(_request: Request, context: RouteContext) {
       { status: 400 },
     );
   }
+
+  // Preserve compatibility with existing check-in requests.
+  const action = new URL(request.url).searchParams.get("action") ?? "CHECK_IN";
+
+  if (!["CHECK_IN", "UNDO_CHECK_IN", "CANCEL"].includes(action)) {
+    return Response.json(
+      { error: "Acción de reserva inválida." },
+      { status: 400 },
+    );
+  }
+
+  const undoCheckIn = action === "UNDO_CHECK_IN";
+
+  const cancelBooking = action === "CANCEL";
+  const calendarQueueEnabled =
+    process.env.TEFF_GOOGLE_CALENDAR_QUEUE_ENABLED === "true";
+  const whatsappQueueEnabled =
+    process.env.TEFF_WHATSAPP_QUEUE_ENABLED === "true";
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -57,6 +78,169 @@ export async function PATCH(_request: Request, context: RouteContext) {
 
           if (!booking || booking.appointments.length === 0) {
             return { type: "NOT_FOUND" as const };
+          }
+
+          // Undo arrival for every unfinished service in the reservation.
+          if (undoCheckIn) {
+            const appointmentIds = booking.appointments.map(
+              (appointment) => appointment.id,
+            );
+
+            const hasLinkedSale = await tx.saleAppointment.count({
+              where: {
+                appointmentId: { in: appointmentIds },
+              },
+            });
+
+            if (
+              hasLinkedSale > 0 ||
+              booking.appointments.some(
+                (appointment) => appointment.status === "COMPLETED",
+              )
+            ) {
+              return { type: "COMPLETED_BOOKING" as const };
+            }
+
+            const eligibleIds = booking.appointments
+              .filter(
+                (appointment) =>
+                  appointment.status === "CHECKED_IN" ||
+                  appointment.status === "IN_PROGRESS",
+              )
+              .map((appointment) => appointment.id);
+
+            if (eligibleIds.length === 0) {
+              return { type: "NO_ARRIVED_SERVICES" as const };
+            }
+
+            const updated = await tx.appointment.updateMany({
+              where: {
+                id: { in: eligibleIds },
+                bookingId,
+                status: {
+                  in: ["CHECKED_IN", "IN_PROGRESS"],
+                },
+              },
+              data: {
+                status: "BOOKED",
+                checkedInAt: null,
+                startedAt: null,
+              },
+            });
+
+            if (updated.count !== eligibleIds.length) {
+              throw new Error("BOOKING_CHECK_IN_CHANGED");
+            }
+
+            return {
+              type: "CHECK_IN_UNDONE" as const,
+              updatedCount: updated.count,
+              appointmentIds: eligibleIds,
+            };
+          }
+
+          // Cancel all unfinished services atomically.
+          if (cancelBooking) {
+            const appointmentIds = booking.appointments.map(
+              (appointment) => appointment.id,
+            );
+
+            const hasLinkedSale = await tx.saleAppointment.count({
+              where: {
+                appointmentId: { in: appointmentIds },
+              },
+            });
+
+            if (
+              hasLinkedSale > 0 ||
+              booking.appointments.some(
+                (appointment) => appointment.status === "COMPLETED",
+              )
+            ) {
+              return { type: "COMPLETED_BOOKING" as const };
+            }
+
+            const eligibleIds = booking.appointments
+              .filter((appointment) =>
+                ["REQUESTED", "BOOKED", "CHECKED_IN", "IN_PROGRESS"].includes(
+                  appointment.status,
+                ),
+              )
+              .map((appointment) => appointment.id);
+
+            if (eligibleIds.length === 0) {
+              return { type: "NO_CANCELLABLE_SERVICES" as const };
+            }
+
+            const updated = await tx.appointment.updateMany({
+              where: {
+                id: { in: eligibleIds },
+                bookingId,
+                status: {
+                  in: ["REQUESTED", "BOOKED", "CHECKED_IN", "IN_PROGRESS"],
+                },
+              },
+              data: {
+                status: "CANCELLED",
+              },
+            });
+
+            if (updated.count !== eligibleIds.length) {
+              throw new Error("BOOKING_CHECK_IN_CHANGED");
+            }
+
+            const cancelledAppointments = await tx.appointment.findMany({
+              where: {
+                id: { in: eligibleIds },
+              },
+              include: {
+                customer: {
+                  select: { phone: true },
+                },
+              },
+            });
+
+            // Preserve existing cancellation synchronization.
+            for (const appointment of cancelledAppointments) {
+              if (calendarQueueEnabled) {
+                await queueGoogleCalendarSync(
+                  tx,
+                  "APPOINTMENT",
+                  appointment.id,
+                );
+              }
+
+              if (whatsappQueueEnabled) {
+                await tx.whatsAppNotification.updateMany({
+                  where: {
+                    appointmentId: appointment.id,
+                    status: "PENDING",
+                  },
+                  data: {
+                    status: "CANCELLED",
+                  },
+                });
+
+                if (appointment.customer.phone) {
+                  await queueWhatsAppNotification(tx, {
+                    appointmentId: appointment.id,
+                    bookingId: appointment.bookingId,
+                    type: "APPOINTMENT_CANCELLATION",
+                    recipientPhone: appointment.customer.phone,
+                    appointmentDate: appointment.date,
+                    appointmentTime: appointment.startTime,
+                    scheduledFor: new Date(),
+                    idempotencyKey: `APPOINTMENT_CANCELLATION:${appointment.id}`,
+                  });
+                }
+              }
+            }
+
+            return {
+              type: "BOOKING_CANCELLED" as const,
+              updatedCount: updated.count,
+              appointmentIds: eligibleIds,
+            };
           }
 
           // Only BOOKED services may transition to CHECKED_IN.
@@ -107,6 +291,57 @@ export async function PATCH(_request: Request, context: RouteContext) {
           timeout: 30_000,
         },
       );
+
+      if (result.type === "COMPLETED_BOOKING") {
+        return Response.json(
+          {
+            error:
+              "No se puede modificar una reserva con servicios finalizados.",
+          },
+          { status: 409 },
+        );
+      }
+
+      if (result.type === "NO_ARRIVED_SERVICES") {
+        return Response.json(
+          {
+            error: "Esta reserva no tiene servicios con llegada registrada.",
+          },
+          { status: 409 },
+        );
+      }
+
+      if (result.type === "CHECK_IN_UNDONE") {
+        return Response.json({
+          success: true,
+          bookingId,
+          appointmentIds: result.appointmentIds,
+          updatedCount: result.updatedCount,
+        });
+      }
+
+      if (result.type === "NO_CANCELLABLE_SERVICES") {
+        return Response.json(
+          {
+            error: "Esta reserva no tiene servicios pendientes de cancelación.",
+          },
+          { status: 409 },
+        );
+      }
+
+      if (result.type === "BOOKING_CANCELLED") {
+        // Trigger synchronization only after a successful commit.
+        if (calendarQueueEnabled) {
+          triggerGoogleCalendarSync();
+        }
+
+        return Response.json({
+          success: true,
+          bookingId,
+          appointmentIds: result.appointmentIds,
+          updatedCount: result.updatedCount,
+        });
+      }
 
       if (result.type === "NOT_FOUND") {
         return Response.json(

@@ -1,24 +1,14 @@
 import { prisma } from "@/lib/prisma";
 
-import {
-  completeLoyaltyCheckout,
-} from "@/lib/checkout/complete-loyalty-checkout";
+import { completeLoyaltyCheckout } from "@/lib/checkout/complete-loyalty-checkout";
 
-import {
-  calculateCheckoutCommissions,
-} from "@/lib/checkout/technician-attribution";
+import { calculateCheckoutCommissions } from "@/lib/checkout/technician-attribution";
 
-import {
-  calculateCheckoutCommissionDiscount,
-} from "@/lib/checkout/commission-discount";
+import { calculateCheckoutCommissionDiscount } from "@/lib/checkout/commission-discount";
 
-import {
-  validateFinancialReconciliation,
-} from "@/lib/checkout/validate-financial-reconciliation";
+import { validateFinancialReconciliation } from "@/lib/checkout/validate-financial-reconciliation";
 
-import {
-  isLoyaltyCheckoutEnabled,
-} from "@/lib/checkout/is-loyalty-checkout-enabled";
+import { isLoyaltyCheckoutEnabled } from "@/lib/checkout/is-loyalty-checkout-enabled";
 
 import {
   parseCheckoutLoyaltyRewardId,
@@ -64,17 +54,14 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
 
-    const loyaltyCheckoutEnabled =
-      isLoyaltyCheckoutEnabled();
+    const loyaltyCheckoutEnabled = isLoyaltyCheckoutEnabled();
 
-    const requestedRewardId =
-      parseCheckoutLoyaltyRewardId(body.loyaltyRewardId);
+    const requestedRewardId = parseCheckoutLoyaltyRewardId(
+      body.loyaltyRewardId,
+    );
 
     // Never silently ignore a requested loyalty discount.
-    if (
-      requestedRewardId !== null &&
-      !loyaltyCheckoutEnabled
-    ) {
+    if (requestedRewardId !== null && !loyaltyCheckoutEnabled) {
       return Response.json(
         {
           error: "TEFF Rewards no está disponible actualmente.",
@@ -406,6 +393,38 @@ export async function POST(request: Request) {
         { error: "Appointments do not belong to the same customer visit" },
         { status: 400 },
       );
+    }
+
+    // Require every non-cancelled appointment in the reservation.
+    if (appointment.bookingId !== null) {
+      const bookingAppointments = await prisma.appointment.findMany({
+        where: {
+          bookingId: appointment.bookingId,
+          status: {
+            not: "CANCELLED",
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      const submittedIds = new Set(uniqueAppointmentIds);
+
+      const completeReservation =
+        bookingAppointments.length === submittedIds.size &&
+        bookingAppointments.every((item) => submittedIds.has(item.id));
+
+      if (!completeReservation) {
+        return Response.json(
+          {
+            error:
+              "Los servicios de la reserva cambiaron. Actualiza la página antes de finalizar.",
+            conflictType: "CHECKOUT_VISIT_CHANGED",
+          },
+          { status: 409 },
+        );
+      }
     }
 
     // All appointments in one checkout must share the same service date.
@@ -955,10 +974,7 @@ export async function POST(request: Request) {
 
     const expectedPaymentTotal = finalTotal + electronicTip;
 
-    if (
-      requestedRewardId === null &&
-      paymentTotal !== expectedPaymentTotal
-    ) {
+    if (requestedRewardId === null && paymentTotal !== expectedPaymentTotal) {
       return Response.json(
         {
           error: "Payment total does not match amount due",
@@ -1113,6 +1129,32 @@ export async function POST(request: Request) {
           currentVisitAppointments,
         );
 
+        // Recheck reservation membership before recording financial data.
+        if (appointment.bookingId !== null) {
+          const currentBookingAppointments = await tx.appointment.findMany({
+            where: {
+              bookingId: appointment.bookingId,
+              status: {
+                not: "CANCELLED",
+              },
+            },
+            select: {
+              id: true,
+            },
+          });
+
+          const submittedIds = new Set(uniqueAppointmentIds);
+
+          if (
+            currentBookingAppointments.length !== submittedIds.size ||
+            !currentBookingAppointments.every((item) =>
+              submittedIds.has(item.id),
+            )
+          ) {
+            throw new Error("CHECKOUT_VISIT_CHANGED");
+          }
+        }
+
         // Recheck test fixture ownership after locking the appointments.
         // Never allow attributed testing on unrelated Development visits.
         if (
@@ -1171,10 +1213,7 @@ export async function POST(request: Request) {
             })
           : null;
 
-        if (
-          requestedRewardId !== null &&
-          preparedLoyalty === null
-        ) {
+        if (requestedRewardId !== null && preparedLoyalty === null) {
           throw new LoyaltyCheckoutRejected(
             "REWARD_NOT_AVAILABLE",
             "La recompensa no está disponible.",
@@ -1182,22 +1221,18 @@ export async function POST(request: Request) {
         }
 
         const transactionDiscountTotal =
-          preparedLoyalty?.financials.discountTotal ??
-          discountTotal;
+          preparedLoyalty?.financials.discountTotal ?? discountTotal;
 
         const transactionFinalTotal =
-          preparedLoyalty?.financials.finalTotal ??
-          finalTotal;
+          preparedLoyalty?.financials.finalTotal ?? finalTotal;
 
         const protectedCommissionBaseAmount =
-          preparedLoyalty?.financials
-            .protectedCommissionBaseAmount ?? 0;
+          preparedLoyalty?.financials.protectedCommissionBaseAmount ?? 0;
 
         if (
           !Number.isSafeInteger(paymentTotal) ||
           !Number.isSafeInteger(electronicTip) ||
-          paymentTotal !==
-            transactionFinalTotal + electronicTip
+          paymentTotal !== transactionFinalTotal + electronicTip
         ) {
           throw new LoyaltyCheckoutRejected(
             "PAYMENT_TOTAL_MISMATCH",
@@ -1226,10 +1261,8 @@ export async function POST(request: Request) {
         if (
           attributedCheckout !== null &&
           (attributedCheckout.subtotal !== subtotal ||
-            attributedCheckout.discountTotal !==
-              transactionDiscountTotal ||
-            attributedCheckout.finalTotal !==
-              transactionFinalTotal)
+            attributedCheckout.discountTotal !== transactionDiscountTotal ||
+            attributedCheckout.finalTotal !== transactionFinalTotal)
         ) {
           throw new Error("CHECKOUT_TOTAL_MISMATCH");
         }
@@ -1246,12 +1279,10 @@ export async function POST(request: Request) {
                 commissions:
                   requestedRewardId !== null
                     ? calculateCheckoutCommissions(
-                        legacyAppointmentRevenue.map(
-                          (item) => ({
-                            employeeId: item.employeeId,
-                            price: item.revenue,
-                          }),
-                        ),
+                        legacyAppointmentRevenue.map((item) => ({
+                          employeeId: item.employeeId,
+                          price: item.revenue,
+                        })),
                         calculateCheckoutCommissionDiscount(
                           subtotal,
                           transactionDiscountTotal,
@@ -1264,8 +1295,7 @@ export async function POST(request: Request) {
                 ),
               });
 
-        const transactionCommissions =
-          transactionFinancials.commissions;
+        const transactionCommissions = transactionFinancials.commissions;
 
         if (preparedLoyalty !== null) {
           validateFinancialReconciliation(
@@ -1464,9 +1494,7 @@ export async function POST(request: Request) {
         finalTotal: sale.sale.finalTotal,
         commissionAmount: sale.commissionAmount,
 
-        ...(sale.loyaltyResult !== null
-          ? { loyalty: sale.loyaltyResult }
-          : {}),
+        ...(sale.loyaltyResult !== null ? { loyalty: sale.loyaltyResult } : {}),
       },
       { status: 201 },
     );

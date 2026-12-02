@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/generated/prisma/client";
 import { auth } from "@/auth";
 import { canManageStaff } from "@/lib/auth-roles";
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
@@ -89,77 +90,137 @@ export async function DELETE(
       );
     }
 
-    const appointment = await prisma.appointment.findUnique({
-      where: {
-        id: appointmentId,
-      },
-      select: {
-        id: true,
-        bookingId: true,
-        saleAppointments: {
-          select: {
-            saleId: true,
-          },
-        },
-      },
-    });
+    const result = await prisma.$transaction(
+      async (tx) => {
+        // Coordinate deletion with checkout before removing any records.
+        await tx.$queryRaw`
+      SELECT id
+      FROM "Appointment"
+      WHERE id = ${appointmentId}
+      FOR UPDATE
+    `;
 
-    if (!appointment) {
-      return Response.json({ error: "Appointment not found" }, { status: 404 });
+        const appointment = await tx.appointment.findUnique({
+          where: {
+            id: appointmentId,
+          },
+          select: {
+            id: true,
+            bookingId: true,
+            status: true,
+            _count: {
+              select: {
+                saleAppointments: true,
+                saleLineItems: true,
+              },
+            },
+          },
+        });
+
+        if (!appointment) {
+          return "NOT_FOUND" as const;
+        }
+
+        // Protect finalized services and financial history.
+        if (
+          appointment.status === "COMPLETED" ||
+          appointment._count.saleAppointments > 0 ||
+          appointment._count.saleLineItems > 0
+        ) {
+          return "LINKED_TO_SALE" as const;
+        }
+
+        const deletableStatuses = [
+          "REQUESTED",
+          "BOOKED",
+          "CHECKED_IN",
+          "IN_PROGRESS",
+        ];
+
+        if (!deletableStatuses.includes(appointment.status)) {
+          return "INVALID_STATUS" as const;
+        }
+
+        // Preserve notification history but cancel pending deliveries.
+        await tx.whatsAppNotification.updateMany({
+          where: {
+            appointmentId,
+            status: "PENDING",
+          },
+          data: {
+            status: "CANCELLED",
+          },
+        });
+
+        await tx.appointmentAddon.deleteMany({
+          where: {
+            appointmentId,
+          },
+        });
+
+        await tx.appointmentService.deleteMany({
+          where: {
+            appointmentId,
+          },
+        });
+
+        await tx.appointment.delete({
+          where: {
+            id: appointmentId,
+          },
+        });
+
+        if (process.env.TEFF_GOOGLE_CALENDAR_QUEUE_ENABLED === "true") {
+          await queueGoogleCalendarSync(tx, "APPOINTMENT", appointmentId);
+        }
+
+        // Keep the reservation if other appointment blocks remain.
+        if (appointment.bookingId !== null) {
+          const remainingAppointments = await tx.appointment.count({
+            where: {
+              bookingId: appointment.bookingId,
+            },
+          });
+
+          if (remainingAppointments === 0) {
+            await tx.booking.delete({
+              where: {
+                id: appointment.bookingId,
+              },
+            });
+          }
+        }
+
+        return "DELETED" as const;
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      },
+    );
+
+    if (result === "NOT_FOUND") {
+      return Response.json({ error: "Cita no encontrada." }, { status: 404 });
     }
 
-    // Never delete appointments that are already part of a completed sale.
-    // This protects revenue, payment, commission, and checkout history.
-    if (appointment.saleAppointments.length > 0) {
+    if (result === "LINKED_TO_SALE") {
       return Response.json(
         {
           error:
-            "This appointment is connected to a sale and cannot be deleted",
+            "No se puede eliminar una cita finalizada o vinculada a una venta.",
         },
         { status: 409 },
       );
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.appointmentAddon.deleteMany({
-        where: {
-          appointmentId,
+    if (result === "INVALID_STATUS") {
+      return Response.json(
+        {
+          error:
+            "No se puede eliminar una cita cancelada o marcada como no asistida.",
         },
-      });
-
-      await tx.appointmentService.deleteMany({
-        where: {
-          appointmentId,
-        },
-      });
-
-      await tx.appointment.delete({
-        where: {
-          id: appointmentId,
-        },
-      });
-
-      if (process.env.TEFF_GOOGLE_CALENDAR_QUEUE_ENABLED === "true") {
-        await queueGoogleCalendarSync(tx, "APPOINTMENT", appointmentId);
-      }
-
-      // Remove an empty booking after its final appointment is deleted.
-      if (appointment.bookingId) {
-        const remainingAppointments = await tx.appointment.count({
-          where: {
-            bookingId: appointment.bookingId,
-          },
-        });
-
-        if (remainingAppointments === 0) {
-          await tx.booking.delete({
-            where: {
-              id: appointment.bookingId,
-            },
-          });
-        }
-      }
-    });
+        { status: 409 },
+      );
+    }
 
     // Trigger Google Calendar synchronization only after
     // the appointment deletion transaction has committed.
@@ -172,6 +233,20 @@ export async function DELETE(
       deletedAppointmentId: appointmentId,
     });
   } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2034"
+    ) {
+      return Response.json(
+        {
+          error:
+            "La cita fue modificada por otra operación. Actualiza e inténtalo nuevamente.",
+          conflictType: "APPOINTMENT_CHANGED",
+        },
+        { status: 409 },
+      );
+    }
+
     console.error("Failed to delete appointment:", error);
 
     return Response.json(

@@ -55,6 +55,8 @@ type Props = {
   userRole: "OWNER" | "RECEPTIONIST" | "TECHNICIAN";
   employees: Employee[];
 
+  compact?: boolean;
+
   bookingAppointmentCount: number;
   bookingAppointmentPosition: number | null;
 
@@ -72,12 +74,15 @@ type Props = {
   ) => void;
 
   onUpdateStatus: (appointmentId: number, status: string) => void;
+
+  onDeleteAppointment: (appointmentId: number) => Promise<void>;
 };
 
 export default function AppointmentCard({
   appointment,
   userRole,
   employees,
+  compact = false,
   bookingAppointmentCount,
   bookingAppointmentPosition,
   finalizedItems,
@@ -86,54 +91,83 @@ export default function AppointmentCard({
   onReassignEmployee,
   onRescheduleAppointment,
   onUpdateStatus,
+  onDeleteAppointment,
 }: Props) {
   const isMultiServiceBooking =
     appointment.bookingId !== null && bookingAppointmentCount > 1;
 
+  const serviceNames =
+    appointment.appointmentServices
+      .map(({ service }) => service.nameEs)
+      .join(", ") || "Cita";
+
+  const hasLinkedSale = appointment.saleAppointments.length > 0;
+
   return (
     <div
-      className={`rounded-xl p-5 shadow-sm ${
-        isMultiServiceBooking
-          ? "border-l-4 border-[#1F5A43] bg-white"
-          : "bg-white"
-      }`}
+      className={
+        compact
+          ? "rounded-xl border border-neutral-200 bg-neutral-50 p-4"
+          : `rounded-xl p-5 shadow-sm ${
+              isMultiServiceBooking
+                ? "border-l-4 border-[#1F5A43] bg-white"
+                : "bg-white"
+            }`
+      }
     >
-      <div className="flex items-start justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-black">
-            <Link
-              href={`/staff/customers/${appointment.customer.id}`}
-              className="underline-offset-4 hover:underline"
-            >
-              {appointment.customer.name}
-            </Link>
-          </h3>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          {compact ? (
+            <>
+              {/* Customer identity is already shown on the reservation. */}
+              <h3 className="break-words text-sm font-bold text-black">
+                {serviceNames}
+              </h3>
 
-          <p className="mt-1 text-sm text-neutral-700">
-            <span className="font-semibold text-black">
-              {formatTime(appointment.startTime)}
-            </span>
-            {" · "}
-            {appointment.appointmentServices
-              .map(({ service }) => service.nameEs)
-              .join(", ") || "Cita"}
-          </p>
+              <p className="mt-1 text-xs text-neutral-500">
+                {formatTime(appointment.startTime)}
+                {" · "}
+                {appointment.duration} min
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="break-words text-lg font-semibold text-black">
+                <Link
+                  href={`/staff/customers/${appointment.customer.id}`}
+                  className="underline-offset-4 hover:underline"
+                >
+                  {appointment.customer.name}
+                </Link>
+              </h3>
 
-          <p className="text-sm text-neutral-500">
-            {appointment.customer.phone}
-          </p>
+              {appointment.bookingId !== null && (
+                <p className="mt-1 text-xs text-neutral-500">
+                  Reserva #{appointment.bookingId}
+                </p>
+              )}
 
-          {isMultiServiceBooking && bookingAppointmentPosition !== null && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-green-900">
-                Servicio {bookingAppointmentPosition} de{" "}
-                {bookingAppointmentCount}
-              </span>
+              <p className="mt-1 text-sm text-neutral-700">
+                <span className="font-semibold text-black">
+                  {formatTime(appointment.startTime)}
+                </span>
+                {" · "}
+                {serviceNames}
+              </p>
 
-              <span className="text-xs font-semibold text-neutral-500">
-                Misma Reserva #{appointment.bookingId}
-              </span>
-            </div>
+              <p className="text-sm text-neutral-500">
+                {appointment.customer.phone}
+              </p>
+
+              {isMultiServiceBooking && bookingAppointmentPosition !== null && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-bold text-green-900">
+                    Servicio {bookingAppointmentPosition} de{" "}
+                    {bookingAppointmentCount}
+                  </span>
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -146,19 +180,24 @@ export default function AppointmentCard({
         </span>
       </div>
 
-      <div className="mt-4 text-sm text-neutral-700">
-        <p>
-          <strong>Duración:</strong> {appointment.duration} min
-        </p>
-      </div>
+      {!compact && (
+        <div className="mt-4 text-sm text-neutral-700">
+          <p>
+            <strong>Duración:</strong> {appointment.duration} min
+          </p>
+        </div>
+      )}
 
-      <AppointmentServicesSummary
-        status={appointment.status}
-        bookedServices={appointment.appointmentServices}
-        bookedAddons={appointment.appointmentAddons}
-        hasLinkedSale={appointment.saleAppointments.length > 0}
-        finalizedItems={finalizedItems}
-      />
+      {/* Avoid repeating booked prices inside expanded reservations. */}
+      {(!compact || appointment.status === "COMPLETED") && (
+        <AppointmentServicesSummary
+          status={appointment.status}
+          bookedServices={appointment.appointmentServices}
+          bookedAddons={appointment.appointmentAddons}
+          hasLinkedSale={hasLinkedSale}
+          finalizedItems={finalizedItems}
+        />
+      )}
 
       <AppointmentManagementControls
         userRole={userRole}
@@ -168,6 +207,8 @@ export default function AppointmentCard({
         reschedulingAppointmentId={reschedulingAppointmentId}
         onReassignEmployee={onReassignEmployee}
         onRescheduleAppointment={onRescheduleAppointment}
+        onDeleteAppointment={onDeleteAppointment}
+        hasLinkedSale={hasLinkedSale}
       />
 
       <AppointmentStatusActions

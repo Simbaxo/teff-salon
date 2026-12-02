@@ -81,18 +81,26 @@ Route: `/book`
 
 Route: `/staff`
 
-- Daily appointments and technician filtering
-- Appointment grouping for multi-service reservations
+- Daily reservation-centered agenda ordered chronologically
+- One card per reservation, including multi-technician bookings
+- Independent reservations for customers with multiple same-day visits
+- Technician filtering that preserves complete reservation visibility
 - Receptionist-created appointments
-- Customer check-in and service-status changes
-- Technician reassignment
-- Appointment rescheduling
+- Simplified arrival-to-checkout workflow without a separate service-start action
+- Consolidated check-in and checkout actions for multi-service reservations
+- Reservation-wide undo arrival and cancellation
+- Individual technician reassignment and appointment rescheduling
+- Individual service cancellation with confirmation
+- Protected deletion of accidentally created unfinished appointments
+- Compact expandable reservation management controls
+- Color-coded appointment status indicators
 - Schedule management and unavailable-time blocks
-- Appointment status and service summaries
 - Completed appointment and finalized-sale views
 - Staff booking confirmation interface
 
 The Staff Agenda was refactored into focused components in November 2026, including `AppointmentCard`, `QuickBookingModal`, `AppointmentManagementControls`, `AppointmentStatusActions`, and `FinalizedSalesSection`.
+
+In December 2026, the agenda was redesigned around customer reservations to reduce duplicate cards, simplify reception workflows, and preserve individual service management.
 
 ### Receptionist Operations
 
@@ -120,7 +128,14 @@ Routes: `/staff/checkout/[id]`, `/sales`, `/staff/historical`
 - Separate technician-tip accounting
 - Final sale line-item snapshots
 - Historical appointment and sale entry
-- Duplicate-checkout protections
+- Consolidated checkout for multi-technician reservations
+- Cancelled-service exclusion from checkout and commission calculations
+- Server-side validation of complete reservation membership
+- Transactional revalidation of appointment status and financial inputs
+- Duplicate-checkout and stale-checkout protections
+- Safe return to the agenda without recording a sale
+- Protection of finalized appointments and associated financial records
+- Protection of reviewed and paid payroll periods
 - Sales reporting and finalized-sale visibility
 
 ### Payroll
@@ -414,13 +429,18 @@ Do not assume a GitHub push does or does not trigger automatic deployment; verif
 
 ## Recent Milestones
 
-| Period         | Milestone                                                       |
-| -------------- | --------------------------------------------------------------- |
-| September 2026 | Original production MVP                                         |
-| October 2026   | Expanded booking, inventory and payroll capabilities            |
-| November 2026  | Google integration, staff workflow and operational improvements |
-| November 2026  | Staff Agenda component refactoring                              |
-| November 2026  | Green branding deployed and Production-verified                 |
+| Period         | Milestone                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| September 2026 | Original production MVP                                                                         |
+| October 2026   | Expanded booking, inventory and payroll capabilities                                            |
+| November 2026  | Google integration, staff workflow and operational improvements                                 |
+| November 2026  | Staff Agenda component refactoring                                                              |
+| November 2026  | Green branding deployed and Production-verified                                                 |
+| December 2026  | Reservation-centered agenda and appointment recovery workflows implemented and locally verified |
+
+The December 2, 2026 operational workflow improvements passed all nine planned local acceptance milestones, including reservation independence, multi-technician management, partial cancellation, financial integrity, appointment deletion protection, and stale-checkout rejection.
+
+Testing was performed against isolated local PostgreSQL with external notification delivery disabled. Simultaneous transaction races were not stress-tested. Production deployment remains pending.
 
 ## Future Enhancements
 

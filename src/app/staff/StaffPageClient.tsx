@@ -8,7 +8,11 @@ import type { QuickBookingServiceSelection } from "./QuickBookingServices";
 import StaffBookingConfirmation, {
   type StaffBookingConfirmationDetails,
 } from "./StaffBookingConfirmation";
-import { getStatusLabel, formatTime } from "./staff-formatters";
+import {
+  getStatusLabel,
+  formatTime,
+  getStatusClasses,
+} from "./staff-formatters";
 import { CalendarOff, CalendarDays, History } from "lucide-react";
 import { getUniqueFinalizedSales } from "@/lib/appointments/get-unique-finalized-sales";
 import { classifyFinalizedSaleItems } from "@/lib/appointments/classify-finalized-sale-items";
@@ -126,8 +130,9 @@ export default function StaffPage({
 
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
 
-  const [showQuickBooking, setShowQuickBooking] =
-    useState(Boolean(initialBookingCustomer));
+  const [showQuickBooking, setShowQuickBooking] = useState(
+    Boolean(initialBookingCustomer),
+  );
 
   // Saved reservation to display in the customer-facing confirmation.
   const [confirmedStaffBooking, setConfirmedStaffBooking] =
@@ -140,9 +145,7 @@ export default function StaffPage({
   );
 
   const [quickBookingCustomer, setQuickBookingCustomer] =
-    useState<QuickBookingCustomer | null>(
-      initialBookingCustomer,
-    );
+    useState<QuickBookingCustomer | null>(initialBookingCustomer);
 
   const [quickBookingServices, setQuickBookingServices] = useState<
     QuickBookingServiceSelection[]
@@ -518,67 +521,42 @@ export default function StaffPage({
       String(appointment.employeeId) === selectedEmployeeId,
   );
 
-  // Group Appointments by Technician
-  const appointmentsByEmployee = visibleAppointments.reduce(
-    (groups, appointment) => {
-      const employeeName = appointment.employee.name;
+  // Group complete customer reservations before applying technician filters.
+  const appointmentsByReservation = new Map<string, Appointment[]>();
 
-      if (!groups[employeeName]) {
-        groups[employeeName] = [];
-      }
-
-      groups[employeeName].push(appointment);
-
-      return groups;
-    },
-    {} as Record<string, Appointment[]>,
+  const sortedAppointments = [...appointmentsForDate].sort(
+    (a, b) => a.startTime.localeCompare(b.startTime) || a.id - b.id,
   );
 
-  // Group each technician's appointments by reservation.
-  // Appointments without a booking ID remain independent.
-  const reservationGroupsByEmployee = Object.fromEntries(
-    Object.entries(appointmentsByEmployee).map(
-      ([employeeName, employeeAppointments]) => {
-        const groups = new Map<string, Appointment[]>();
+  for (const appointment of sortedAppointments) {
+    const groupKey =
+      appointment.bookingId !== null
+        ? `booking-${appointment.bookingId}`
+        : `appointment-${appointment.id}`;
 
-        const sortedAppointments = [...employeeAppointments].sort((a, b) =>
-          a.startTime.localeCompare(b.startTime),
-        );
+    if (!appointmentsByReservation.has(groupKey)) {
+      appointmentsByReservation.set(groupKey, []);
+    }
 
-        for (const appointment of sortedAppointments) {
-          const groupKey =
-            appointment.bookingId !== null
-              ? `booking-${appointment.bookingId}`
-              : `appointment-${appointment.id}`;
+    appointmentsByReservation.get(groupKey)!.push(appointment);
+  }
 
-          if (!groups.has(groupKey)) {
-            groups.set(groupKey, []);
-          }
-
-          groups.get(groupKey)!.push(appointment);
-        }
-
-        return [
-          employeeName,
-          Array.from(groups, ([key, groupAppointments]) => ({
-            key,
-            bookingId: groupAppointments[0].bookingId,
-            customer: groupAppointments[0].customer,
-            appointments: groupAppointments,
-          })),
-        ];
-      },
-    ),
-  ) as Record<
-    string,
-    {
-      key: string;
-      bookingId: number | null;
-      customer: Appointment["customer"];
-      appointments: Appointment[];
-    }[]
-  >;
-
+  // Preserve the entire reservation when filtering by technician.
+  const reservationGroups = Array.from(
+    appointmentsByReservation,
+    ([key, groupAppointments]) => ({
+      key,
+      bookingId: groupAppointments[0].bookingId,
+      customer: groupAppointments[0].customer,
+      appointments: groupAppointments,
+    }),
+  ).filter(
+    (group) =>
+      selectedEmployeeId === "" ||
+      group.appointments.some(
+        (appointment) => String(appointment.employeeId) === selectedEmployeeId,
+      ),
+  );
   // Open a specific reservation from Reception notifications
   // or recent-booking links.
   useEffect(() => {
@@ -614,7 +592,7 @@ export default function StaffPage({
       return;
     }
 
-    const groupKey = `${matchingAppointment.employeeId}-booking-${bookingId}`;
+    const groupKey = `booking-${bookingId}`;
 
     setExpandedBookingGroups((current) =>
       current.includes(groupKey) ? current : [...current, groupKey],
@@ -629,6 +607,29 @@ export default function StaffPage({
       });
     });
   }, [appointments, selectedDate, selectedEmployeeId]);
+
+  // Permanently delete an unfinished appointment created by mistake.
+  async function deleteAppointment(appointmentId: number) {
+    try {
+      const response = await fetch(`/api/appointments/${appointmentId}`, {
+        method: "DELETE",
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "No se pudo eliminar la cita.");
+      }
+
+      await loadAppointments();
+    } catch (error) {
+      console.error("Appointment deletion failed:", error);
+
+      window.alert(
+        error instanceof Error ? error.message : "No se pudo eliminar la cita.",
+      );
+    }
+  }
 
   // Add the status update function
   async function updateAppointmentStatus(
@@ -663,34 +664,41 @@ export default function StaffPage({
     }
   }
 
-  async function checkInBooking(bookingId: number) {
+  async function checkInBooking(
+    bookingId: number,
+    action: "CHECK_IN" | "UNDO_CHECK_IN" | "CANCEL" = "CHECK_IN",
+  ) {
     if (checkingInBookingId !== null) return;
+
+    const actionErrors = {
+      CHECK_IN: "No se pudo registrar la llegada del cliente.",
+      UNDO_CHECK_IN: "No se pudo deshacer la llegada del cliente.",
+      CANCEL: "No se pudo cancelar la reserva.",
+    };
 
     setCheckingInBookingId(bookingId);
 
     try {
-      const response = await fetch(`/api/bookings/${bookingId}/check-in`, {
-        method: "PATCH",
-      });
+      const response = await fetch(
+        `/api/bookings/${bookingId}/check-in?action=${action}`,
+        {
+          method: "PATCH",
+        },
+      );
 
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          result.error || "No se pudo registrar la llegada del cliente.",
-        );
+        throw new Error(result.error || actionErrors[action]);
       }
 
-      // Refresh every service in this reservation, including
-      // services assigned to different technicians.
+      // Refresh all services, including those assigned to other technicians.
       await loadAppointments();
     } catch (error) {
-      console.error("Booking check-in failed:", error);
+      console.error("Booking action failed:", error);
 
       window.alert(
-        error instanceof Error
-          ? error.message
-          : "No se pudo registrar la llegada del cliente.",
+        error instanceof Error ? error.message : actionErrors[action],
       );
     } finally {
       setCheckingInBookingId(null);
@@ -1198,204 +1206,326 @@ export default function StaffPage({
           )}
 
           {[false, true].map((completedSection) => {
-            let groupCount = 0;
+            const groups = reservationGroups.filter((group) => {
+              const hasCompleted = group.appointments.some(
+                (item) => item.status === "COMPLETED",
+              );
 
-            const sections = Object.entries(reservationGroupsByEmployee).map(
-              ([employeeName, groups]) => {
-                const reservationGroups = groups.filter((group) => {
-                  const first = group.appointments[0];
-                  const reservationAppointments =
-                    first.bookingId === null
-                      ? group.appointments
-                      : appointmentsForDate.filter(
-                          (appointment) =>
-                            appointment.bookingId === first.bookingId,
-                        );
+              const allFinished = group.appointments.every((item) =>
+                ["COMPLETED", "CANCELLED", "NO_SHOW"].includes(item.status),
+              );
 
-                  return (
-                    reservationAppointments.every(
-                      (appointment) => appointment.status === "COMPLETED",
-                    ) === completedSection
-                  );
-                });
+              return (hasCompleted && allFinished) === completedSection;
+            });
 
-                if (reservationGroups.length === 0) return null;
-                groupCount += reservationGroups.length;
+            if (groups.length === 0) return null;
 
+            const cards = groups.map((group) => {
+              const bookingId = group.bookingId;
+
+              const isMultiServiceBooking =
+                bookingId !== null && group.appointments.length > 1;
+
+              const isExpanded = expandedBookingGroups.includes(group.key);
+
+              // Cancelled services must not prevent checkout.
+              const activeAppointments = group.appointments.filter(
+                (item) => item.status !== "CANCELLED",
+              );
+
+              const hasFinalizedServices = group.appointments.some(
+                (item) =>
+                  item.status === "COMPLETED" ||
+                  item.saleAppointments.length > 0,
+              );
+
+              const hasBookedServices = activeAppointments.some(
+                (item) => item.status === "BOOKED",
+              );
+
+              const hasArrivedServices = activeAppointments.some(
+                (item) =>
+                  item.status === "CHECKED_IN" || item.status === "IN_PROGRESS",
+              );
+
+              const hasCancellableServices = activeAppointments.some((item) =>
+                ["REQUESTED", "BOOKED", "CHECKED_IN", "IN_PROGRESS"].includes(
+                  item.status,
+                ),
+              );
+
+              const readyForCheckout =
+                !hasFinalizedServices &&
+                activeAppointments.length > 0 &&
+                activeAppointments.every(
+                  (item) =>
+                    item.status === "CHECKED_IN" ||
+                    item.status === "IN_PROGRESS",
+                );
+
+              const isBusy = checkingInBookingId !== null;
+
+              const bookedTotal = activeAppointments
+                .filter((item) => item.status !== "NO_SHOW")
+                .reduce(
+                  (total, item) =>
+                    total +
+                    item.appointmentServices.reduce(
+                      (sum, service) => sum + service.bookedPrice,
+                      0,
+                    ) +
+                    item.appointmentAddons.reduce(
+                      (sum, addon) => sum + addon.bookedPrice,
+                      0,
+                    ),
+                  0,
+                );
+
+              const serviceCount = group.appointments.reduce(
+                (total, item) => total + item.appointmentServices.length,
+                0,
+              );
+
+              function renderAppointmentCard(appointment: Appointment) {
                 return (
-                  <section key={employeeName}>
-                    <h2 className="mb-4 text-xl font-bold text-black">
-                      {employeeName}
-                    </h2>
+                  <AppointmentCard
+                    key={appointment.id}
+                    appointment={appointment}
+                    compact={isMultiServiceBooking}
+                    userRole={userRole}
+                    employees={employees}
+                    bookingAppointmentCount={getBookingAppointmentCount(
+                      appointment.bookingId,
+                    )}
+                    bookingAppointmentPosition={getBookingAppointmentPosition(
+                      appointment.id,
+                      appointment.bookingId,
+                    )}
+                    finalizedItems={getCompletedAppointmentItems(
+                      appointment.id,
+                    )}
+                    reassigningAppointmentId={reassigningAppointmentId}
+                    reschedulingAppointmentId={reschedulingAppointmentId}
+                    onReassignEmployee={reassignEmployee}
+                    onRescheduleAppointment={rescheduleAppointment}
+                    onUpdateStatus={updateAppointmentStatus}
+                    onDeleteAppointment={deleteAppointment}
+                  />
+                );
+              }
 
-                    <div className="space-y-4">
-                      {reservationGroups.map((group) => (
-                        <div
-                          key={group.key}
-                          id={
-                            group.bookingId !== null
-                              ? `staff-booking-${group.bookingId}`
-                              : undefined
-                          }
-                          className="scroll-mt-24 space-y-3"
-                        >
-                          {/* Compact summary for reservations with multiple services. */}
-                          {group.bookingId !== null &&
-                            group.appointments.length > 1 && (
-                              <div className="rounded-xl border-l-4 border-[#1F5A43] bg-white p-5 shadow-sm">
-                                {/* Reservation identity */}
-                                <div>
-                                  <Link
-                                    href={`/staff/customers/${group.customer.id}`}
-                                    className="text-lg font-bold text-black hover:underline"
-                                  >
-                                    {group.customer.name}
-                                  </Link>
+              return (
+                <div
+                  key={group.key}
+                  id={
+                    bookingId !== null
+                      ? `staff-booking-${bookingId}`
+                      : undefined
+                  }
+                  className="scroll-mt-24"
+                >
+                  {!isMultiServiceBooking ? (
+                    renderAppointmentCard(group.appointments[0])
+                  ) : (
+                    <article className="rounded-xl border-l-4 border-[#1F5A43] bg-white p-5 shadow-sm">
+                      {/* Show customer information only once per reservation. */}
+                      <Link
+                        href={`/staff/customers/${group.customer.id}`}
+                        className="break-words text-lg font-bold text-black hover:underline"
+                      >
+                        {group.customer.name}
+                      </Link>
 
-                                  <p className="mt-1 text-sm text-neutral-500">
-                                    Reserva #{group.bookingId} ·{" "}
-                                    {group.appointments.length} servicios
+                      <p className="mt-1 text-sm text-neutral-500">
+                        Reserva #{bookingId} · {serviceCount}{" "}
+                        {serviceCount === 1 ? "servicio" : "servicios"}
+                      </p>
+
+                      <p className="mt-1 text-sm text-neutral-500">
+                        {group.customer.phone}
+                      </p>
+
+                      {/* Compact summary of every service and technician. */}
+                      <div className="mt-4 divide-y divide-neutral-200 border-y border-neutral-200">
+                        {group.appointments.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-start gap-3 py-4"
+                          >
+                            <div className="w-20 shrink-0">
+                              <p className="text-sm font-semibold text-black">
+                                {formatTime(item.startTime)}
+                              </p>
+
+                              <p className="mt-1 text-xs text-neutral-500">
+                                {item.duration} min
+                              </p>
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              {item.appointmentServices.map((entry) => (
+                                <div
+                                  key={entry.service.id}
+                                  className="flex flex-wrap justify-between gap-x-3 gap-y-1"
+                                >
+                                  <p className="break-words text-sm font-semibold text-black">
+                                    {entry.service.nameEs}
                                   </p>
+
+                                  <span className="text-sm font-medium text-black">
+                                    ${entry.bookedPrice.toLocaleString("es-CO")}
+                                  </span>
                                 </div>
-
-                                {/* Scheduled services */}
-                                <div className="mt-4 space-y-3 border-t border-neutral-200 pt-4">
-                                  {group.appointments.map((item) => (
-                                    <div
-                                      key={item.id}
-                                      className="flex gap-3 text-sm"
-                                    >
-                                      <span className="w-20 shrink-0 font-semibold text-black">
-                                        {formatTime(item.startTime)}
-                                      </span>
-
-                                      <div className="min-w-0">
-                                        <p className="text-black">
-                                          {item.appointmentServices
-                                            .map(
-                                              (entry) => entry.service.nameEs,
-                                            )
-                                            .join(", ")}
-                                        </p>
-
-                                        <p className="text-neutral-500">
-                                          {item.employee.name} ·{" "}
-                                          {getStatusLabel(item.status)}
-                                        </p>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-
-                                {/* Reservation actions */}
-                                <div className="mt-4 flex flex-col gap-2 border-t border-neutral-200 pt-4 sm:flex-row sm:flex-wrap">
-                                  {appointmentsForDate.some(
-                                    (item) =>
-                                      item.bookingId === group.bookingId &&
-                                      item.status === "BOOKED",
-                                  ) &&
-                                    group.appointments.some(
-                                      (item) =>
-                                        item.id ===
-                                        visibleAppointments.find(
-                                          (visible) =>
-                                            visible.bookingId ===
-                                            group.bookingId,
-                                        )?.id,
-                                    ) && (
-                                      <button
-                                        type="button"
-                                        disabled={checkingInBookingId !== null}
-                                        onClick={() =>
-                                          void checkInBooking(group.bookingId!)
-                                        }
-                                        className="inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                                      >
-                                        {checkingInBookingId === group.bookingId
-                                          ? "Registrando llegada..."
-                                          : "Cliente Llegó"}
-                                      </button>
-                                    )}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const key = `${group.appointments[0].employeeId}-${group.key}`;
-
-                                      setExpandedBookingGroups((current) =>
-                                        current.includes(key)
-                                          ? current.filter(
-                                              (item) => item !== key,
-                                            )
-                                          : [...current, key],
-                                      );
-                                    }}
-                                    aria-expanded={expandedBookingGroups.includes(
-                                      `${group.appointments[0].employeeId}-${group.key}`,
-                                    )}
-                                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-neutral-300 bg-white px-5 py-2.5 text-sm font-semibold text-black hover:bg-neutral-50"
-                                  >
-                                    {expandedBookingGroups.includes(
-                                      `${group.appointments[0].employeeId}-${group.key}`,
-                                    )
-                                      ? "Ocultar gestión −"
-                                      : "Gestionar servicios +"}
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          {/* Single appointments stay visible; multi-service controls expand on demand. */}
-                          {(group.appointments.length === 1 ||
-                            expandedBookingGroups.includes(
-                              `${group.appointments[0].employeeId}-${group.key}`,
-                            )) && (
-                            <div className="space-y-3">
-                              {group.appointments.map((appointment) => (
-                                <AppointmentCard
-                                  key={appointment.id}
-                                  appointment={appointment}
-                                  userRole={userRole}
-                                  employees={employees}
-                                  bookingAppointmentCount={getBookingAppointmentCount(
-                                    appointment.bookingId,
-                                  )}
-                                  bookingAppointmentPosition={getBookingAppointmentPosition(
-                                    appointment.id,
-                                    appointment.bookingId,
-                                  )}
-                                  finalizedItems={getCompletedAppointmentItems(
-                                    appointment.id,
-                                  )}
-                                  reassigningAppointmentId={
-                                    reassigningAppointmentId
-                                  }
-                                  reschedulingAppointmentId={
-                                    reschedulingAppointmentId
-                                  }
-                                  onReassignEmployee={reassignEmployee}
-                                  onRescheduleAppointment={
-                                    rescheduleAppointment
-                                  }
-                                  onUpdateStatus={updateAppointmentStatus}
-                                />
                               ))}
+
+                              {item.appointmentAddons.map((entry) => (
+                                <div
+                                  key={entry.addon.id}
+                                  className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs text-neutral-500"
+                                >
+                                  <span>+ {entry.addon.nameEs}</span>
+                                  <span>
+                                    ${entry.bookedPrice.toLocaleString("es-CO")}
+                                  </span>
+                                </div>
+                              ))}
+
+                              <p className="mt-2 break-words text-sm text-neutral-600">
+                                {item.employee.name}
+                              </p>
+
+                              <div className="mt-2">
+                                <span
+                                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusClasses(
+                                    item.status,
+                                  )}`}
+                                >
+                                  {getStatusLabel(item.status)}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {!hasFinalizedServices && (
+                        <div className="mt-4 flex items-center justify-between">
+                          <span className="text-sm text-neutral-600">
+                            Total reservado
+                          </span>
+
+                          <span className="text-lg font-bold text-black">
+                            ${bookedTotal.toLocaleString("es-CO")}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* One primary action for the complete reservation. */}
+                      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                        {hasBookedServices && !hasFinalizedServices && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void checkInBooking(bookingId!)}
+                            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                          >
+                            {checkingInBookingId === bookingId
+                              ? "Procesando..."
+                              : "Cliente Llegó"}
+                          </button>
+                        )}
+
+                        {readyForCheckout && (
+                          <Link
+                            href={`/staff/checkout/${activeAppointments[0].id}`}
+                            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#1F5A43] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#174632]"
+                          >
+                            Finalizar Servicio
+                          </Link>
+                        )}
+
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() => {
+                            setExpandedBookingGroups((current) =>
+                              current.includes(group.key)
+                                ? current.filter((key) => key !== group.key)
+                                : [...current, group.key],
+                            );
+                          }}
+                          className="inline-flex min-h-11 items-center justify-center rounded-xl border border-neutral-300 bg-white px-5 py-2.5 text-sm font-semibold text-black hover:bg-neutral-50"
+                        >
+                          {isExpanded
+                            ? "Ocultar gestión −"
+                            : "Gestionar reserva +"}
+                        </button>
+                      </div>
+
+                      {/* Recovery and individual service controls stay collapsed. */}
+                      {isExpanded && (
+                        <div className="mt-4 space-y-3 border-t border-neutral-200 pt-4">
+                          {group.appointments.map(renderAppointmentCard)}
+
+                          {!hasFinalizedServices && hasCancellableServices && (
+                            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                              {hasArrivedServices && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        "¿Deseas deshacer la llegada del cliente para todos los servicios de esta reserva?",
+                                      )
+                                    ) {
+                                      void checkInBooking(
+                                        bookingId!,
+                                        "UNDO_CHECK_IN",
+                                      );
+                                    }
+                                  }}
+                                  className="min-h-11 rounded-xl border border-neutral-300 bg-white px-5 py-2.5 text-sm font-semibold text-black hover:bg-neutral-50 disabled:opacity-50"
+                                >
+                                  Deshacer Llegada
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      "¿Seguro que deseas cancelar toda esta reserva? Se cancelarán todos sus servicios pendientes.",
+                                    )
+                                  ) {
+                                    void checkInBooking(bookingId!, "CANCEL");
+                                  }
+                                }}
+                                className="min-h-11 rounded-xl border border-red-200 bg-white px-5 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                              >
+                                Cancelar Cita
+                              </button>
                             </div>
                           )}
                         </div>
-                      ))}
-                    </div>
-                  </section>
-                );
-              },
-            );
-
-            if (groupCount === 0) return null;
+                      )}
+                    </article>
+                  )}
+                </div>
+              );
+            });
 
             if (!completedSection) {
               return (
-                <div key="active" className="space-y-4">
-                  {sections}
-                </div>
+                <section key="active" className="space-y-4">
+                  <h2 className="text-xl font-bold text-black">
+                    Citas del día
+                  </h2>
+
+                  {cards}
+                </section>
               );
             }
 
@@ -1407,7 +1537,8 @@ export default function StaffPage({
                 <summary className="cursor-pointer text-xl font-bold text-black">
                   Citas completadas
                 </summary>
-                <div className="mt-4 space-y-4">{sections}</div>
+
+                <div className="mt-4 space-y-4">{cards}</div>
               </details>
             );
           })}
