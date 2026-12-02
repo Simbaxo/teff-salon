@@ -38,24 +38,28 @@ const scenarios: {
   now: Date;
   memberId: number;
   rewardId: number | null;
+  outsideWindowAt: Date;
 }[] = [
   {
     type: "REWARD_EXPIRING_7_DAYS",
-    now: new Date("2026-12-19T09:00:00-05:00"),
+    now: new Date("2026-12-21T09:00:00-05:00"),
     memberId: 18,
     rewardId: 9,
+    outsideWindowAt: new Date("2026-12-25T09:00:00-05:00"),
   },
   {
     type: "REWARD_EXPIRING_1_DAY",
     now: new Date("2026-12-25T09:00:00-05:00"),
     memberId: 18,
     rewardId: 9,
+    outsideWindowAt: new Date("2026-12-24T09:00:00-05:00"),
   },
   {
     type: "STAMPS_EXPIRING_30_DAYS",
-    now: new Date("2027-10-26T09:00:00-05:00"),
-    memberId: 17,
+    now: new Date("2027-11-05T09:00:00-05:00"),
+    memberId: 1,
     rewardId: null,
+    outsideWindowAt: new Date("2027-10-24T09:00:00-05:00"),
   },
 ];
 
@@ -135,7 +139,7 @@ async function main() {
 
           const outsideWindow = await processLoyaltyReminderCandidate(tx, {
             candidate,
-            now: new Date(scenario.now.getTime() - 86_400_000),
+            now: scenario.outsideWindowAt,
           });
 
           assert.equal(outsideWindow.status, "SKIPPED");

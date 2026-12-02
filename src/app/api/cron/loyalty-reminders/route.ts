@@ -64,19 +64,26 @@ export async function GET(request: Request) {
     );
   }
 
-  // Production scheduling remains blocked
-  // until the reminder workflow is launch-ready.
+  // Allow production execution only on Vercel production.
+  // Local development and testing retain database isolation.
 
-  if (
-    process.env.NODE_ENV !== "development" &&
-    process.env.NODE_ENV !== "test"
-  ) {
+  const isProduction =
+    process.env.NODE_ENV === "production" &&
+    process.env.VERCEL === "1" &&
+    process.env.VERCEL_ENV === "production" &&
+    process.env.VERCEL_TARGET_ENV === "production";
+
+  const isLocal =
+    process.env.VERCEL !== "1" &&
+    !process.env.VERCEL_ENV &&
+    !process.env.VERCEL_TARGET_ENV &&
+    (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test");
+
+  if (!isProduction && !isLocal) {
     return Response.json(
       {
         status: "unavailable",
-
-        reason: "PRODUCTION_NOT_ENABLED",
-
+        reason: "ENVIRONMENT_NOT_ALLOWED",
         sent: 0,
       },
       {
@@ -86,28 +93,29 @@ export async function GET(request: Request) {
     );
   }
 
-  // Protect the isolated local database.
-
   try {
-    const url = new URL(process.env.DATABASE_URL ?? "");
+    // Local execution must never connect to Neon.
+    if (isLocal) {
+      const url = new URL(process.env.DATABASE_URL ?? "");
 
-    if (
-      url.protocol !== "postgresql:" ||
-      url.hostname !== "127.0.0.1" ||
-      url.port !== "5433" ||
-      url.username !== "teff_local" ||
-      url.pathname !== "/teff_rewards_history_test" ||
-      url.search !== "?sslmode=disable"
-    ) {
-      throw new Error("LOYALTY_REMINDER_DATABASE_NOT_ALLOWED");
-    }
+      if (
+        url.protocol !== "postgresql:" ||
+        url.hostname !== "127.0.0.1" ||
+        url.port !== "5433" ||
+        url.username !== "teff_local" ||
+        url.pathname !== "/teff_rewards_history_test" ||
+        url.search !== "?sslmode=disable"
+      ) {
+        throw new Error("LOYALTY_REMINDER_DATABASE_NOT_ALLOWED");
+      }
 
-    const identity = await prisma.$queryRaw<{ database: string }[]>`
+      const identity = await prisma.$queryRaw<{ database: string }[]>`
       SELECT current_database() AS database
     `;
 
-    if (identity[0]?.database !== "teff_rewards_history_test") {
-      throw new Error("LOYALTY_REMINDER_DATABASE_MISMATCH");
+      if (identity[0]?.database !== "teff_rewards_history_test") {
+        throw new Error("LOYALTY_REMINDER_DATABASE_MISMATCH");
+      }
     }
 
     const result = await runLoyaltyReminderMaintenance(prisma);
@@ -130,7 +138,6 @@ export async function GET(request: Request) {
     );
   } catch {
     console.warn("TEFF Rewards: Reminder maintenance failed.");
-
     return Response.json(
       {
         status: "failed",

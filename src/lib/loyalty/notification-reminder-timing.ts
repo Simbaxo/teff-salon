@@ -10,6 +10,14 @@ export const LOYALTY_REMINDER_DAYS = {
 
 export type LoyaltyReminderType = keyof typeof LOYALTY_REMINDER_DAYS;
 
+// Allow missed reminders to recover without overlapping
+// the seven-day and one-day reward notification windows.
+const LOYALTY_REMINDER_MIN_DAYS = {
+  REWARD_EXPIRING_7_DAYS: 2,
+  REWARD_EXPIRING_1_DAY: 1,
+  STAMPS_EXPIRING_30_DAYS: 1,
+} as const satisfies Record<LoyaltyReminderType, number>;
+
 const DAY_MS = 86_400_000;
 
 function validateDate(value: Date) {
@@ -22,19 +30,24 @@ export function getLoyaltyReminderWindow(type: LoyaltyReminderType, now: Date) {
   validateDate(now);
 
   const days = LOYALTY_REMINDER_DAYS[type];
+  const minimumDays = LOYALTY_REMINDER_MIN_DAYS[type];
 
-  if (!Number.isSafeInteger(days) || days <= 0) {
+  if (
+    !Number.isSafeInteger(days) ||
+    !Number.isSafeInteger(minimumDays) ||
+    minimumDays <= 0 ||
+    minimumDays > days
+  ) {
     throw new Error("LOYALTY_INVALID_REMINDER_TYPE");
   }
 
   const today = getLoyaltyLocalDate(now);
 
   // Colombia operates at UTC-5 year-round.
-
   const dayStart = new Date(`${today}T00:00:00-05:00`);
 
   return {
-    startsAt: new Date(dayStart.getTime() + days * DAY_MS),
+    startsAt: new Date(dayStart.getTime() + minimumDays * DAY_MS),
 
     endsBefore: new Date(dayStart.getTime() + (days + 1) * DAY_MS),
   };

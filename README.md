@@ -13,20 +13,20 @@ The application connects customer bookings, technician scheduling, salon operati
 
 ## Technology Stack
 
-| Layer | Technology |
-| --- | --- |
-| Framework | Next.js 16.4.6 (App Router) |
-| Frontend | React 19.2.8, TypeScript |
-| Styling | Tailwind CSS 4 |
-| Database | PostgreSQL on Neon |
-| ORM | Prisma 7.10.0 |
-| Authentication | Auth.js / NextAuth |
-| Hosting | Vercel |
-| Media storage | Vercel Blob |
-| Notifications | Web Push |
-| Calendar | Google Calendar API |
-| Reviews | Google Business Profile integration |
-| Messaging infrastructure | WhatsApp / WAIA Connect |
+| Layer                    | Technology                          |
+| ------------------------ | ----------------------------------- |
+| Framework                | Next.js 16.4.6 (App Router)         |
+| Frontend                 | React 19.2.8, TypeScript            |
+| Styling                  | Tailwind CSS 4                      |
+| Database                 | PostgreSQL on Neon                  |
+| ORM                      | Prisma 7.10.0                       |
+| Authentication           | Auth.js / NextAuth                  |
+| Hosting                  | Vercel                              |
+| Media storage            | Vercel Blob                         |
+| Notifications            | Web Push                            |
+| Calendar                 | Google Calendar API                 |
+| Reviews                  | Google Business Profile integration |
+| Messaging infrastructure | WhatsApp / WAIA Connect             |
 
 ## Application Roles
 
@@ -217,6 +217,32 @@ Implementation: `src/lib/google-reviews/`
 
 **WhatsApp sending availability is configuration-dependent.** The presence of the integration code does not mean automated sending is enabled in Production.
 
+#### TEFF Rewards reminder maintenance
+
+- Daily reminder maintenance at 9:00 AM Colombia time (14:00 UTC).
+- Cron endpoint: `/api/cron/loyalty-reminders`.
+- Protected by `CRON_SECRET` and independently controlled by
+  `TEFF_LOYALTY_REMINDERS_ENABLED`, disabled by default.
+- Seven-day reward reminders support recovery between 2 and 7
+  calendar days before expiration.
+- One-day reward reminders remain digital-only.
+- Stamp inactivity reminders support recovery between 1 and 30
+  calendar days before expiration.
+- Deterministic event keys and database uniqueness prevent
+  duplicate notification creation.
+- Bounded batch processing with a cooperative 30-second
+  execution budget.
+- Production execution restricted to Vercel production deployments.
+- Preview deployments are blocked, and local execution requires
+  the isolated PostgreSQL development database.
+- Reminder maintenance creates notification records but does
+  not send external WhatsApp messages.
+
+**Verification:** All nine targeted reminder assertions passed,
+and the complete local cron endpoint returned HTTP 200.
+Production activation and live WhatsApp marketing delivery
+remain pending.
+
 ## Branding and User Experience
 
 TEFF uses a premium green brand palette:
@@ -388,13 +414,13 @@ Do not assume a GitHub push does or does not trigger automatic deployment; verif
 
 ## Recent Milestones
 
-| Period | Milestone |
-| --- | --- |
-| September 2026 | Original production MVP |
-| October 2026 | Expanded booking, inventory and payroll capabilities |
-| November 2026 | Google integration, staff workflow and operational improvements |
-| November 2026 | Staff Agenda component refactoring |
-| November 2026 | Green branding deployed and Production-verified |
+| Period         | Milestone                                                       |
+| -------------- | --------------------------------------------------------------- |
+| September 2026 | Original production MVP                                         |
+| October 2026   | Expanded booking, inventory and payroll capabilities            |
+| November 2026  | Google integration, staff workflow and operational improvements |
+| November 2026  | Staff Agenda component refactoring                              |
+| November 2026  | Green branding deployed and Production-verified                 |
 
 ## Future Enhancements
 

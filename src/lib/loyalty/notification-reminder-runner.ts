@@ -17,6 +17,7 @@ const REMINDER_TYPES: readonly LoyaltyReminderType[] = [
 ];
 
 const MAX_BATCHES_PER_TYPE = 20;
+const MAX_RUN_TIME_MS = 30_000;
 
 const transactionOptions = {
   isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
@@ -68,6 +69,7 @@ function createStatistics(): ReminderRunStatistics {
 
 export async function runLoyaltyReminderMaintenance(prisma: PrismaClient) {
   const startedAt = new Date();
+  const deadline = startedAt.getTime() + MAX_RUN_TIME_MS;
 
   const reportingDate = getLoyaltyLocalDate(startedAt);
 
@@ -88,7 +90,10 @@ export async function runLoyaltyReminderMaintenance(prisma: PrismaClient) {
       // Never continue a reminder run across
       // different Colombia-local calendar dates.
 
-      if (getLoyaltyLocalDate(now) !== reportingDate) {
+      if (
+        now.getTime() >= deadline ||
+        getLoyaltyLocalDate(now) !== reportingDate
+      ) {
         break;
       }
 
@@ -112,7 +117,10 @@ export async function runLoyaltyReminderMaintenance(prisma: PrismaClient) {
       for (const candidate of page.candidates) {
         const candidateNow = new Date();
 
-        if (getLoyaltyLocalDate(candidateNow) !== reportingDate) {
+        if (
+          candidateNow.getTime() >= deadline ||
+          getLoyaltyLocalDate(candidateNow) !== reportingDate
+        ) {
           break;
         }
 
@@ -157,7 +165,11 @@ export async function runLoyaltyReminderMaintenance(prisma: PrismaClient) {
         current.nextCursor = afterId;
       }
 
-      if (getLoyaltyLocalDate(new Date()) !== reportingDate) {
+      // An interrupted batch must not be reported as completed.
+      if (
+        Date.now() >= deadline ||
+        getLoyaltyLocalDate(new Date()) !== reportingDate
+      ) {
         break;
       }
 
