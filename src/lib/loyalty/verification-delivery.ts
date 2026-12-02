@@ -107,8 +107,27 @@ export async function deliverLoyaltyVerification(
   // Use the challenge UUID to prevent duplicate sends.
 
   if (mode === "waia") {
-    // Restrict live WhatsApp delivery during development.
-    if (process.env.NODE_ENV !== "production") {
+    const isProduction =
+      process.env.NODE_ENV === "production" &&
+      process.env.VERCEL === "1" &&
+      process.env.VERCEL_ENV === "production" &&
+      process.env.VERCEL_TARGET_ENV === "production";
+
+    const isLocal =
+      process.env.VERCEL !== "1" &&
+      !process.env.VERCEL_ENV &&
+      !process.env.VERCEL_TARGET_ENV &&
+      (process.env.NODE_ENV === "development" ||
+        process.env.NODE_ENV === "test");
+
+    // Never send live OTP messages from preview
+    // deployments or unrecognized environments.
+    if (!isProduction && !isLocal) {
+      throw new Error("LOYALTY_WAIA_ENVIRONMENT_NOT_ALLOWED");
+    }
+
+    // Local live testing is restricted to an approved phone.
+    if (isLocal) {
       const allowedPhone = normalizeLoyaltyPhone(
         process.env.TEFF_LOYALTY_WAIA_TEST_PHONE ?? "",
       );

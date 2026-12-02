@@ -1,6 +1,33 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 
+// Normalize equivalent IPv6 representations and
+// treat IPv4-mapped IPv6 addresses as IPv4.
+function normalizeRequestIp(ip: string): string {
+  const version = isIP(ip);
+
+  if (version === 4) {
+    return ip;
+  }
+
+  if (version !== 6 || ip.includes("%")) {
+    throw new Error("LOYALTY_INVALID_REQUEST_IP");
+  }
+
+  const normalized = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(normalized);
+
+  if (mapped) {
+    const high = Number.parseInt(mapped[1], 16);
+    const low = Number.parseInt(mapped[2], 16);
+
+    return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+  }
+
+  return normalized;
+}
+
 // Use only the deployment platform's trusted IP header.
 // Local development uses a consistent loopback identity.
 export function getLoyaltyRequestIpHash(request: Request): string {
@@ -17,7 +44,7 @@ export function getLoyaltyRequestIpHash(request: Request): string {
       throw new Error("LOYALTY_REQUEST_IP_UNAVAILABLE");
     }
 
-    ip = forwardedIp;
+    ip = normalizeRequestIp(forwardedIp);
   } else {
     ip = "127.0.0.1";
   }
