@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useLanguage } from "@/context/LanguageContext";
 import { getBookingConfirmationStatus } from "@/lib/booking/confirmation-status";
@@ -10,6 +10,7 @@ import {
   getTeffToday,
 } from "@/lib/datetime";
 import InternationalPhoneInput from "@/components/InternationalPhoneInput";
+import RewardsAuthForm from "../rewards/RewardsAuthForm";
 import {
   DEFAULT_PHONE_COUNTRY,
   parseInternationalPhone,
@@ -205,6 +206,14 @@ export default function BookPage() {
   );
   const [customerPhone, setCustomerPhone] = useState("");
   const [noPhone, setNoPhone] = useState(false);
+  const [rewardsMember, setRewardsMember] = useState<{
+    name: string;
+    phone: string;
+    email: string | null;
+  } | null>(null);
+  const [rewardsSignInAvailable, setRewardsSignInAvailable] = useState(false);
+  const [rewardsSignInOpen, setRewardsSignInOpen] = useState(false);
+  const bookingPhoneEditedRef = useRef(false);
 
   const [whatsappConsent, setWhatsappConsent] = useState(false);
 
@@ -272,6 +281,65 @@ export default function BookPage() {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
   }, [bookingSuccess]);
+
+  const refreshRewardsBookingProfile = useCallback(
+    async (signal?: AbortSignal, useSavedDetails = false) => {
+      try {
+        const response = await fetch("/api/loyalty/booking-profile", {
+          cache: "no-store",
+          signal,
+        });
+
+        if (!response.ok) return false;
+
+        const { available, member } = (await response.json()) as {
+          available: boolean;
+          member: { name: string; phone: string; email: string | null } | null;
+        };
+
+        if (signal?.aborted) return false;
+
+        setRewardsSignInAvailable(available);
+        setRewardsMember(member);
+
+        if (!member) return false;
+
+        setCustomerName((current) =>
+          useSavedDetails ? member.name : current || member.name,
+        );
+        setCustomerEmail((current) =>
+          useSavedDetails
+            ? (member.email ?? "")
+            : current || member.email || "",
+        );
+
+        const phone = parseInternationalPhone(member.phone);
+
+        if (
+          (useSavedDetails || !bookingPhoneEditedRef.current) &&
+          phone?.isValid &&
+          phone.country
+        ) {
+          setPhoneCountry(phone.country);
+          setCustomerPhone(phone.nationalNumber);
+          setNoPhone(false);
+          setWhatsappConsent(false);
+        }
+
+        return true;
+      } catch {
+        // A profile lookup failure still lets customers book manually.
+        return false;
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refreshRewardsBookingProfile(controller.signal);
+    return () => controller.abort();
+  }, [refreshRewardsBookingProfile]);
 
   // Fetch the services from API
   useEffect(() => {
@@ -2085,6 +2153,67 @@ export default function BookPage() {
                   </div>
 
                   <div className="space-y-4 px-5 py-5 sm:px-6">
+                    {rewardsSignInAvailable && !rewardsMember && (
+                      <div className="rounded-xl border border-[#B7D1C0] bg-[#EDF6F0] p-4">
+                        <p className="text-sm font-semibold text-[#1F5A43]">
+                          {language === "es"
+                            ? "¿Ya eres miembro de TEFF Rewards?"
+                            : "Already a TEFF Rewards member?"}
+                        </p>
+
+                        <button
+                          type="button"
+                          aria-expanded={rewardsSignInOpen}
+                          aria-controls="booking-rewards-sign-in"
+                          onClick={() => setRewardsSignInOpen((open) => !open)}
+                          className="mt-1 min-h-11 text-left text-sm font-semibold text-[#1F5A43] underline underline-offset-4"
+                        >
+                          {rewardsSignInOpen
+                            ? language === "es"
+                              ? "Cerrar inicio de sesión"
+                              : "Close sign-in"
+                            : language === "es"
+                              ? "Ingresar y usar mis datos"
+                              : "Sign in and use my details"}
+                        </button>
+
+                        <div id="booking-rewards-sign-in">
+                          {rewardsSignInOpen && (
+                            <RewardsAuthForm
+                              onAuthenticated={async () => {
+                                const loaded =
+                                  await refreshRewardsBookingProfile(
+                                    undefined,
+                                    true,
+                                  );
+
+                                if (!loaded) {
+                                  throw new Error(
+                                    language === "es"
+                                      ? "No pudimos cargar tus datos. Puedes ingresarlos manualmente."
+                                      : "We couldn't load your details. You can enter them manually.",
+                                  );
+                                }
+
+                                setRewardsSignInOpen(false);
+                              }}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {rewardsMember &&
+                      !noPhone &&
+                      normalizedCustomerPhone === rewardsMember.phone && (
+                        <p
+                          role="status"
+                          className="rounded-xl border border-[#B7D1C0] bg-[#EDF6F0] p-4 text-sm font-semibold text-[#1F5A43]"
+                        >
+                          {language === "es"
+                            ? "Reservando como miembro de TEFF Rewards"
+                            : "Booking as a TEFF Rewards member"}
+                        </p>
+                      )}
                     <div>
                       <label
                         htmlFor="booking-customer-name"
@@ -2128,10 +2257,12 @@ export default function BookPage() {
                         language={language}
                         disabled={isSubmitting}
                         onCountryChange={(country) => {
+                          bookingPhoneEditedRef.current = true;
                           setPhoneCountry(country);
                           setWhatsappConsent(false);
                         }}
                         onChange={(value) => {
+                          bookingPhoneEditedRef.current = true;
                           setCustomerPhone(value);
                           setWhatsappConsent(false);
                           setNoPhone(false);

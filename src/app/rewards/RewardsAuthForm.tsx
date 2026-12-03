@@ -7,12 +7,21 @@ import { useLanguage } from "@/context/LanguageContext";
 
 import type { PublicRewardsProgram } from "@/lib/loyalty/public-program-config";
 
-type Props = {
-  program: PublicRewardsProgram;
-  enrollmentAvailable: boolean;
-  termsVersion: string;
-  privacyPolicyVersion: string;
-};
+type Props =
+  | {
+      program: PublicRewardsProgram;
+      enrollmentAvailable: boolean;
+      termsVersion: string;
+      privacyPolicyVersion: string;
+      onAuthenticated?: never;
+    }
+  | {
+      onAuthenticated: () => void | Promise<void>;
+      program?: never;
+      enrollmentAvailable?: never;
+      termsVersion?: never;
+      privacyPolicyVersion?: never;
+    };
 
 type AuthMode = "enroll" | "login";
 
@@ -132,9 +141,10 @@ function ShieldIcon() {
 
 export default function RewardsAuthForm({
   program,
-  enrollmentAvailable,
+  enrollmentAvailable = false,
   termsVersion,
   privacyPolicyVersion,
+  onAuthenticated,
 }: Props) {
   const { language } = useLanguage();
 
@@ -308,7 +318,11 @@ export default function RewardsAuthForm({
           : {}),
       });
 
-      window.location.replace("/rewards");
+      if (onAuthenticated) {
+        await onAuthenticated();
+      } else {
+        window.location.replace("/rewards");
+      }
     } catch (error) {
       setError(
         error instanceof Error
@@ -327,7 +341,7 @@ export default function RewardsAuthForm({
     return "$" + value.toLocaleString(es ? "es-CO" : "en-US") + " COP";
   }
 
-  const showWelcome = enrollmentAvailable && program.welcomeDiscountEnabled;
+  const showWelcome = enrollmentAvailable && program?.welcomeDiscountEnabled;
 
   const inputClassName =
     "mt-2 w-full rounded-xl border border-[#D6DDCF] bg-white px-4 py-3 text-base text-neutral-900 outline-none focus:border-[#254F3B] focus:ring-1 focus:ring-[#254F3B] disabled:opacity-60";
@@ -338,8 +352,7 @@ export default function RewardsAuthForm({
   return (
     <div className="space-y-4">
       {/* Promotional benefits */}
-
-      {enrollmentAvailable ? (
+      {enrollmentAvailable && program ? (
         <>
           <div
             className={`-mt-4 grid gap-3 ${
@@ -434,7 +447,7 @@ export default function RewardsAuthForm({
             </Link>
           </p>
         </>
-      ) : (
+      ) : onAuthenticated ? null : (
         <section className="-mt-4 rounded-2xl border border-[#E6DBC6] bg-[#F3EBDD] p-5 text-center text-[#806330]">
           <h2 className="font-serif text-xl">
             {t(
@@ -454,31 +467,33 @@ export default function RewardsAuthForm({
 
       {/* Enrollment and login */}
       <section className="rounded-2xl border border-[#D6DDCF] bg-white p-4 shadow-sm sm:p-6">
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F0F2E9] p-1">
-          <button
-            type="button"
-            disabled={loading || !enrollmentAvailable}
-            aria-pressed={mode === "enroll"}
-            onClick={() => changeMode("enroll")}
-            className={`min-h-11 rounded-lg px-2 py-2 text-sm font-medium ${
-              mode === "enroll" ? "bg-[#254F3B] text-white" : "text-[#254F3B]"
-            }`}
-          >
-            {t("Inscribirme", "Join now")}
-          </button>
+        {!onAuthenticated && (
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F0F2E9] p-1">
+            <button
+              type="button"
+              disabled={loading || !enrollmentAvailable}
+              aria-pressed={mode === "enroll"}
+              onClick={() => changeMode("enroll")}
+              className={`min-h-11 rounded-lg px-2 py-2 text-sm font-medium ${
+                mode === "enroll" ? "bg-[#254F3B] text-white" : "text-[#254F3B]"
+              }`}
+            >
+              {t("Inscribirme", "Join now")}
+            </button>
 
-          <button
-            type="button"
-            disabled={loading}
-            aria-pressed={mode === "login"}
-            onClick={() => changeMode("login")}
-            className={`min-h-11 rounded-lg px-2 py-2 text-sm font-medium ${
-              mode === "login" ? "bg-[#254F3B] text-white" : "text-[#254F3B]"
-            }`}
-          >
-            {t("Ya soy miembro", "Sign in")}
-          </button>
-        </div>
+            <button
+              type="button"
+              disabled={loading}
+              aria-pressed={mode === "login"}
+              onClick={() => changeMode("login")}
+              className={`min-h-11 rounded-lg px-2 py-2 text-sm font-medium ${
+                mode === "login" ? "bg-[#254F3B] text-white" : "text-[#254F3B]"
+              }`}
+            >
+              {t("Ya soy miembro", "Sign in")}
+            </button>
+          </div>
+        )}
 
         {!challenge ? (
           <form
