@@ -39,6 +39,7 @@ type QuickBookingRequest = {
   startTime: string;
   overrideOverlap?: boolean;
   overrideOutsideHours?: boolean;
+  whatsappConsent?: boolean;
 };
 
 function isValidDate(value: string): boolean {
@@ -377,6 +378,7 @@ export async function POST(request: Request) {
         services: body.services,
         date: body.date,
         startTime: body.startTime,
+        whatsappConsent: body.whatsappConsent === true,
         overrideOverlap: body.overrideOverlap === true,
         overrideOutsideHours: body.overrideOutsideHours === true,
       });

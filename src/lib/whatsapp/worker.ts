@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { validateWhatsAppNotification } from "@/lib/whatsapp/validate";
 
-export async function claimNextWhatsAppNotification() {
+export async function claimNextWhatsAppNotification(
+  sendNotBefore: Date,
+  testRecipient?: string,
+) {
   const now = new Date();
   const lockToken = randomUUID();
 
@@ -10,6 +13,8 @@ export async function claimNextWhatsAppNotification() {
   const candidate = await prisma.whatsAppNotification.findFirst({
     where: {
       status: "PENDING",
+      createdAt: { gte: sendNotBefore },
+      ...(testRecipient ? { recipientPhone: testRecipient } : {}),
       scheduledFor: {
         lte: now,
       },
@@ -21,6 +26,8 @@ export async function claimNextWhatsAppNotification() {
     orderBy: [{ scheduledFor: "asc" }, { id: "asc" }],
     select: {
       id: true,
+      attempts: true,
+      providerRequestId: true,
     },
   });
 
@@ -34,16 +41,17 @@ export async function claimNextWhatsAppNotification() {
     where: {
       id: candidate.id,
       status: "PENDING",
+      createdAt: { gte: sendNotBefore },
+      ...(testRecipient ? { recipientPhone: testRecipient } : {}),
       scheduledFor: {
         lte: now,
       },
       OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
-      attempts: {
-        lt: 3,
-      },
+      attempts: candidate.attempts,
     },
     data: {
       status: "PROCESSING",
+      providerRequestId: candidate.providerRequestId ?? randomUUID(),
       lockedAt: now,
       lockToken,
       attempts: {
@@ -99,6 +107,31 @@ export async function validateClaimedWhatsAppNotification(
   });
 
   return false;
+}
+
+export async function recordWhatsAppProviderAcceptance(
+  notificationId: number,
+  lockToken: string,
+  providerMessageId: string,
+): Promise<boolean> {
+  const updated = await prisma.whatsAppNotification.updateMany({
+    where: {
+      id: notificationId,
+      status: "PROCESSING",
+      lockToken,
+    },
+    data: {
+      status: "ACCEPTED",
+      providerMessageId,
+      acceptedAt: new Date(),
+      nextAttemptAt: null,
+      lockedAt: null,
+      lockToken: null,
+      lastError: null,
+    },
+  });
+
+  return updated.count === 1;
 }
 
 export async function recordWhatsAppDeliveryFailure(
@@ -175,7 +208,10 @@ export async function recordWhatsAppDeliveryFailure(
   return updated.count === 1;
 }
 
-export async function recoverStuckWhatsAppNotifications(): Promise<number> {
+export async function recoverStuckWhatsAppNotifications(
+  sendNotBefore: Date,
+  testRecipient?: string,
+): Promise<number> {
   const lockTimeoutMinutes = 15;
 
   const cutoff = new Date(Date.now() - lockTimeoutMinutes * 60_000);
@@ -185,6 +221,8 @@ export async function recoverStuckWhatsAppNotifications(): Promise<number> {
   const recovered = await prisma.whatsAppNotification.updateMany({
     where: {
       status: "PROCESSING",
+      createdAt: { gte: sendNotBefore },
+      ...(testRecipient ? { recipientPhone: testRecipient } : {}),
       OR: [
         {
           lockedAt: {

@@ -1,22 +1,17 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { normalizePhoneNumber } from "@/lib/phone";
 import { getTeffCurrentMinutes, getTeffToday } from "@/lib/datetime";
 import { isOutsideStaffScheduleHours } from "./staff-scheduling";
 import { buildQuickBookingPlan } from "./quick-booking-plan";
 import { checkQuickBookingDatabaseAvailability } from "./quick-booking-availability";
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
-import { queueWhatsAppNotification } from "@/lib/whatsapp/queue";
+import { queueInitialReservationWhatsApp } from "@/lib/whatsapp/queue";
 import { createHash } from "node:crypto";
 import { normalizeInternationalPhone } from "@/lib/international-phone";
 import {
   getCustomerPhoneVariants,
   matchesCustomerPhone,
 } from "@/lib/customer-phone-matching";
-import {
-  getWhatsAppReminderTime,
-  shouldQueueWhatsAppReminder,
-} from "@/lib/whatsapp/reminders";
 
 type QuickBookingCustomer =
   | { kind: "existing"; id: number }
@@ -29,6 +24,7 @@ type QuickBookingCustomer =
 
 type QuickBookingInput = {
   requestKey: string;
+  whatsappConsent?: boolean;
   customer: QuickBookingCustomer;
   services: {
     serviceId: number;
@@ -43,7 +39,7 @@ type QuickBookingInput = {
 export function getQuickBookingRequestHash(
   input: Pick<
     QuickBookingInput,
-    "customer" | "services" | "date" | "startTime"
+    "customer" | "services" | "date" | "startTime" | "whatsappConsent"
   >,
 ): string {
   const customerFingerprint =
@@ -64,6 +60,7 @@ export function getQuickBookingRequestHash(
     date: input.date,
     startTime: input.startTime,
     services: [...input.services].sort((a, b) => a.serviceId - b.serviceId),
+    ...(input.whatsappConsent === true ? { whatsappConsent: true } : {}),
   };
 
   return createHash("sha256")
@@ -318,11 +315,18 @@ export async function createQuickBooking(input: QuickBookingInput) {
           }));
       }
 
+      const whatsappConsentPhone =
+        input.whatsappConsent === true && customer.phone
+          ? normalizeInternationalPhone(customer.phone, "CO")
+          : null;
+
       const booking = await tx.booking.create({
         data: {
           customerId: customer.id,
           date: bookingDate,
           source: "INTERNAL",
+          whatsappConsentAt: whatsappConsentPhone ? new Date() : null,
+          whatsappConsentPhone,
           internalRequestKey: requestKey,
           internalRequestHash: requestHash,
         },
@@ -362,47 +366,7 @@ export async function createQuickBooking(input: QuickBookingInput) {
         }
       }
 
-      // Normalize the customer's phone for WhatsApp notifications.
-      // An invalid legacy phone must not prevent booking creation.
-      const whatsappPhone = customer.phone
-        ? normalizePhoneNumber(customer.phone)
-        : null;
-
-      // Actual sending remains controlled separately.
-      if (process.env.TEFF_WHATSAPP_QUEUE_ENABLED === "true" && whatsappPhone) {
-        for (const appointment of appointments) {
-          if (appointment.status !== "BOOKED") continue;
-
-          await queueWhatsAppNotification(tx, {
-            appointmentId: appointment.id,
-            bookingId: booking.id,
-            type: "BOOKING_CONFIRMATION",
-            recipientPhone: whatsappPhone,
-            appointmentDate: appointment.date,
-            appointmentTime: appointment.startTime,
-            scheduledFor: new Date(),
-            idempotencyKey: `booking-confirmation:${appointment.id}`,
-          });
-
-          if (
-            shouldQueueWhatsAppReminder(appointment.date, appointment.startTime)
-          ) {
-            await queueWhatsAppNotification(tx, {
-              appointmentId: appointment.id,
-              bookingId: booking.id,
-              type: "APPOINTMENT_REMINDER",
-              recipientPhone: whatsappPhone,
-              appointmentDate: appointment.date,
-              appointmentTime: appointment.startTime,
-              scheduledFor: getWhatsAppReminderTime(
-                appointment.date,
-                appointment.startTime,
-              ),
-              idempotencyKey: `appointment-reminder:${appointment.id}:${appointment.date.toISOString().slice(0, 10)}:${appointment.startTime}`,
-            });
-          }
-        }
-      }
+      await queueInitialReservationWhatsApp(tx, booking, appointments);
 
       return {
         bookingId: booking.id,

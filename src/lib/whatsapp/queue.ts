@@ -1,4 +1,9 @@
 import { Prisma, WhatsAppNotificationType } from "@/generated/prisma/client";
+import { normalizeInternationalPhone } from "@/lib/international-phone";
+import {
+  getWhatsAppReminderTime,
+  shouldQueueWhatsAppReminder,
+} from "./reminders";
 
 type QueueTransaction = Prisma.TransactionClient;
 
@@ -28,8 +33,33 @@ export async function queueWhatsAppNotification(
     throw new Error("INVALID_BOOKING_ID");
   }
 
-  if (!/^\+[1-9]\d{7,14}$/.test(input.recipientPhone)) {
-    throw new Error("INVALID_WHATSAPP_PHONE");
+  // Older or standalone appointments have no reservation-level opt-in.
+  if (input.bookingId == null) {
+    return null;
+  }
+
+  const recipientPhone = normalizeInternationalPhone(
+    input.recipientPhone,
+    "CO",
+  );
+
+  if (!recipientPhone) {
+    return null;
+  }
+
+  const booking = await tx.booking.findUnique({
+    where: { id: input.bookingId },
+    select: {
+      whatsappConsentAt: true,
+      whatsappConsentPhone: true,
+    },
+  });
+
+  if (
+    !booking?.whatsappConsentAt ||
+    booking.whatsappConsentPhone !== recipientPhone
+  ) {
+    return null;
   }
 
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.appointmentTime)) {
@@ -63,7 +93,7 @@ export async function queueWhatsAppNotification(
         appointmentId: input.appointmentId,
         bookingId: input.bookingId ?? null,
         type: input.type,
-        recipientPhone: input.recipientPhone,
+        recipientPhone,
         appointmentDate: input.appointmentDate,
         appointmentTime: input.appointmentTime,
         scheduledFor: input.scheduledFor,
@@ -83,4 +113,157 @@ export async function queueWhatsAppNotification(
 
     throw error;
   }
+}
+
+type ReservationWhatsAppBooking = {
+  id: number;
+  whatsappConsentPhone: string | null;
+};
+
+type ReservationWhatsAppAppointment = {
+  id: number;
+  date: Date;
+  startTime: string;
+  status: string;
+};
+
+function findFirstBookedAppointment(
+  appointments: readonly ReservationWhatsAppAppointment[],
+) {
+  return appointments
+    .filter((appointment) => appointment.status === "BOOKED")
+    .sort(
+      (left, right) =>
+        left.date.getTime() - right.date.getTime() ||
+        left.startTime.localeCompare(right.startTime) ||
+        left.id - right.id,
+    )[0];
+}
+
+export async function reconcileReservationWhatsAppSchedule(
+  tx: QueueTransaction,
+  booking: ReservationWhatsAppBooking,
+  appointments: readonly ReservationWhatsAppAppointment[],
+  now = new Date(),
+) {
+  const recipientPhone = booking.whatsappConsentPhone;
+
+  if (process.env.TEFF_WHATSAPP_QUEUE_ENABLED !== "true" || !recipientPhone) {
+    return;
+  }
+
+  const firstAppointment = findFirstBookedAppointment(appointments);
+
+  const confirmationKey = `reservation-confirmation:${booking.id}`;
+
+  await tx.whatsAppNotification.updateMany({
+    where: {
+      bookingId: booking.id,
+      idempotencyKey: confirmationKey,
+      status: "PENDING",
+      attempts: 0,
+    },
+    data: firstAppointment
+      ? {
+          appointmentId: firstAppointment.id,
+          appointmentDate: firstAppointment.date,
+          appointmentTime: firstAppointment.startTime,
+        }
+      : { status: "CANCELLED" },
+  });
+
+  // Preserve a matching reminder that is queued, in progress, or already attempted.
+  const current = firstAppointment
+    ? await tx.whatsAppNotification.findFirst({
+        where: {
+          bookingId: booking.id,
+          type: "APPOINTMENT_REMINDER",
+          status: { not: "CANCELLED" },
+          appointmentId: firstAppointment.id,
+          appointmentDate: firstAppointment.date,
+          appointmentTime: firstAppointment.startTime,
+          recipientPhone,
+        },
+        orderBy: [{ status: "desc" }, { id: "asc" }],
+        select: { id: true },
+      })
+    : null;
+
+  await tx.whatsAppNotification.updateMany({
+    where: {
+      bookingId: booking.id,
+      type: "APPOINTMENT_REMINDER",
+      status: "PENDING",
+      ...(current ? { id: { not: current.id } } : {}),
+    },
+    data: { status: "CANCELLED" },
+  });
+
+  if (
+    current ||
+    !firstAppointment ||
+    !shouldQueueWhatsAppReminder(
+      firstAppointment.date,
+      firstAppointment.startTime,
+      now,
+    )
+  ) {
+    return;
+  }
+
+  const { id: appointmentId, date, startTime } = firstAppointment;
+
+  await queueWhatsAppNotification(tx, {
+    appointmentId,
+    bookingId: booking.id,
+    recipientPhone,
+    type: "APPOINTMENT_REMINDER",
+    appointmentDate: date,
+    appointmentTime: startTime,
+    scheduledFor: getWhatsAppReminderTime(date, startTime),
+    // A cancelled reminder must not block a later return to the same time.
+    idempotencyKey: `reservation-reminder:${booking.id}:${crypto.randomUUID()}`,
+  });
+}
+
+export async function queueInitialReservationWhatsApp(
+  tx: QueueTransaction,
+  booking: ReservationWhatsAppBooking,
+  appointments: readonly ReservationWhatsAppAppointment[],
+) {
+  const recipientPhone = booking.whatsappConsentPhone;
+
+  if (process.env.TEFF_WHATSAPP_QUEUE_ENABLED !== "true" || !recipientPhone) {
+    return;
+  }
+
+  // Wait until reception has resolved every requested service.
+  if (appointments.some((appointment) => appointment.status === "REQUESTED")) {
+    return;
+  }
+
+  const firstAppointment = findFirstBookedAppointment(appointments);
+
+  if (!firstAppointment) {
+    return;
+  }
+
+  const now = new Date();
+  const { id: appointmentId, date, startTime } = firstAppointment;
+  const notification = {
+    appointmentId,
+    bookingId: booking.id,
+    recipientPhone,
+    appointmentDate: date,
+    appointmentTime: startTime,
+  };
+
+  await queueWhatsAppNotification(tx, {
+    ...notification,
+    type: "BOOKING_CONFIRMATION",
+    scheduledFor: now,
+    idempotencyKey: `reservation-confirmation:${booking.id}`,
+  });
+
+  await reconcileReservationWhatsAppSchedule(tx, booking, appointments, now);
 }

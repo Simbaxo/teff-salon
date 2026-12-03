@@ -193,6 +193,7 @@ export async function PATCH(request: Request, context: RouteContext) {
               where: {
                 id: { in: eligibleIds },
               },
+              orderBy: [{ date: "asc" }, { startTime: "asc" }, { id: "asc" }],
               include: {
                 customer: {
                   select: { phone: true },
@@ -200,39 +201,43 @@ export async function PATCH(request: Request, context: RouteContext) {
               },
             });
 
-            // Preserve existing cancellation synchronization.
-            for (const appointment of cancelledAppointments) {
-              if (calendarQueueEnabled) {
+            if (calendarQueueEnabled) {
+              for (const appointment of cancelledAppointments) {
                 await queueGoogleCalendarSync(
                   tx,
                   "APPOINTMENT",
                   appointment.id,
                 );
               }
+            }
 
-              if (whatsappQueueEnabled) {
-                await tx.whatsAppNotification.updateMany({
-                  where: {
-                    appointmentId: appointment.id,
-                    status: "PENDING",
-                  },
-                  data: {
-                    status: "CANCELLED",
-                  },
+            if (whatsappQueueEnabled) {
+              await tx.whatsAppNotification.updateMany({
+                where: {
+                  bookingId,
+                  status: "PENDING",
+                },
+                data: {
+                  status: "CANCELLED",
+                },
+              });
+
+              // The earliest cancelled service supplies the date and time
+              // for the reservation-level cancellation.
+              const [firstCancelled] = cancelledAppointments;
+              const recipientPhone = firstCancelled?.customer.phone;
+
+              if (firstCancelled && recipientPhone) {
+                await queueWhatsAppNotification(tx, {
+                  appointmentId: firstCancelled.id,
+                  bookingId,
+                  type: "APPOINTMENT_CANCELLATION",
+                  recipientPhone,
+                  appointmentDate: firstCancelled.date,
+                  appointmentTime: firstCancelled.startTime,
+                  scheduledFor: new Date(),
+                  idempotencyKey: `reservation-cancellation:${bookingId}`,
                 });
-
-                if (appointment.customer.phone) {
-                  await queueWhatsAppNotification(tx, {
-                    appointmentId: appointment.id,
-                    bookingId: appointment.bookingId,
-                    type: "APPOINTMENT_CANCELLATION",
-                    recipientPhone: appointment.customer.phone,
-                    appointmentDate: appointment.date,
-                    appointmentTime: appointment.startTime,
-                    scheduledFor: new Date(),
-                    idempotencyKey: `APPOINTMENT_CANCELLATION:${appointment.id}`,
-                  });
-                }
               }
             }
 

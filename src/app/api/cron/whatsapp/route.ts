@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { isAuthorizedCronRequest } from "@/lib/whatsapp/cron-auth";
 import { previewWhatsAppWorker } from "@/lib/whatsapp/process";
 
 export const dynamic = "force-dynamic";
@@ -7,31 +7,6 @@ export const runtime = "nodejs";
 const privateHeaders = {
   "Cache-Control": "no-store",
 };
-
-function isAuthorizedCronRequest(request: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-
-  if (!secret || secret.length < 32) {
-    return false;
-  }
-
-  const authorization = request.headers.get("authorization");
-
-  if (!authorization?.startsWith("Bearer ")) {
-    return false;
-  }
-
-  const provided = authorization.slice("Bearer ".length);
-
-  const expectedBuffer = Buffer.from(secret);
-  const providedBuffer = Buffer.from(provided);
-
-  if (expectedBuffer.length !== providedBuffer.length) {
-    return false;
-  }
-
-  return timingSafeEqual(expectedBuffer, providedBuffer);
-}
 
 export async function GET(request: Request) {
   if (!isAuthorizedCronRequest(request)) {

@@ -206,6 +206,8 @@ export default function BookPage() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [noPhone, setNoPhone] = useState(false);
 
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
+
   // Show a confirmation before allowing customers to skip their phone number.
   const [showSkipPhoneConfirmation, setShowSkipPhoneConfirmation] =
     useState(false);
@@ -706,6 +708,7 @@ export default function BookPage() {
         body: JSON.stringify({
           customerName,
           customerPhone: fullCustomerPhone,
+          whatsappConsent: fullCustomerPhone !== "" && whatsappConsent,
           customerEmail,
           customerNotes,
           // Send one technician choice for each selected service.
@@ -1564,6 +1567,25 @@ export default function BookPage() {
                         </span>
                       </span>
                     </div>
+
+                    {!noPhone && normalizedCustomerPhone && (
+                      <label className="mb-4 flex items-start gap-3 text-sm text-neutral-700">
+                        <input
+                          type="checkbox"
+                          checked={whatsappConsent}
+                          disabled={isSubmitting}
+                          onChange={(event) =>
+                            setWhatsappConsent(event.target.checked)
+                          }
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-[#1F5A43]"
+                        />
+                        <span>
+                          {language === "es"
+                            ? "Quiero recibir por WhatsApp la confirmación, los recordatorios y los cambios o cancelaciones de esta reserva."
+                            : "I’d like to receive confirmation, reminders, and updates about changes or cancellations for this booking via WhatsApp."}
+                        </span>
+                      </label>
+                    )}
 
                     {/* Edit services */}
                     <button

@@ -237,6 +237,10 @@ model Booking {
   // Null for bookings created before source tracking.
   source BookingSource?
 
+  // Appointment WhatsApp opt-in applies only to this reservation and number.
+  whatsappConsentAt    DateTime?
+  whatsappConsentPhone String?
+
   // Prevent duplicate internal bookings caused by repeated submissions.
   // Existing and public bookings do not require this field.
   internalRequestKey String? @unique
@@ -990,11 +994,13 @@ enum WhatsAppNotificationType {
   BOOKING_CONFIRMATION
   APPOINTMENT_REMINDER
   APPOINTMENT_CANCELLATION
+  APPOINTMENT_RESCHEDULE
 }
 
 enum WhatsAppNotificationStatus {
   PENDING
   PROCESSING
+  ACCEPTED
   SENT
   DELIVERED
   READ
@@ -1035,7 +1041,9 @@ model WhatsAppNotification {
   lockToken String?
 
   // Provider tracking.
+  providerRequestId String?   @unique
   providerMessageId String?   @unique
+  acceptedAt        DateTime?
   sentAt            DateTime?
   deliveredAt       DateTime?
   readAt            DateTime?

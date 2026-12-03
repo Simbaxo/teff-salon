@@ -4,11 +4,11 @@ import { canManageStaff } from "@/lib/auth-roles";
 import { hasTeffAppointmentStarted } from "@/lib/datetime";
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
 import { triggerGoogleCalendarSync } from "@/lib/google-calendar/trigger-sync";
-import { queueWhatsAppNotification } from "@/lib/whatsapp/queue";
 import {
-  getWhatsAppReminderTime,
-  shouldQueueWhatsAppReminder,
-} from "@/lib/whatsapp/reminders";
+  queueInitialReservationWhatsApp,
+  queueWhatsAppNotification,
+  reconcileReservationWhatsAppSchedule,
+} from "@/lib/whatsapp/queue";
 
 export async function PATCH(
   request: Request,
@@ -61,6 +61,7 @@ export async function PATCH(
         status: true,
         date: true,
         startTime: true,
+        bookingId: true,
       },
     });
 
@@ -107,114 +108,145 @@ export async function PATCH(
 
     const queueEnabled = process.env.TEFF_WHATSAPP_QUEUE_ENABLED === "true";
 
-    const result = await prisma.$transaction(async (tx) => {
-      const updated = await tx.appointment.updateMany({
-        where: {
-          id: appointmentId,
-          status: existingAppointment.status,
-        },
-        data: {
-          status,
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const approval =
+          existingAppointment.status === "REQUESTED" && status === "BOOKED";
+        const bookingId = existingAppointment.bookingId;
 
-          ...(status === "CHECKED_IN" ? { checkedInAt: new Date() } : {}),
+        if (
+          queueEnabled &&
+          bookingId !== null &&
+          (approval || status === "CANCELLED")
+        ) {
+          // Serialize status changes that affect confirmation for the same reservation.
+          await tx.$queryRaw`
+          SELECT id FROM "Booking" WHERE id = ${bookingId} FOR UPDATE
+        `;
+        }
 
-          ...(status === "IN_PROGRESS" ? { startedAt: new Date() } : {}),
-
-          ...(status === "COMPLETED" ? { completedAt: new Date() } : {}),
-
-          // Undo an accidental arrival without retaining false timestamps.
-          ...(status === "BOOKED"
-            ? {
-                checkedInAt: null,
-                startedAt: null,
-              }
-            : {}),
-        },
-      });
-
-      if (updated.count !== 1) {
-        return null;
-      }
-
-      const appointment = await tx.appointment.findUniqueOrThrow({
-        where: { id: appointmentId },
-        include: {
-          customer: {
-            select: { phone: true },
+        const updated = await tx.appointment.updateMany({
+          where: {
+            id: appointmentId,
+            bookingId,
+            status: existingAppointment.status,
           },
-        },
-      });
+          data: {
+            status,
 
-      const approvedBooking =
-        existingAppointment.status === "REQUESTED" && status === "BOOKED";
+            ...(status === "CHECKED_IN" ? { checkedInAt: new Date() } : {}),
 
-      if (
-        process.env.TEFF_GOOGLE_CALENDAR_QUEUE_ENABLED === "true" &&
-        (approvedBooking || status === "CANCELLED")
-      ) {
-        await queueGoogleCalendarSync(tx, "APPOINTMENT", appointmentId);
-      }
+            ...(status === "IN_PROGRESS" ? { startedAt: new Date() } : {}),
 
-      if (queueEnabled) {
-        if (status === "CANCELLED") {
-          // Prevent unsent reminders or confirmations
-          // from being delivered after cancellation.
+            ...(status === "COMPLETED" ? { completedAt: new Date() } : {}),
+
+            // Undo an accidental arrival without retaining false timestamps.
+            ...(status === "BOOKED"
+              ? {
+                  checkedInAt: null,
+                  startedAt: null,
+                }
+              : {}),
+          },
+        });
+
+        if (updated.count !== 1) {
+          return null;
+        }
+
+        const appointment = await tx.appointment.findUniqueOrThrow({
+          where: { id: appointmentId },
+          include: {
+            customer: {
+              select: { phone: true },
+            },
+          },
+        });
+
+        const approvedBooking =
+          existingAppointment.status === "REQUESTED" && status === "BOOKED";
+
+        if (
+          process.env.TEFF_GOOGLE_CALENDAR_QUEUE_ENABLED === "true" &&
+          (approvedBooking || status === "CANCELLED")
+        ) {
+          await queueGoogleCalendarSync(tx, "APPOINTMENT", appointmentId);
+        }
+
+        if (queueEnabled && status === "CANCELLED") {
           await tx.whatsAppNotification.updateMany({
             where: {
               appointmentId,
               status: "PENDING",
+              ...(appointment.bookingId !== null
+                ? {
+                    idempotencyKey: {
+                      not: `reservation-confirmation:${appointment.bookingId}`,
+                    },
+                  }
+                : {}),
             },
             data: {
               status: "CANCELLED",
             },
           });
+
+          if (appointment.customer.phone) {
+            await queueWhatsAppNotification(tx, {
+              appointmentId: appointment.id,
+              bookingId: appointment.bookingId,
+              type: "APPOINTMENT_CANCELLATION",
+              recipientPhone: appointment.customer.phone,
+              appointmentDate: appointment.date,
+              appointmentTime: appointment.startTime,
+              scheduledFor: new Date(),
+              idempotencyKey: `APPOINTMENT_CANCELLATION:${appointment.id}`,
+            });
+          }
         }
 
-        const notificationType =
-          status === "BOOKED" && existingAppointment.status === "REQUESTED"
-            ? "BOOKING_CONFIRMATION"
-            : status === "CANCELLED"
-              ? "APPOINTMENT_CANCELLATION"
-              : null;
-
-        if (notificationType && appointment.customer.phone) {
-          await queueWhatsAppNotification(tx, {
-            appointmentId: appointment.id,
-            bookingId: appointment.bookingId,
-            type: notificationType,
-            recipientPhone: appointment.customer.phone,
-            appointmentDate: appointment.date,
-            appointmentTime: appointment.startTime,
-            scheduledFor: new Date(),
-            idempotencyKey: `${notificationType}:${appointment.id}`,
-          });
-        }
-        // Schedule a 24-hour reminder when a requested
-        // appointment is approved sufficiently far in advance.
         if (
-          status === "BOOKED" &&
-          existingAppointment.status === "REQUESTED" &&
-          appointment.customer.phone &&
-          shouldQueueWhatsAppReminder(appointment.date, appointment.startTime)
+          queueEnabled &&
+          appointment.bookingId !== null &&
+          (approvedBooking || status === "CANCELLED")
         ) {
-          await queueWhatsAppNotification(tx, {
-            appointmentId: appointment.id,
-            bookingId: appointment.bookingId,
-            type: "APPOINTMENT_REMINDER",
-            recipientPhone: appointment.customer.phone,
-            appointmentDate: appointment.date,
-            appointmentTime: appointment.startTime,
-            scheduledFor: getWhatsAppReminderTime(
-              appointment.date,
-              appointment.startTime,
-            ),
-            idempotencyKey: `appointment-reminder:${appointment.id}:${appointment.date.toISOString().slice(0, 10)}:${appointment.startTime}`,
+          const booking = await tx.booking.findUnique({
+            where: { id: appointment.bookingId },
+            select: {
+              id: true,
+              whatsappConsentPhone: true,
+              appointments: {
+                select: {
+                  id: true,
+                  date: true,
+                  startTime: true,
+                  status: true,
+                },
+              },
+            },
           });
-        }
-      }
 
-      return appointment;
-    });
+          if (booking) {
+            if (approvedBooking || existingAppointment.status === "REQUESTED") {
+              await queueInitialReservationWhatsApp(
+                tx,
+                booking,
+                booking.appointments,
+              );
+            } else {
+              await reconcileReservationWhatsAppSchedule(
+                tx,
+                booking,
+                booking.appointments,
+              );
+            }
+          }
+        }
+
+        return appointment;
+      },
+      { isolationLevel: "ReadCommitted" },
+    );
 
     if (!result) {
       return Response.json(

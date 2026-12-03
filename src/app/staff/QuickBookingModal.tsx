@@ -16,6 +16,8 @@ type Props = {
   customTime: boolean;
   saving: boolean;
   error: string;
+  whatsappConsent: boolean;
+  onWhatsappConsentChange: (consent: boolean) => void;
 
   onCustomerChange: (customer: QuickBookingCustomer | null) => void;
   onServicesChange: (services: QuickBookingServiceSelection[]) => void;
@@ -36,6 +38,8 @@ export default function QuickBookingModal({
   customTime,
   saving,
   error,
+  whatsappConsent,
+  onWhatsappConsentChange,
   onCustomerChange,
   onServicesChange,
   onDateChange,
@@ -119,6 +123,30 @@ export default function QuickBookingModal({
               >
                 {error}
               </div>
+            )}
+
+            {customer && (
+              <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#B7D1C0] bg-[#EDF6F0] p-4 focus-within:ring-2 focus-within:ring-[#1F5A43]">
+                <input
+                  type="checkbox"
+                  checked={whatsappConsent}
+                  disabled={saving}
+                  onChange={(event) =>
+                    onWhatsappConsentChange(event.target.checked)
+                  }
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-[#1F5A43]"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-[#1F5A43]">
+                    Actualizaciones por WhatsApp · Opcional
+                  </span>
+                  <span className="mt-1 block text-sm text-neutral-700">
+                    El cliente autorizó recibir la confirmación, los
+                    recordatorios y los cambios o cancelaciones de esta cita por
+                    WhatsApp.
+                  </span>
+                </span>
+              </label>
             )}
 
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

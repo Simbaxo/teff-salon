@@ -157,6 +157,8 @@ export default function StaffPage({
 
   const [quickBookingSaving, setQuickBookingSaving] = useState(false);
   const [quickBookingError, setQuickBookingError] = useState("");
+  const [quickBookingWhatsappConsent, setQuickBookingWhatsappConsent] =
+    useState(false);
 
   const quickBookingSavingRef = useRef(false);
 
@@ -237,6 +239,7 @@ export default function StaffPage({
       services,
       date: quickBookingDate,
       startTime: quickBookingTime,
+      whatsappConsent: quickBookingWhatsappConsent,
     };
 
     const signature = JSON.stringify(details);
@@ -903,6 +906,7 @@ export default function StaffPage({
 
             quickBookingSubmissionRef.current = null;
 
+            setQuickBookingWhatsappConsent(false);
             setShowQuickBooking(true);
           }}
         />
@@ -917,7 +921,12 @@ export default function StaffPage({
           customTime={quickBookingCustomTime}
           saving={quickBookingSaving}
           error={quickBookingError}
-          onCustomerChange={setQuickBookingCustomer}
+          whatsappConsent={quickBookingWhatsappConsent}
+          onWhatsappConsentChange={setQuickBookingWhatsappConsent}
+          onCustomerChange={(customer) => {
+            setQuickBookingWhatsappConsent(false);
+            setQuickBookingCustomer(customer);
+          }}
           onServicesChange={setQuickBookingServices}
           onDateChange={setQuickBookingDate}
           onTimeChange={setQuickBookingTime}
@@ -966,6 +975,7 @@ export default function StaffPage({
                 setQuickBookingTime("10:00");
                 setQuickBookingCustomTime(false);
                 setQuickBookingError("");
+                setQuickBookingWhatsappConsent(false);
                 setShowQuickBooking(true);
               }}
               className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[#1F5A43] px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#174632] sm:self-center"
@@ -1205,6 +1215,7 @@ export default function StaffPage({
                     setQuickBookingTime("10:00");
                     setQuickBookingCustomTime(false);
                     setQuickBookingError("");
+                    setQuickBookingWhatsappConsent(false);
                     setShowQuickBooking(true);
                   }}
                   className="mt-7 inline-flex min-h-12 items-center justify-center rounded-xl bg-[#1F5A43] px-7 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#174632]"

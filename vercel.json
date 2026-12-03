@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/whatsapp-send",
+      "schedule": "*/10 * * * *"
+    },
+    {
       "path": "/api/cron/google-calendar",
       "schedule": "*/15 * * * *"
     },

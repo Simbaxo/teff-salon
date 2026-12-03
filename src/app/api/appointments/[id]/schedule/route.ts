@@ -4,11 +4,10 @@ import { canManageStaff } from "@/lib/auth-roles";
 import { lockPayrollWeek } from "@/lib/payroll/period-lock";
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
 import { triggerGoogleCalendarSync } from "@/lib/google-calendar/trigger-sync";
-import { queueWhatsAppNotification } from "@/lib/whatsapp/queue";
 import {
-  getWhatsAppReminderTime,
-  shouldQueueWhatsAppReminder,
-} from "@/lib/whatsapp/reminders";
+  queueWhatsAppNotification,
+  reconcileReservationWhatsAppSchedule,
+} from "@/lib/whatsapp/queue";
 import { getTeffCurrentMinutes, getTeffToday } from "@/lib/datetime";
 import { isOutsideStaffScheduleHours } from "@/lib/appointments/staff-scheduling";
 
@@ -364,57 +363,55 @@ export async function PATCH(
 
             if (
               scheduleChanged &&
+              lockedAppointment.status === "BOOKED" &&
               process.env.TEFF_WHATSAPP_QUEUE_ENABLED === "true"
             ) {
-              // Invalidate notifications for the previous schedule.
-              await tx.whatsAppNotification.updateMany({
-                where: {
-                  appointmentId,
-                  status: "PENDING",
-                },
-                data: {
-                  status: "CANCELLED",
+              const { booking } = await tx.appointment.findUniqueOrThrow({
+                where: { id: appointmentId },
+                select: {
+                  booking: {
+                    select: {
+                      id: true,
+                      whatsappConsentPhone: true,
+                      appointments: {
+                        select: {
+                          id: true,
+                          date: true,
+                          startTime: true,
+                          status: true,
+                        },
+                      },
+                    },
+                  },
                 },
               });
 
-              // Only confirmed appointments receive reminders.
-              // Apply the 24-hour cutoff to the new schedule.
-              if (lockedAppointment.status === "BOOKED") {
-                const updatedAppointment =
-                  await tx.appointment.findUniqueOrThrow({
-                    where: { id: appointmentId },
-                    select: {
-                      id: true,
-                      bookingId: true,
-                      date: true,
-                      startTime: true,
-                      customer: {
-                        select: { phone: true },
-                      },
+              if (booking) {
+                await reconcileReservationWhatsAppSchedule(
+                  tx,
+                  booking,
+                  booking.appointments,
+                );
+                if (booking.whatsappConsentPhone) {
+                  await tx.whatsAppNotification.updateMany({
+                    where: {
+                      bookingId: booking.id,
+                      appointmentId,
+                      type: "APPOINTMENT_RESCHEDULE",
+                      status: "PENDING",
                     },
+                    data: { status: "CANCELLED" },
                   });
 
-                if (
-                  updatedAppointment.customer.phone &&
-                  shouldQueueWhatsAppReminder(
-                    updatedAppointment.date,
-                    updatedAppointment.startTime,
-                  )
-                ) {
                   await queueWhatsAppNotification(tx, {
-                    appointmentId: updatedAppointment.id,
-                    bookingId: updatedAppointment.bookingId,
-                    type: "APPOINTMENT_REMINDER",
-                    recipientPhone: updatedAppointment.customer.phone,
-                    appointmentDate: updatedAppointment.date,
-                    appointmentTime: updatedAppointment.startTime,
-                    scheduledFor: getWhatsAppReminderTime(
-                      updatedAppointment.date,
-                      updatedAppointment.startTime,
-                    ),
-                    // A new schedule revision receives a new reminder key,
-                    // even when the appointment returns to an earlier time.
-                    idempotencyKey: `appointment-reminder:${updatedAppointment.id}:${crypto.randomUUID()}`,
+                    appointmentId,
+                    bookingId: booking.id,
+                    type: "APPOINTMENT_RESCHEDULE",
+                    recipientPhone: booking.whatsappConsentPhone,
+                    appointmentDate: new Date(`${date}T00:00:00.000Z`),
+                    appointmentTime: startTime,
+                    scheduledFor: new Date(),
+                    idempotencyKey: `appointment-reschedule:${appointmentId}:${crypto.randomUUID()}`,
                   });
                 }
               }

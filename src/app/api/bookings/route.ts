@@ -4,11 +4,7 @@ import { normalizeInternationalPhone } from "@/lib/international-phone";
 import { checkSlotAvailability } from "@/lib/booking/check-slot-availability";
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
 import { triggerGoogleCalendarSync } from "@/lib/google-calendar/trigger-sync";
-import { queueWhatsAppNotification } from "@/lib/whatsapp/queue";
-import {
-  getWhatsAppReminderTime,
-  shouldQueueWhatsAppReminder,
-} from "@/lib/whatsapp/reminders";
+import { queueInitialReservationWhatsApp } from "@/lib/whatsapp/queue";
 import { shouldSuppressBookingPush } from "@/lib/booking/test-push-safety";
 import {
   getTeffCurrentMinutes,
@@ -107,6 +103,9 @@ export async function POST(request: Request) {
       typeof customerPhone === "string" && customerPhone.trim() !== ""
         ? normalizeInternationalPhone(customerPhone)
         : null;
+
+    const whatsappConsentPhone =
+      body.whatsappConsent === true ? normalizedCustomerPhone : null;
 
     // Reject invalid phone numbers instead of silently treating
     // them as customers who declined to provide a phone number.
@@ -500,6 +499,8 @@ export async function POST(request: Request) {
                 date: new Date(`${date}T00:00:00.000Z`),
                 notes: normalizedCustomerNotes || null,
                 source: "WEB",
+                whatsappConsentAt: whatsappConsentPhone ? new Date() : null,
+                whatsappConsentPhone,
               },
             });
 
@@ -706,52 +707,11 @@ export async function POST(request: Request) {
               }
             }
 
-            // Queue WhatsApp confirmations within the booking transaction.
-            // Sending remains disabled until WAIA is configured.
-            if (
-              process.env.TEFF_WHATSAPP_QUEUE_ENABLED === "true" &&
-              customer.phone
-            ) {
-              for (const appointment of createdAppointments) {
-                if (appointment.status !== "BOOKED") {
-                  continue;
-                }
-
-                await queueWhatsAppNotification(tx, {
-                  appointmentId: appointment.id,
-                  bookingId: booking.id,
-                  type: "BOOKING_CONFIRMATION",
-                  recipientPhone: customer.phone,
-                  appointmentDate: appointment.date,
-                  appointmentTime: appointment.startTime,
-                  scheduledFor: new Date(),
-                  idempotencyKey: `booking-confirmation:${appointment.id}`,
-                });
-
-                // Schedule a reminder only when the appointment
-                // is at least 24 hours away.
-                if (
-                  shouldQueueWhatsAppReminder(
-                    appointment.date,
-                    appointment.startTime,
-                  )
-                ) {
-                  await queueWhatsAppNotification(tx, {
-                    appointmentId: appointment.id,
-                    bookingId: booking.id,
-                    type: "APPOINTMENT_REMINDER",
-                    recipientPhone: customer.phone,
-                    appointmentDate: appointment.date,
-                    appointmentTime: appointment.startTime,
-                    scheduledFor: getWhatsAppReminderTime(
-                      appointment.date,
-                      appointment.startTime,
-                    ),
-                    idempotencyKey: `appointment-reminder:${appointment.id}:${appointment.date.toISOString().slice(0, 10)}:${appointment.startTime}`,
-                  });
-                }
-              }
-            }
+            await queueInitialReservationWhatsApp(
+              tx,
+              booking,
+              createdAppointments,
+            );
 
             return {
               booking,
