@@ -1,15 +1,9 @@
 import { prisma } from "@/lib/prisma";
-
 import { completeLoyaltyCheckout } from "@/lib/checkout/complete-loyalty-checkout";
-
 import { calculateCheckoutCommissions } from "@/lib/checkout/technician-attribution";
-
 import { calculateCheckoutCommissionDiscount } from "@/lib/checkout/commission-discount";
-
 import { validateFinancialReconciliation } from "@/lib/checkout/validate-financial-reconciliation";
-
 import { isLoyaltyCheckoutEnabled } from "@/lib/checkout/is-loyalty-checkout-enabled";
-
 import {
   parseCheckoutLoyaltyRewardId,
   prepareLoyaltyCheckout,
@@ -28,7 +22,7 @@ import {
 } from "@/lib/checkout/authorize-attributed-test";
 import { validateAttributedCheckout } from "@/lib/checkout/validate-attributed-checkout";
 import { writeCheckoutLineItems } from "@/lib/checkout/write-checkout-line-items";
-import { getEligibleTipTechnicians } from "@/lib/checkout/get-eligible-tip-technicians";
+import { validateTipPayments } from "@/lib/checkout/validate-tip-payments";
 import { selectCheckoutFinancials } from "@/lib/checkout/select-checkout-financials";
 import type {
   CheckoutServiceAssignment,
@@ -934,6 +928,18 @@ export async function POST(request: Request) {
         };
       });
     } // End legacy appointment-based revenue attribution.
+
+    // Electronic payments must cover tips recorded for each method.
+    const tipPaymentErrors = validateTipPayments(payments, tips);
+
+    if (tipPaymentErrors.length > 0) {
+      return Response.json(
+        {
+          error: tipPaymentErrors.join(" "),
+        },
+        { status: 400 },
+      );
+    }
 
     // Add all submitted payment amounts together
     const paymentTotal = payments.reduce(

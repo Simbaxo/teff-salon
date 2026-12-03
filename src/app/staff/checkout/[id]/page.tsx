@@ -177,92 +177,26 @@ export default async function CheckoutPage({
   }
 
   return (
-    <main className="min-h-screen bg-neutral-100 p-6">
-      <div className="mx-auto max-w-3xl">
+    <main className="min-h-screen bg-neutral-100 px-3 py-4 sm:p-6">
+      <div className="mx-auto max-w-7xl">
         <h1 className="text-3xl font-bold text-black">Finalizar Servicio</h1>
-
-        {/* Return to appointments without submitting checkout. */}
-        <a
-          href="/staff"
-          className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-neutral-600 hover:text-black"
-        >
-          ← Volver a las citas
-        </a>
-
-        <div className="mt-6 rounded-xl bg-white p-6 shadow-sm">
+        <div className="mt-5 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
           <h2 className="text-xl font-bold text-black">
             {appointment.customer.name}
           </h2>
 
-          <p className="mt-1 text-neutral-600">{appointment.customer.phone}</p>
-
-          <div className="mt-6">
-            <p className="font-semibold text-black">Servicios realizados</p>
-
-            <div className="mt-4 space-y-4">
-              {visitAppointments.map((visitAppointment) => (
-                <div
-                  key={visitAppointment.id}
-                  className="rounded-xl border border-neutral-200 p-4"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="font-semibold text-black">
-                        {visitAppointment.employee.name}
-                      </p>
-
-                      <p className="mt-1 text-sm text-neutral-500">
-                        {formatTime(visitAppointment.startTime)}
-                      </p>
-                    </div>
-
-                    <span className="text-sm text-neutral-500">
-                      {visitAppointment.duration} min
-                    </span>
-                  </div>
-
-                  <div className="mt-4">
-                    {visitAppointment.appointmentServices.map((item) => (
-                      <p
-                        key={`${visitAppointment.id}-${item.service.id}`}
-                        className="mt-1 text-sm text-neutral-700"
-                      >
-                        {item.service.nameEs} — $
-                        {item.bookedPrice.toLocaleString("es-CO")}
-                      </p>
-                    ))}
-                  </div>
-
-                  {visitAppointment.appointmentAddons.length > 0 && (
-                    <div className="mt-3 border-t border-neutral-200 pt-3">
-                      <p className="text-sm font-semibold text-black">
-                        Adicionales
-                      </p>
-
-                      {visitAppointment.appointmentAddons.map((item) => (
-                        <p
-                          key={`${visitAppointment.id}-${item.addon.id}`}
-                          className="mt-1 text-sm text-neutral-600"
-                        >
-                          {item.addon.nameEs} — $
-                          {item.bookedPrice.toLocaleString("es-CO")}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <CheckoutEditor
-            appointmentId={appointment.id}
-            visitAppointments={visitAppointments}
-            attributedCheckoutEnabled={attributedCheckoutEnabled}
-            loyaltyCheckoutEnabled={isLoyaltyCheckoutEnabled()}
-            qualifiedTechnicians={qualifiedTechnicians}
-          />
+          <p className="mt-1 text-sm text-neutral-600">
+            {appointment.customer.phone}
+          </p>
         </div>
+
+        <CheckoutEditor
+          appointmentId={appointment.id}
+          visitAppointments={visitAppointments}
+          attributedCheckoutEnabled={attributedCheckoutEnabled}
+          loyaltyCheckoutEnabled={isLoyaltyCheckoutEnabled()}
+          qualifiedTechnicians={qualifiedTechnicians}
+        />
       </div>
     </main>
   );

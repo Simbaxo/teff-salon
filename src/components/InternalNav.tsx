@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 type InternalNavProps = {
   userRole: "OWNER" | "RECEPTIONIST" | "TECHNICIAN";
+  onBeforeNavigate?: (href: string) => boolean;
 };
 
 type NavigationItem = {
@@ -24,7 +25,6 @@ const secondaryItems: NavigationItem[] = [
   { href: "/inventory", label: "Inventario" },
   { href: "/cashbox", label: "Caja" },
   { href: "/reviews", label: "Reseñas" },
-
 ];
 
 function isActivePath(pathname: string, href: string) {
@@ -38,7 +38,10 @@ function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export default function InternalNav({ userRole }: InternalNavProps) {
+export default function InternalNav({
+  userRole,
+  onBeforeNavigate,
+}: InternalNavProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -128,7 +131,14 @@ export default function InternalNav({ userRole }: InternalNavProps) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={() => setMobileOpen(false)}
+                    onNavigate={(event) => {
+                      if (onBeforeNavigate?.(item.href) === false) {
+                        event.preventDefault();
+                        return;
+                      }
+
+                      setMobileOpen(false);
+                    }}
                     className={`${navClass(item.href)} !justify-start`}
                   >
                     {item.label}
@@ -149,6 +159,11 @@ export default function InternalNav({ userRole }: InternalNavProps) {
           <Link
             key={item.href}
             href={item.href}
+            onNavigate={(event) => {
+              if (onBeforeNavigate?.(item.href) === false) {
+                event.preventDefault();
+              }
+            }}
             className={navClass(item.href)}
           >
             {item.label}
@@ -176,6 +191,11 @@ export default function InternalNav({ userRole }: InternalNavProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  onNavigate={(event) => {
+                    if (onBeforeNavigate?.(item.href) === false) {
+                      event.preventDefault();
+                    }
+                  }}
                   className={navClass(item.href)}
                 >
                   {item.label}
@@ -195,6 +215,11 @@ export default function InternalNav({ userRole }: InternalNavProps) {
           <Link
             key={item.href}
             href={item.href}
+            onNavigate={(event) => {
+              if (onBeforeNavigate?.(item.href) === false) {
+                event.preventDefault();
+              }
+            }}
             className={navClass(item.href)}
           >
             {item.label}

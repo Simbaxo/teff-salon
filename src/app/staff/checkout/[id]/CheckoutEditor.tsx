@@ -2,11 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import MoneyInput from "@/components/MoneyInput";
-
 import LoyaltyCheckoutPanel, {
   type CheckoutLoyaltyPreview,
 } from "./LoyaltyCheckoutPanel";
 import Link from "next/link";
+import StaffServicePicker from "../../StaffServicePicker";
+import CheckoutServiceCard from "./CheckoutServiceCard";
+import CheckoutAddonControls from "./CheckoutAddonControls";
+import { validateTipPayments } from "@/lib/checkout/validate-tip-payments";
+import CheckoutPaymentControls from "../../CheckoutPaymentControls";
+import CheckoutSummary from "./CheckoutSummary";
 import {
   calculateGelComboPrices,
   GEL_MANICURE_ID,
@@ -67,8 +72,11 @@ type BookedCheckoutAddon = {
 };
 
 type CheckoutAddon = BookedCheckoutAddon & {
-  // Unique identifier for this selected add-on occurrence.
+  // Unique identifier for each add-on occurrence.
   instanceId: string;
+
+  // Original appointment ownership, when booked in advance.
+  appointmentId: number | null;
 
   // Service responsible for this add-on's revenue.
   parentServiceId: number | null;
@@ -127,7 +135,6 @@ export default function CheckoutEditor({
   loyaltyCheckoutEnabled,
   qualifiedTechnicians,
 }: CheckoutEditorProps) {
-  const [isEditing, setIsEditing] = useState(false);
   const [gelComboOriginalPrices, setGelComboOriginalPrices] = useState<{
     manicure: number;
     pedicure: number;
@@ -155,6 +162,7 @@ export default function CheckoutEditor({
       visitAppointment.appointmentAddons.map((item) => ({
         ...item,
         instanceId: `booked-${item.id}`,
+        appointmentId: visitAppointment.id,
         parentServiceId: null,
       })),
     ),
@@ -179,23 +187,23 @@ export default function CheckoutEditor({
   const [loyaltyPreview, setLoyaltyPreview] =
     useState<CheckoutLoyaltyPreview | null>(null);
 
-  const [loyaltyLoading, setLoyaltyLoading] =
-    useState(false);
+  const [loyaltyLoading, setLoyaltyLoading] = useState(false);
 
-  const [loyaltyError, setLoyaltyError] =
-    useState("");
+  const [loyaltyError, setLoyaltyError] = useState("");
 
-  const [loyaltyRefresh, setLoyaltyRefresh] =
-    useState(0);
+  const [loyaltyRefresh, setLoyaltyRefresh] = useState(0);
 
-  const [appliedRewardId, setAppliedRewardId] =
-    useState<number | null>(null);
+  const [appliedRewardId, setAppliedRewardId] = useState<number | null>(null);
   // Stores how much was paid using each payment method
   const [payments, setPayments] = useState<Record<PaymentMethod, number>>({
     CASH: 0,
     BOLD: 0,
     TRANSFER: 0,
   });
+  const [paymentMode, setPaymentMode] = useState<
+    PaymentMethod | "MIXED" | null
+  >(null);
+
   type TechnicianTip = {
     amount: number;
     paymentMethod: PaymentMethod;
@@ -220,6 +228,15 @@ export default function CheckoutEditor({
   });
   // Prevents duplicate checkout submissions while the sale is saving
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [showExitConfirmation, setShowExitConfirmation] = useState(false);
+
+  const allowCheckoutExitRef = useRef(false);
+
+  const [hasManualAddonAssignmentChanges, setHasManualAddonAssignmentChanges] =
+    useState(false);
+
+  const exitButtonRef = useRef<HTMLButtonElement>(null);
   // Displays a checkout error without losing the entered information
   const [checkoutError, setCheckoutError] = useState("");
   // Stores the completed sale so the checkout cannot be submitted again
@@ -227,10 +244,80 @@ export default function CheckoutEditor({
     null,
   );
 
+  // Preserve the original financial state for exit protection.
+  const [originalCheckoutSnapshot] = useState(() =>
+    JSON.stringify({
+      services: selectedServices.map((item) => ({
+        serviceId: item.service.id,
+        appointmentId: item.appointmentId,
+        employeeId: item.employeeId,
+        price: item.bookedPrice,
+      })),
+      addons: selectedAddons.map((item) => ({
+        instanceId: item.instanceId,
+        addonId: item.addon.id,
+        price: item.bookedPrice,
+      })),
+    }),
+  );
+
+  // Ignore automatic menu loading and add-on association.
+  const currentCheckoutSnapshot = JSON.stringify({
+    services: selectedServices.map((item) => ({
+      serviceId: item.service.id,
+      appointmentId: item.appointmentId,
+      employeeId: item.employeeId,
+      price: item.bookedPrice,
+    })),
+    addons: selectedAddons.map((item) => ({
+      instanceId: item.instanceId,
+      addonId: item.addon.id,
+      price: item.bookedPrice,
+    })),
+  });
+
+  const hasUnsavedChanges =
+    completedSale === null &&
+    (currentCheckoutSnapshot !== originalCheckoutSnapshot ||
+      hasManualAddonAssignmentChanges ||
+      Number(discountInput) > 0 ||
+      appliedRewardId !== null ||
+      gelComboOriginalPrices !== null ||
+      Object.values(payments).some((amount) => amount > 0) ||
+      Object.values(tipsByEmployee).some((tip) => tip.amount > 0));
+
+  // Protect unsaved checkout data during refresh or browser closure.
+  useEffect(() => {
+    if (!hasUnsavedChanges && !isSubmitting) {
+      return;
+    }
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      // Avoid a second warning after staff explicitly confirms departure.
+      if (allowCheckoutExitRef.current) {
+        return;
+      }
+
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [hasUnsavedChanges, isSubmitting]);
+
   // Calculate the value of the services still selected for checkout
   const servicesTotal = selectedServices.reduce(
     (total, item) => total + item.bookedPrice,
     0,
+  );
+
+  // Keep unresolved add-ons visible until their association is confirmed.
+  const unresolvedAddons = selectedAddons.filter(
+    (item) => item.parentServiceId === null,
   );
 
   // Calculate the value of the add-ons still selected for checkout
@@ -266,16 +353,12 @@ export default function CheckoutEditor({
     !loyaltyError &&
     discount === 0 &&
     currentLoyaltyPreview?.reward?.rewardId === appliedRewardId
-      ? currentLoyaltyPreview?.reward ?? null
+      ? (currentLoyaltyPreview?.reward ?? null)
       : null;
 
-  const loyaltyDiscount =
-    activeLoyaltyReward?.discountAmount ?? 0;
+  const loyaltyDiscount = activeLoyaltyReward?.discountAmount ?? 0;
 
-  const finalTotal = Math.max(
-    checkoutSubtotal - discount - loyaltyDiscount,
-    0
-  );
+  const finalTotal = Math.max(checkoutSubtotal - discount - loyaltyDiscount, 0);
 
   // Refresh the server preview when checkout prices change.
   // Never retain an applied reward across financial changes.
@@ -294,31 +377,26 @@ export default function CheckoutEditor({
 
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(
-          "/api/loyalty/checkout-preview",
-          {
-            method: "POST",
+        const response = await fetch("/api/loyalty/checkout-preview", {
+          method: "POST",
 
-            headers: {
-              "Content-Type": "application/json",
-            },
+          headers: {
+            "Content-Type": "application/json",
+          },
 
-            body: JSON.stringify({
-              appointmentId,
-              subtotal: checkoutSubtotal,
-              regularDiscountTotal: discount,
-            }),
+          body: JSON.stringify({
+            appointmentId,
+            subtotal: checkoutSubtotal,
+            regularDiscountTotal: discount,
+          }),
 
-            signal: controller.signal,
-          }
-        );
+          signal: controller.signal,
+        });
 
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(
-            data.error || "No se pudo consultar TEFF Rewards."
-          );
+          throw new Error(data.error || "No se pudo consultar TEFF Rewards.");
         }
 
         if (!controller.signal.aborted) {
@@ -329,7 +407,7 @@ export default function CheckoutEditor({
           setLoyaltyError(
             error instanceof Error
               ? error.message
-              : "No se pudo consultar TEFF Rewards."
+              : "No se pudo consultar TEFF Rewards.",
           );
         }
       } finally {
@@ -369,6 +447,35 @@ export default function CheckoutEditor({
   // Total amount TEFF must actually collect
   const amountDue = finalTotal + electronicTip;
 
+  // Allocate the full balance when a single payment method is selected.
+  function selectPaymentMode(mode: PaymentMethod | "MIXED") {
+    if (isSubmitting) return;
+
+    setPaymentMode(mode);
+
+    if (mode === "MIXED") {
+      return;
+    }
+
+    setPayments({
+      CASH: mode === "CASH" ? amountDue : 0,
+      BOLD: mode === "BOLD" ? amountDue : 0,
+      TRANSFER: mode === "TRANSFER" ? amountDue : 0,
+    });
+  }
+
+  // Validate manually allocated mixed payments.
+  function updateMixedPayment(method: PaymentMethod, amount: number) {
+    if (isSubmitting || !Number.isSafeInteger(amount) || amount < 0) {
+      return;
+    }
+
+    setPayments((current) => ({
+      ...current,
+      [method]: amount,
+    }));
+  }
+
   // payments.BOLD represents the sale/tip amount allocated to Bold
   // before the customer-paid processing fee.
   const boldBase = payments.BOLD;
@@ -389,14 +496,117 @@ export default function CheckoutEditor({
   const remainingBalance = Math.max(amountDue - amountPaid, 0);
   const overpayment = Math.max(amountPaid - amountDue, 0);
 
-  // Checkout is ready only when the total is paid exactly
+  // Verify that every service has an eligible technician.
+  const hasInvalidTechnicianAssignments =
+    attributedCheckoutEnabled &&
+    selectedServices.some(
+      (service) =>
+        !qualifiedTechnicians.some(
+          (technician) =>
+            technician.id === service.employeeId &&
+            technician.employeeServices.some(
+              (qualification) => qualification.serviceId === service.service.id,
+            ),
+        ),
+    );
+
+  // Verify that every add-on has a compatible parent service.
+  const hasInvalidAddonAssignments =
+    attributedCheckoutEnabled &&
+    selectedAddons.some(
+      (addon) =>
+        addon.parentServiceId === null ||
+        !selectedServices.some(
+          (service) =>
+            service.service.id === addon.parentServiceId &&
+            serviceAddonRelations.some(
+              (relation) =>
+                relation.serviceId === service.service.id &&
+                relation.addonId === addon.addon.id,
+            ),
+        ),
+    );
+
+  // Determine which technicians are eligible to receive tips.
+  const eligibleTipEmployeeIds = new Set(
+    attributedCheckoutEnabled
+      ? selectedServices
+          .map((service) => service.employeeId)
+          .filter((employeeId) => employeeId > 0)
+      : visitAppointments.map((appointment) => appointment.employeeId),
+  );
+
+  // Keep tip recipients synchronized with the selected services.
+  useEffect(() => {
+    const eligibleIds = new Set(
+      attributedCheckoutEnabled
+        ? selectedServices
+            .map((service) => service.employeeId)
+            .filter((employeeId) => employeeId > 0)
+        : visitAppointments.map((appointment) => appointment.employeeId),
+    );
+
+    setTipsByEmployee((current) => {
+      const updated = { ...current };
+      let changed = false;
+
+      // Add newly assigned technicians.
+      for (const employeeId of eligibleIds) {
+        if (!updated[employeeId]) {
+          updated[employeeId] = {
+            amount: 0,
+            paymentMethod: "CASH",
+          };
+
+          changed = true;
+        }
+      }
+
+      // Remove obsolete recipients only when no tip was entered.
+      for (const employeeIdText of Object.keys(updated)) {
+        const employeeId = Number(employeeIdText);
+
+        if (!eligibleIds.has(employeeId) && updated[employeeId].amount === 0) {
+          delete updated[employeeId];
+          changed = true;
+        }
+      }
+
+      return changed ? updated : current;
+    });
+  }, [
+    attributedCheckoutEnabled,
+    selectedServices,
+    visitAppointments,
+    tipsByEmployee,
+  ]);
+
+  // Never silently discard a tip when a technician is removed.
+  const hasInvalidTipAssignments = Object.entries(tipsByEmployee).some(
+    ([employeeId, tip]) =>
+      tip.amount > 0 && !eligibleTipEmployeeIds.has(Number(employeeId)),
+  );
+
+  // Electronic payment allocations must cover their corresponding tips.
+  const tipPaymentErrors = validateTipPayments(
+    Object.entries(payments).map(([paymentMethod, amount]) => ({
+      paymentMethod,
+      amount,
+    })),
+    Object.values(tipsByEmployee),
+  );
+
+  const hasInvalidTipPayments = tipPaymentErrors.length > 0;
+
+  // Checkout requires valid assignments and exact payment.
   const canCompleteCheckout =
     selectedServices.length > 0 &&
     finalTotal > 0 &&
-    (
-      appliedRewardId === null ||
-      activeLoyaltyReward !== null
-    ) &&
+    !hasInvalidTechnicianAssignments &&
+    !hasInvalidAddonAssignments &&
+    !hasInvalidTipAssignments &&
+    !hasInvalidTipPayments &&
+    (appliedRewardId === null || activeLoyaltyReward !== null) &&
     remainingBalance === 0 &&
     overpayment === 0;
 
@@ -437,6 +647,47 @@ export default function CheckoutEditor({
 
     loadMenu();
   }, []);
+
+  // Resolve booked add-ons only when their original appointment
+  // contains exactly one compatible selected service.
+  useEffect(() => {
+    if (serviceAddonRelations.length === 0) return;
+
+    setSelectedAddons((current) => {
+      let changed = false;
+
+      const updated = current.map((addon) => {
+        // Preserve explicit assignments and newly added instances.
+        if (addon.parentServiceId !== null || addon.appointmentId === null) {
+          return addon;
+        }
+
+        const compatibleServices = selectedServices.filter(
+          (service) =>
+            service.appointmentId === addon.appointmentId &&
+            serviceAddonRelations.some(
+              (relation) =>
+                relation.serviceId === service.service.id &&
+                relation.addonId === addon.addon.id,
+            ),
+        );
+
+        // Never guess when multiple associations are possible.
+        if (compatibleServices.length !== 1) {
+          return addon;
+        }
+
+        changed = true;
+
+        return {
+          ...addon,
+          parentServiceId: compatibleServices[0].service.id,
+        };
+      });
+
+      return changed ? updated : current;
+    });
+  }, [selectedServices, serviceAddonRelations]);
 
   // Select a zero-value money field when staff taps/clicks it,
   // so typing replaces 0 instead of appending digits to it.
@@ -529,18 +780,54 @@ export default function CheckoutEditor({
     setGelComboOriginalPrices(null);
   }
 
-  // Add a service to the final checkout selection
+  // Add a service using a qualified technician when attribution is enabled.
   function addService(service: AvailableService) {
-    const defaultEmployeeId = visitAppointments.find(
+    const originalEmployeeId = visitAppointments.find(
       (item) => item.id === appointmentId,
     )?.employeeId;
 
-    if (defaultEmployeeId === undefined) {
+    if (originalEmployeeId === undefined) {
       setCheckoutError("No se pudo identificar la técnica de la cita.");
       return;
     }
 
-    // Check against the latest state to prevent rapid duplicate additions.
+    let employeeId = originalEmployeeId;
+
+    if (attributedCheckoutEnabled) {
+      const eligibleTechnicians = qualifiedTechnicians.filter((technician) =>
+        technician.employeeServices.some(
+          (qualification) => qualification.serviceId === service.id,
+        ),
+      );
+
+      if (eligibleTechnicians.length === 0) {
+        setCheckoutError(
+          "No hay técnicas habilitadas para realizar este servicio.",
+        );
+        return;
+      }
+
+      const originalIsQualified = eligibleTechnicians.some(
+        (technician) => technician.id === originalEmployeeId,
+      );
+
+      if (originalIsQualified) {
+        employeeId = originalEmployeeId;
+      } else if (eligibleTechnicians.length === 1) {
+        employeeId = eligibleTechnicians[0].id;
+      } else {
+        // Require an explicit selection instead of guessing.
+        employeeId = 0;
+      }
+    } else if (
+      new Set(visitAppointments.map((item) => item.employeeId)).size > 1
+    ) {
+      setCheckoutError(
+        "No se pueden agregar servicios nuevos a una cita con varias técnicas sin asignación individual.",
+      );
+      return;
+    }
+
     setSelectedServices((current) => {
       if (current.some((item) => item.service.id === service.id)) {
         return current;
@@ -550,7 +837,7 @@ export default function CheckoutEditor({
         ...current,
         {
           appointmentId: null,
-          employeeId: defaultEmployeeId,
+          employeeId,
           bookedPrice: service.price,
           service: {
             id: service.id,
@@ -560,6 +847,7 @@ export default function CheckoutEditor({
       ];
     });
 
+    setCheckoutError("");
     setRecentlyAddedServiceId(service.id);
   }
 
@@ -637,6 +925,19 @@ export default function CheckoutEditor({
     instanceId: string,
     parentServiceId: number | null,
   ) {
+    if (isSubmitting) return;
+
+    const existingAddon = selectedAddons.find(
+      (item) => item.instanceId === instanceId,
+    );
+
+    if (!existingAddon || existingAddon.parentServiceId === parentServiceId) {
+      return;
+    }
+
+    // Only explicit staff changes activate exit protection.
+    setHasManualAddonAssignmentChanges(true);
+
     setSelectedAddons((current) =>
       current.map((item) =>
         item.instanceId === instanceId ? { ...item, parentServiceId } : item,
@@ -644,11 +945,15 @@ export default function CheckoutEditor({
     );
   }
 
-  // Add an add-on to the final checkout selection
-  function addAddon(addon: AvailableAddon) {
+  // Add an independent add-on occurrence to a selected service.
+  function addAddon(
+    addon: AvailableAddon,
+    parentServiceId: number | null = null,
+  ) {
     const hasMultipleTechnicians =
       new Set(visitAppointments.map((item) => item.employeeId)).size > 1;
 
+    // Preserve the existing legacy checkout financial protection.
     if (!attributedCheckoutEnabled && hasMultipleTechnicians) {
       setCheckoutError(
         "No se pueden agregar adicionales nuevos cuando varias técnicas atendieron la cita sin asignación individual.",
@@ -656,13 +961,36 @@ export default function CheckoutEditor({
       return;
     }
 
+    const parentService = selectedServices.find(
+      (item) => item.service.id === parentServiceId,
+    );
+
+    // Validate compatibility before assigning an additional.
+    if (
+      parentServiceId !== null &&
+      (!parentService ||
+        !serviceAddonRelations.some(
+          (relation) =>
+            relation.serviceId === parentServiceId &&
+            relation.addonId === addon.id,
+        ))
+    ) {
+      setCheckoutError(
+        "Este adicional no es compatible con el servicio seleccionado.",
+      );
+      return;
+    }
+
     setCheckoutError("");
+
+    const instanceId = crypto.randomUUID();
 
     setSelectedAddons((current) => [
       ...current,
       {
-        instanceId: crypto.randomUUID(),
-        parentServiceId: null,
+        instanceId,
+        appointmentId: null,
+        parentServiceId,
         bookedPrice: addon.price,
         addon: {
           id: addon.id,
@@ -728,6 +1056,30 @@ export default function CheckoutEditor({
         item.instanceId === instanceId ? { ...item, bookedPrice: price } : item,
       ),
     );
+  }
+
+  function closeExitConfirmation() {
+    setShowExitConfirmation(false);
+    exitButtonRef.current?.focus();
+  }
+
+  // Protect checkout changes before returning to the appointment list.
+  function requestCheckoutExit() {
+    if (isSubmitting) return;
+
+    if (hasUnsavedChanges) {
+      setShowExitConfirmation(true);
+      return;
+    }
+
+    leaveCheckout();
+  }
+
+  function leaveCheckout() {
+    if (isSubmitting) return;
+
+    allowCheckoutExitRef.current = true;
+    window.location.assign("/staff");
   }
 
   // Send the verified checkout information to the server
@@ -851,8 +1203,7 @@ export default function CheckoutEditor({
 
           ...(activeLoyaltyReward
             ? {
-                loyaltyRewardId:
-                  activeLoyaltyReward.rewardId,
+                loyaltyRewardId: activeLoyaltyReward.rewardId,
               }
             : {}),
 
@@ -909,20 +1260,14 @@ export default function CheckoutEditor({
 
         {completedSale.loyalty && (
           <div className="mt-4 space-y-2 rounded-xl border border-[#D6DDCF] bg-[#F0F4EE] p-4 text-[#254F3B]">
-            <p className="font-semibold">
-              TEFF Rewards
-            </p>
+            <p className="font-semibold">TEFF Rewards</p>
 
             {completedSale.loyalty.redeemedRewardId !== null && (
-              <p className="text-sm">
-                ✓ Recompensa redimida correctamente.
-              </p>
+              <p className="text-sm">✓ Recompensa redimida correctamente.</p>
             )}
 
             {completedSale.loyalty.stampAwarded && (
-              <p className="text-sm font-medium">
-                ✓ Nuevo sello acumulado.
-              </p>
+              <p className="text-sm font-medium">✓ Nuevo sello acumulado.</p>
             )}
 
             {completedSale.loyalty.issuedRewardCount > 0 && (
@@ -962,33 +1307,48 @@ export default function CheckoutEditor({
   }
 
   return (
-    <div className="mt-6 rounded-xl border border-neutral-200 p-4">
-      <p className="font-semibold text-black">Verificar Servicios</p>
+    <div className="mt-5 grid min-w-0 grid-cols-1 items-start gap-5 pb-44 lg:grid-cols-[minmax(0,1fr)_340px] lg:pb-0 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
+        <button
+          ref={exitButtonRef}
+          type="button"
+          onClick={requestCheckoutExit}
+          disabled={isSubmitting}
+          className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-neutral-600 hover:text-[#1F5A43] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          ← Volver a las citas
+        </button>
+        <h2 className="text-lg font-bold text-black">Servicios realizados</h2>
 
-      <p className="mt-1 text-sm text-neutral-500">
-        Confirma que los servicios y adicionales realizados coincidan con lo que
-        se cobrara al cliente.
-      </p>
+        <p className="mt-1 text-sm text-neutral-500">
+          Revisa los servicios realizados, sus adicionales y las técnicas
+          responsables antes de registrar el pago.
+        </p>
 
-      <button
-        type="button"
-        onClick={() => setIsEditing((current) => !current)}
-        className="mt-4 rounded-xl border border-neutral-300 px-4 py-2 text-sm font-semibold text-black"
-      >
-        {isEditing ? "Cerrar Edición" : "Editar Servicios"}
-      </button>
-
-      {isEditing && (
-        <div className="mt-4 rounded-xl bg-neutral-100 p-4">
+        <div className="mt-4 space-y-4">
           {/* Show the services currently attached to the appointment */}
           <div>
-            <p className="text-sm font-semibold text-black">
-              Servicios Actuales
-            </p>
-
             <div className="mt-3 space-y-2">
               {selectedServices.map((item) => {
-                const category = getSelectedServiceCategory(item.service.id);
+                const catalogService = availableServices.find(
+                  (service) => service.id === item.service.id,
+                );
+
+                const eligibleTechnicians = qualifiedTechnicians.filter(
+                  (technician) =>
+                    technician.employeeServices.some(
+                      (qualification) =>
+                        qualification.serviceId === item.service.id,
+                    ),
+                );
+
+                const employeeName =
+                  qualifiedTechnicians.find(
+                    (technician) => technician.id === item.employeeId,
+                  )?.name ??
+                  visitAppointments.find(
+                    (appointment) => appointment.employeeId === item.employeeId,
+                  )?.employee.name;
 
                 return (
                   <div
@@ -996,123 +1356,85 @@ export default function CheckoutEditor({
                     ref={(element) => {
                       selectedServiceRefs.current[item.service.id] = element;
                     }}
-                    className={`flex flex-col gap-3 rounded-lg border p-4 transition-colors ${
-                      recentlyAddedServiceId === item.service.id
-                        ? "border-[#1F5A43] bg-green-100"
-                        : (category?.cardColor ?? "border-neutral-200 bg-white")
-                    }`}
                   >
-                    {category && (
-                      <span
-                        className={`self-start rounded-lg px-3 py-1.5 text-xs font-semibold ${category.badgeColor}`}
-                      >
-                        {category.emoji} {category.label}
-                      </span>
-                    )}
-                    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                      <span className="col-span-full min-w-0 break-words text-sm font-semibold text-neutral-800">
-                        {item.service.nameEs}
-                      </span>
-
-                      {attributedCheckoutEnabled && (
-                        <label className="flex min-w-0 flex-col gap-1">
-                          <span className="text-xs text-neutral-500">
-                            Técnica responsable
-                          </span>
-
-                          <select
-                            value={item.employeeId}
-                            onChange={(event) =>
-                              updateServiceTechnician(
-                                item.service.id,
-                                Number(event.target.value),
-                              )
-                            }
-                            className="w-full min-w-0 max-w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-black"
-                            aria-label={`Técnica responsable de ${item.service.nameEs}`}
-                          >
-                            {(() => {
-                              // Only show active technicians qualified for this service.
-                              const eligibleTechnicians =
-                                qualifiedTechnicians.filter((technician) =>
-                                  technician.employeeServices.some(
-                                    (qualification) =>
-                                      qualification.serviceId ===
-                                      item.service.id,
-                                  ),
-                                );
-
-                              const selectedIsEligible =
-                                eligibleTechnicians.some(
-                                  (technician) =>
-                                    technician.id === item.employeeId,
-                                );
-
-                              return (
-                                <>
-                                  {/* Never silently reassign an ineligible technician. */}
-                                  {!selectedIsEligible && (
-                                    <option value={item.employeeId} disabled>
-                                      Técnica actual no habilitada — seleccionar
-                                      otra
-                                    </option>
-                                  )}
-
-                                  {eligibleTechnicians.map((technician) => (
-                                    <option
-                                      key={technician.id}
-                                      value={technician.id}
-                                    >
-                                      {technician.name}
-                                    </option>
-                                  ))}
-                                </>
-                              );
-                            })()}
-                          </select>
-                        </label>
-                      )}
-
-                      <label className="flex min-w-0 flex-col gap-1">
-                        <span className="text-xs text-neutral-500">$</span>
-
-                        <MoneyInput
-                          value={item.bookedPrice}
-                          onChange={(amount) =>
-                            updateServicePrice(item.service.id, amount)
-                          }
-                          min={0}
-                          step={1000}
-                          aria-label={`Precio de ${item.service.nameEs}`}
-                          className="w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-right text-sm font-semibold text-black"
-                        />
-                      </label>
-
-                      <button
-                        type="button"
-                        onClick={() => removeService(item.service.id)}
-                        className="text-xs font-semibold text-red-600"
-                      >
-                        Quitar
-                      </button>
-                    </div>
+                    <CheckoutServiceCard
+                      serviceName={item.service.nameEs}
+                      category={catalogService?.category}
+                      price={item.bookedPrice}
+                      employeeId={item.employeeId}
+                      employeeName={employeeName}
+                      eligibleTechnicians={eligibleTechnicians}
+                      attributedCheckoutEnabled={attributedCheckoutEnabled}
+                      recentlyAdded={recentlyAddedServiceId === item.service.id}
+                      disabled={isSubmitting}
+                      onPriceChange={(price) =>
+                        updateServicePrice(item.service.id, price)
+                      }
+                      onEmployeeChange={(employeeId) =>
+                        updateServiceTechnician(item.service.id, employeeId)
+                      }
+                      onRemove={() => removeService(item.service.id)}
+                    >
+                      <CheckoutAddonControls
+                        serviceName={item.service.nameEs}
+                        servicePrice={item.bookedPrice}
+                        addons={selectedAddons.filter(
+                          (addon) => addon.parentServiceId === item.service.id,
+                        )}
+                        availableAddons={availableAddons.filter((addon) =>
+                          serviceAddonRelations.some(
+                            (relation) =>
+                              relation.serviceId === item.service.id &&
+                              relation.addonId === addon.id,
+                          ),
+                        )}
+                        disabled={isSubmitting}
+                        canAdd={
+                          attributedCheckoutEnabled ||
+                          new Set(
+                            visitAppointments.map(
+                              (appointment) => appointment.employeeId,
+                            ),
+                          ).size === 1
+                        }
+                        onAdd={(addon) => addAddon(addon, item.service.id)}
+                        onRemove={(instanceId) =>
+                          setSelectedAddons((current) =>
+                            current.filter(
+                              (addon) => addon.instanceId !== instanceId,
+                            ),
+                          )
+                        }
+                        onPriceChange={updateAddonPrice}
+                      />
+                    </CheckoutServiceCard>
                   </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Show the add-ons currently attached to the appointment */}
-          <div className="mt-5">
+          {/* Require explicit assignment when add-on ownership is unclear. */}
+          <div
+            className={
+              unresolvedAddons.length > 0
+                ? "mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4"
+                : "hidden"
+            }
+          >
             <p className="text-sm font-semibold text-black">
-              Adicionales Actuales
+              Adicionales pendientes de asignar
             </p>
 
-            {selectedAddons.length > 0 ? (
+            <p className="mt-1 text-xs text-neutral-600">
+              Revisa estos adicionales y selecciona el servicio correspondiente.
+            </p>
+
+            {unresolvedAddons.length > 0 && (
               <div className="mt-3 space-y-2">
-                {selectedAddons.map((item) => (
+                {unresolvedAddons.map((item) => (
                   <div
-                    key={item.addon.id}
+                    key={item.instanceId}
                     className="flex flex-col gap-3 rounded-lg bg-white p-4"
                   >
                     <span className="min-w-0 break-words text-sm font-semibold text-neutral-800">
@@ -1186,7 +1508,7 @@ export default function CheckoutEditor({
                           setSelectedAddons((current) =>
                             current.filter(
                               (addonItem) =>
-                                addonItem.addon.id !== item.addon.id,
+                                addonItem.instanceId !== item.instanceId,
                             ),
                           )
                         }
@@ -1198,506 +1520,638 @@ export default function CheckoutEditor({
                   </div>
                 ))}
               </div>
-            ) : (
-              <p className="mt-2 text-sm text-neutral-500">
-                No hay adicionales en esta cita.
-              </p>
             )}
           </div>
 
-          <div className="mt-5 rounded-xl border border-green-200 bg-green-50 p-4">
-            <p className="font-semibold text-black">
-              💅 Promo Manos y Pies Semi — $100.000
-            </p>
-
-            <p className="mt-1 text-sm text-neutral-600">
-              Manicura Gel + Pedicura Gel. Se aplica únicamente al presionar el
-              botón.
-            </p>
-
-            {gelComboOriginalPrices === null ? (
-              <button
-                type="button"
-                disabled={!canApplyGelCombo}
-                onClick={applyGelCombo}
-                className="mt-3 rounded-lg bg-[#1F5A43] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Aplicar promoción
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={removeGelCombo}
-                className="mt-3 rounded-lg border border-[#1F5A43] bg-white px-4 py-2 text-sm font-semibold text-[#1F5A43]"
-              >
-                Quitar promoción
-              </button>
-            )}
-          </div>
-
-          {/* Staff can add a service that was not part of the original booking */}
-          <div className="mt-5">
-            <p className="text-sm font-semibold text-black">Agregar Servicio</p>
-
-            {recentlyAddedServiceId !== null && (
-              <p
-                role="status"
-                className="mt-2 text-sm font-medium text-green-700"
-              >
-                ✓ Servicio agregado correctamente
-              </p>
-            )}
-
-            <div className="mt-3 space-y-2">
-              {availableServices.map((service) => {
-                const alreadySelected = selectedServices.some(
-                  (item) => item.service.id === service.id,
-                );
-
-                const category = getStaffServiceCategory(service.category);
-
-                return (
-                  <button
-                    key={service.id}
-                    type="button"
-                    onClick={() => addService(service)}
-                    disabled={alreadySelected}
-                    className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                      category?.cardColor ?? "border-neutral-200 bg-white"
-                    }`}
-                  >
-                    <span className="min-w-0 space-y-1">
-                      {category && (
-                        <span
-                          className={`inline-flex rounded-md px-2 py-1 text-xs font-semibold ${category.badgeColor}`}
-                        >
-                          {category.emoji} {category.label}
-                        </span>
-                      )}
-
-                      <span className="block text-sm font-semibold text-neutral-800">
-                        {service.nameEs}
-                      </span>
-                    </span>
-
-                    <span className="shrink-0 text-sm font-semibold text-black">
-                      ${service.price.toLocaleString("es-CO")}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Staff can add an add-on that was not part of the original booking */}
-          <div className="mt-5">
-            <p className="text-sm font-semibold text-black">
-              Agregar Adicional
-            </p>
-
-            <div className="mt-3 space-y-2">
-              {filteredAvailableAddons.map((addon) => {
-                return (
-                  <button
-                    key={addon.id}
-                    type="button"
-                    onClick={() => addAddon(addon)}
-                    className="flex w-full items-center justify-between rounded-lg border border-neutral-200 bg-white px-3 py-2 text-left disabled:opacity-40"
-                  >
-                    <span className="text-sm text-neutral-700">
-                      {addon.nameEs}
-                    </span>
-
-                    <span className="text-sm font-semibold text-black">
-                      ${addon.price.toLocaleString("es-CO")}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* This subtotal updates when checkout items change */}
-      <div className="mt-5 border-t border-neutral-200 pt-4">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold text-black">Subtotal Actualizado</span>
-
-          <span className="text-lg font-bold text-black">
-            ${checkoutSubtotal.toLocaleString("es-CO")}
-          </span>
-        </div>
-      </div>
-
-      {/* Staff discount: fixed amount or percentage */}
-      <div className="mt-4">
-        <label htmlFor="discount" className="text-sm font-semibold text-black">
-          Descuento
-        </label>
-
-        <div className="mt-2 flex gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setDiscountMode("FIXED");
-              setDiscountInput(0);
-            }}
-            className={`rounded-lg px-4 py-2 text-sm font-medium ${
-              discountMode === "FIXED"
-                ? "bg-black text-white"
-                : "border border-neutral-300 bg-white text-black"
-            }`}
-          >
-            Valor fijo ($)
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setDiscountMode("PERCENT");
-              setDiscountInput(0);
-            }}
-            className={`rounded-lg px-4 py-2 text-sm font-medium ${
-              discountMode === "PERCENT"
-                ? "bg-black text-white"
-                : "border border-neutral-300 bg-white text-black"
-            }`}
-          >
-            Porcentaje (%)
-          </button>
-        </div>
-
-        <input
-          id="discount"
-          type="number"
-          min="0"
-          max={discountMode === "PERCENT" ? 100 : checkoutSubtotal}
-          step={discountMode === "PERCENT" ? "0.01" : "1"}
-          onFocus={selectZeroValue}
-          value={discountInput}
-          onChange={(event) => {
-            const raw = event.target.value;
-
-            if (raw === "") {
-              setDiscountInput("");
-              return;
-            }
-
-            const value = Number(raw);
-
-            if (Number.isFinite(value)) {
-              setDiscountInput(
-                Math.max(
-                  0,
-                  Math.min(
-                    value,
-                    discountMode === "PERCENT" ? 100 : checkoutSubtotal,
-                  ),
-                ),
-              );
-            }
-          }}
-          className="mt-3 w-full rounded-xl border border-neutral-300 px-4 py-3 text-black"
-        />
-
-        <p className="mt-2 text-sm text-neutral-500">
-          Descuento aplicado:{" "}
-          <span className="font-semibold text-black">
-            ${discount.toLocaleString("es-CO")} COP
-          </span>
-        </p>
-      </div>
-
-      {loyaltyCheckoutEnabled && (
-        <LoyaltyCheckoutPanel
-          preview={
-            loyaltyPreview?.available === false
-              ? loyaltyPreview
-              : currentLoyaltyPreview
-          }
-          loading={loyaltyLoading}
-          error={loyaltyError}
-          applied={activeLoyaltyReward !== null}
-          disabled={isSubmitting}
-          onApply={() => {
-            if (currentLoyaltyPreview?.reward && discount === 0) {
-              setAppliedRewardId(
-                currentLoyaltyPreview.reward.rewardId
-              );
-            }
-          }}
-          onRemove={() => setAppliedRewardId(null)}
-          onRefresh={() =>
-            setLoyaltyRefresh((current) => current + 1)
-          }
-        />
-      )}
-
-      {/* Tips are assigned directly to the technicians who worked on the visit. */}
-      <div className="mt-6">
-        <p className="font-semibold text-black">Propinas</p>
-
-        <p className="mt-1 text-sm text-neutral-500">
-          Registra la propina correspondiente a cada técnica.
-        </p>
-
-        <div className="mt-4 space-y-4">
-          {Object.entries(tipsByEmployee).map(([employeeIdText, tip]) => {
-            const employeeId = Number(employeeIdText);
-
-            const employeeName =
-              visitAppointments.find(
-                (visitAppointment) =>
-                  visitAppointment.employeeId === employeeId,
-              )?.employee.name ?? "Técnica";
-
-            return (
-              <div
-                key={employeeId}
-                className="rounded-xl border border-neutral-200 p-4"
-              >
-                <p className="font-semibold text-black">{employeeName}</p>
-
-                <label
-                  htmlFor={`tip-${employeeId}`}
-                  className="mt-3 block text-sm font-medium text-black"
-                >
-                  Propina
-                </label>
-
-                <MoneyInput
-                  value={tip.amount}
-                  onChange={(amount) =>
-                    setTipsByEmployee((current) => ({
-                      ...current,
-                      [employeeId]: {
-                        ...current[employeeId],
-                        amount,
-                      },
-                    }))
-                  }
-                  min={0}
-                  step={1}
-                  aria-label={`Propina de ${employeeName}`}
-                  className="mt-1 w-full rounded-lg border border-neutral-300 p-3 text-black"
-                />
-
-                <label
-                  htmlFor={`tip-method-${employeeId}`}
-                  className="mt-3 block text-sm font-medium text-black"
-                >
-                  Método de la propina
-                </label>
-
-                <select
-                  id={`tip-method-${employeeId}`}
-                  value={tip.paymentMethod}
-                  onChange={(event) => {
-                    const paymentMethod = event.target.value as PaymentMethod;
-
-                    setTipsByEmployee((current) => ({
-                      ...current,
-                      [employeeId]: {
-                        ...current[employeeId],
-                        paymentMethod,
-                      },
-                    }));
-                  }}
-                  className="mt-1 w-full rounded-lg border border-neutral-300 p-3 text-black"
-                >
-                  <option value="CASH">Efectivo</option>
-
-                  <option value="BOLD">Bold / Tarjeta</option>
-
-                  <option value="TRANSFER">Transferencia</option>
-                </select>
-              </div>
-            );
-          })}
-        </div>
-
-        {totalTips > 0 && (
-          <div className="mt-4 flex justify-between text-sm">
-            <span className="text-neutral-600">Total propinas</span>
-
-            <span className="font-semibold text-black">
-              ${totalTips.toLocaleString("es-CO")}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {loyaltyDiscount > 0 && (
-        <div className="mt-4 flex items-center justify-between rounded-xl bg-[#F0F4EE] p-3 text-sm text-[#254F3B]">
-          <span className="font-medium">
-            Descuento TEFF Rewards
-          </span>
-
-          <span className="font-semibold">
-            -${loyaltyDiscount.toLocaleString("es-CO")}
-          </span>
-        </div>
-      )}
-
-      {/* Amount that will actually be charged to the customer */}
-      <div className="mt-5 border-t border-neutral-200 pt-4">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold text-black">Total a Cobrar</span>
-
-          <span className="text-xl font-bold text-black">
-            ${amountDue.toLocaleString("es-CO")}
-          </span>
-        </div>
-
-        {/* Explain when an electronic tip is included */}
-        {electronicTip > 0 && (
-          <p className="mt-1 text-sm text-neutral-500">
-            Incluye ${electronicTip.toLocaleString("es-CO")} de propina
-          </p>
-        )}
-      </div>
-
-      {/* Enter how much the customer paid with each method */}
-      <div className="mt-3 space-y-3">
-        <div>
-          <label className="text-sm font-medium text-black">Efectivo</label>
-
-          <MoneyInput
-            value={payments.CASH}
-            onChange={(amount) =>
-              setPayments((current) => ({ ...current, CASH: amount }))
-            }
-            min={0}
-            step={1}
-            aria-label="Efectivo"
-            className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-3 text-black"
-          />
-        </div>
-
-        <div>
-          <label className="text-sm font-medium text-black">
-            Bold / Tarjeta
-          </label>
-
-          <MoneyInput
-            value={payments.BOLD}
-            onChange={(amount) =>
-              setPayments((current) => ({ ...current, BOLD: amount }))
-            }
-            min={0}
-            step={1}
-            aria-label="Bold / Tarjeta"
-            className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-3 text-black"
+          {/* Add services before considering promotions. */}
+          <StaffServicePicker
+            services={availableServices}
+            selectedServiceIds={selectedServices.map((item) => item.service.id)}
+            onSelect={addService}
+            disabled={isSubmitting}
           />
 
-          {payments.BOLD > 0 && (
-            <div className="mt-2 rounded-lg bg-neutral-100 p-3 text-sm">
-              <div className="flex justify-between">
-                <span className="text-neutral-600">Cargo Bold</span>
+          {/* Display the promotion only when applicable or already applied. */}
+          {(canApplyGelCombo || gelComboOriginalPrices !== null) && (
+            <div className="rounded-xl border border-[#D6DDCF] bg-[#F0F4EE] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-[#254F3B]">
+                    {gelComboOriginalPrices
+                      ? "✓ Promoción aplicada"
+                      : "Promoción disponible"}
+                  </p>
 
-                <span className="font-semibold text-black">
-                  +${boldProcessingFee.toLocaleString("es-CO")}
+                  <h3 className="mt-1 font-semibold text-black">
+                    💅 Promo Manos y Pies Semi
+                  </h3>
+
+                  <p className="mt-1 text-xs text-neutral-600">
+                    Manicura Gel + Pedicura Gel
+                  </p>
+                </div>
+
+                <span className="text-lg font-bold text-[#1F5A43]">
+                  $100.000
                 </span>
               </div>
 
-              <div className="mt-2 flex justify-between border-t border-neutral-200 pt-2">
-                <span className="font-semibold text-black">
-                  Total en tarjeta
-                </span>
-
-                <span className="font-semibold text-black">
-                  ${boldCustomerCharge.toLocaleString("es-CO")}
-                </span>
-              </div>
+              {gelComboOriginalPrices === null ? (
+                <button
+                  type="button"
+                  disabled={isSubmitting || !canApplyGelCombo}
+                  onClick={applyGelCombo}
+                  className="mt-3 min-h-11 w-full rounded-lg bg-[#1F5A43] px-4 text-sm font-semibold text-white hover:bg-[#174632] disabled:opacity-50"
+                >
+                  Aplicar promoción
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={removeGelCombo}
+                  className="mt-3 min-h-11 w-full rounded-lg border border-[#1F5A43] bg-white px-4 text-sm font-semibold text-[#1F5A43] disabled:opacity-50"
+                >
+                  Quitar promoción
+                </button>
+              )}
             </div>
           )}
         </div>
 
-        <div>
-          <label className="text-sm font-medium text-black">
-            Transferencia
-          </label>
+        {/* Optional manual discount. */}
+        <details className="mt-4 rounded-xl border border-neutral-200 bg-white">
+          <summary className="cursor-pointer rounded-xl p-4">
+            <span className="font-semibold text-black">Descuento</span>
 
-          <MoneyInput
-            value={payments.TRANSFER}
-            onChange={(amount) =>
-              setPayments((current) => ({ ...current, TRANSFER: amount }))
+            <span
+              className={`ml-2 text-sm ${
+                discount > 0
+                  ? "font-semibold text-[#1F5A43]"
+                  : "text-neutral-500"
+              }`}
+            >
+              {discount > 0
+                ? `-$${discount.toLocaleString("es-CO")}`
+                : "Sin descuento aplicado"}
+            </span>
+          </summary>
+
+          <div className="space-y-4 border-t border-neutral-200 p-4">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                aria-pressed={discountMode === "FIXED"}
+                onClick={() => {
+                  if (discountMode !== "FIXED") {
+                    setDiscountMode("FIXED");
+                    setDiscountInput(0);
+                  }
+                }}
+                className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${
+                  discountMode === "FIXED"
+                    ? "bg-[#1F5A43] text-white"
+                    : "border border-neutral-300 bg-white text-black"
+                } disabled:opacity-50`}
+              >
+                Valor fijo ($)
+              </button>
+
+              <button
+                type="button"
+                disabled={isSubmitting}
+                aria-pressed={discountMode === "PERCENT"}
+                onClick={() => {
+                  if (discountMode !== "PERCENT") {
+                    setDiscountMode("PERCENT");
+                    setDiscountInput(0);
+                  }
+                }}
+                className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${
+                  discountMode === "PERCENT"
+                    ? "bg-[#1F5A43] text-white"
+                    : "border border-neutral-300 bg-white text-black"
+                } disabled:opacity-50`}
+              >
+                Porcentaje (%)
+              </button>
+            </div>
+
+            <div>
+              <label
+                htmlFor="discount"
+                className="block text-xs font-medium text-neutral-500"
+              >
+                {discountMode === "FIXED"
+                  ? "Valor del descuento (COP)"
+                  : "Porcentaje del descuento (%)"}
+              </label>
+
+              <input
+                id="discount"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                max={discountMode === "PERCENT" ? 100 : checkoutSubtotal}
+                step={discountMode === "PERCENT" ? "0.01" : "1"}
+                disabled={isSubmitting}
+                onFocus={selectZeroValue}
+                value={discountInput}
+                onChange={(event) => {
+                  const raw = event.target.value;
+
+                  if (raw === "") {
+                    setDiscountInput("");
+                    return;
+                  }
+
+                  const value = Number(raw);
+
+                  if (Number.isFinite(value)) {
+                    setDiscountInput(
+                      Math.max(
+                        0,
+                        Math.min(
+                          value,
+                          discountMode === "PERCENT" ? 100 : checkoutSubtotal,
+                        ),
+                      ),
+                    );
+                  }
+                }}
+                className="mt-2 min-h-12 w-full rounded-lg border border-neutral-300 px-4 text-base text-black"
+              />
+            </div>
+
+            {discount > 0 && (
+              <div className="flex items-center justify-between gap-3 rounded-lg bg-green-50 p-3">
+                <div>
+                  <p className="text-xs text-neutral-600">Descuento aplicado</p>
+
+                  <p className="font-bold text-[#1F5A43]">
+                    -${discount.toLocaleString("es-CO")}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => setDiscountInput(0)}
+                  className="min-h-11 rounded-lg px-3 text-sm font-semibold text-red-700 hover:bg-white disabled:opacity-50"
+                >
+                  Quitar
+                </button>
+              </div>
+            )}
+          </div>
+        </details>
+
+        {loyaltyCheckoutEnabled && (
+          <LoyaltyCheckoutPanel
+            preview={
+              loyaltyPreview?.available === false
+                ? loyaltyPreview
+                : currentLoyaltyPreview
             }
-            min={0}
-            step={1}
-            aria-label="Transferencia"
-            className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-3 text-black"
+            loading={loyaltyLoading}
+            error={loyaltyError}
+            applied={activeLoyaltyReward !== null}
+            disabled={isSubmitting}
+            onApply={() => {
+              if (currentLoyaltyPreview?.reward && discount === 0) {
+                setAppliedRewardId(currentLoyaltyPreview.reward.rewardId);
+              }
+            }}
+            onRemove={() => setAppliedRewardId(null)}
+            onRefresh={() => setLoyaltyRefresh((current) => current + 1)}
+          />
+        )}
+
+        {/* Tips are assigned directly to the technicians who worked on the visit. */}
+        <details
+          open={hasInvalidTipAssignments || undefined}
+          className="mt-4 rounded-xl border border-neutral-200 bg-white"
+        >
+          <summary className="cursor-pointer rounded-xl p-4">
+            <span className="font-semibold text-black">Propinas</span>
+
+            <span className="ml-2 text-sm text-neutral-500">
+              {totalTips > 0
+                ? `$${totalTips.toLocaleString("es-CO")}`
+                : "Sin propinas"}
+            </span>
+
+            {hasInvalidTipAssignments && (
+              <span className="ml-2 text-xs font-semibold text-amber-700">
+                Revisión pendiente
+              </span>
+            )}
+          </summary>
+
+          <div className="space-y-3 border-t border-neutral-200 p-4">
+            {Object.entries(tipsByEmployee).map(([employeeIdText, tip]) => {
+              const employeeId = Number(employeeIdText);
+
+              // Include newly assigned checkout technicians.
+              const employeeName =
+                qualifiedTechnicians.find(
+                  (technician) => technician.id === employeeId,
+                )?.name ??
+                visitAppointments.find(
+                  (appointment) => appointment.employeeId === employeeId,
+                )?.employee.name ??
+                `Técnica #${employeeId}`;
+
+              const isEligible = eligibleTipEmployeeIds.has(employeeId);
+
+              return (
+                <div
+                  key={employeeId}
+                  className={`rounded-xl border p-3 ${
+                    isEligible
+                      ? "border-neutral-200 bg-white"
+                      : "border-amber-300 bg-amber-50"
+                  }`}
+                >
+                  <p className="break-words font-semibold text-black">
+                    {employeeName}
+                  </p>
+
+                  {!isEligible && (
+                    <p className="mt-2 text-xs text-amber-800">
+                      Esta técnica ya no participa en la venta. Revisa la
+                      propina antes de finalizar.
+                    </p>
+                  )}
+
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="min-w-0">
+                      <p className="mb-1 text-xs font-medium text-neutral-500">
+                        Valor de la propina
+                      </p>
+
+                      <MoneyInput
+                        value={tip.amount}
+                        onChange={(amount) => {
+                          if (
+                            isSubmitting ||
+                            !Number.isSafeInteger(amount) ||
+                            amount < 0
+                          ) {
+                            return;
+                          }
+
+                          setTipsByEmployee((current) => ({
+                            ...current,
+                            [employeeId]: {
+                              ...current[employeeId],
+                              amount,
+                            },
+                          }));
+                        }}
+                        min={0}
+                        step={1000}
+                        showCopHint={false}
+                        aria-label={`Propina de ${employeeName}`}
+                        className="min-h-12 w-full rounded-lg border border-neutral-300 px-3 text-black"
+                      />
+                    </div>
+
+                    <div className="min-w-0">
+                      <p className="mb-1 text-xs font-medium text-neutral-500">
+                        Método de pago
+                      </p>
+
+                      <select
+                        value={tip.paymentMethod}
+                        disabled={isSubmitting}
+                        aria-label={`Método de propina de ${employeeName}`}
+                        onChange={(event) => {
+                          const paymentMethod = event.target
+                            .value as PaymentMethod;
+
+                          setTipsByEmployee((current) => ({
+                            ...current,
+                            [employeeId]: {
+                              ...current[employeeId],
+                              paymentMethod,
+                            },
+                          }));
+                        }}
+                        className="min-h-12 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm text-black"
+                      >
+                        <option value="CASH">Efectivo</option>
+                        <option value="BOLD">Bold / Tarjeta</option>
+                        <option value="TRANSFER">Transferencia</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {tip.amount > 0 && (
+                    <p className="mt-2 text-xs text-neutral-500">
+                      {tip.paymentMethod === "CASH"
+                        ? "Entregada directamente a la técnica."
+                        : "Incluida en el cobro al cliente."}
+                    </p>
+                  )}
+
+                  {!isEligible && tip.amount > 0 && (
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => {
+                        if (
+                          !window.confirm(
+                            "¿Deseas quitar esta propina de la venta? Deberás registrarla nuevamente para la técnica correspondiente.",
+                          )
+                        ) {
+                          return;
+                        }
+
+                        setTipsByEmployee((current) => ({
+                          ...current,
+                          [employeeId]: {
+                            ...current[employeeId],
+                            amount: 0,
+                          },
+                        }));
+                      }}
+                      className="mt-3 text-sm font-semibold text-red-700"
+                    >
+                      Quitar propina
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
+            {totalTips > 0 && (
+              <div className="space-y-2 border-t border-neutral-200 pt-3 text-sm">
+                <div className="flex justify-between gap-3">
+                  <span className="text-neutral-600">
+                    Entregadas directamente
+                  </span>
+
+                  <span className="font-medium text-black">
+                    ${(totalTips - electronicTip).toLocaleString("es-CO")}
+                  </span>
+                </div>
+
+                <div className="flex justify-between gap-3">
+                  <span className="text-neutral-600">
+                    Incluidas en el cobro
+                  </span>
+
+                  <span className="font-medium text-black">
+                    ${electronicTip.toLocaleString("es-CO")}
+                  </span>
+                </div>
+
+                <div className="flex justify-between gap-3 border-t border-neutral-200 pt-2">
+                  <span className="font-semibold text-black">
+                    Total propinas
+                  </span>
+
+                  <span className="font-bold text-[#1F5A43]">
+                    ${totalTips.toLocaleString("es-CO")}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </details>
+
+        {loyaltyDiscount > 0 && (
+          <div className="mt-4 flex items-center justify-between rounded-xl bg-[#F0F4EE] p-3 text-sm text-[#254F3B]">
+            <span className="font-medium">Descuento TEFF Rewards</span>
+
+            <span className="font-semibold">
+              -${loyaltyDiscount.toLocaleString("es-CO")}
+            </span>
+          </div>
+        )}
+        {/* Shared payment controls for regular and historical sales. */}
+        <div className="mt-5">
+          <CheckoutPaymentControls
+            paymentMode={paymentMode}
+            payments={payments}
+            remainingBalance={remainingBalance}
+            boldProcessingFee={boldProcessingFee}
+            boldCustomerCharge={boldCustomerCharge}
+            disabled={isSubmitting}
+            validationErrors={tipPaymentErrors}
+            onSelectMode={selectPaymentMode}
+            onUpdatePayment={updateMixedPayment}
+            onClearPayments={() => {
+              if (!isSubmitting) {
+                setPayments({
+                  CASH: 0,
+                  BOLD: 0,
+                  TRANSFER: 0,
+                });
+              }
+            }}
           />
         </div>
       </div>
 
-      {/* Show payment progress before completing checkout */}
-      <div className="mt-5 rounded-xl bg-neutral-100 p-4">
-        <div className="flex justify-between text-sm">
-          <span className="text-neutral-600">Total a Pagar</span>
-
-          <span className="font-semibold text-black">
-            ${amountDue.toLocaleString("es-CO")}
-          </span>
-        </div>
-
-        <div className="mt-2 flex justify-between text-sm">
-          <span className="text-neutral-600">Pagado</span>
-
-          <span className="font-semibold text-black">
-            ${amountPaid.toLocaleString("es-CO")}
-          </span>
-        </div>
-
-        <div className="mt-3 flex justify-between border-t border-neutral-200 pt-3">
-          <span className="font-semibold text-black">Saldo Pendiente</span>
-
-          <span className="font-semibold text-black">
-            ${remainingBalance.toLocaleString("es-CO")}
-          </span>
-        </div>
-      </div>
-
-      {/* Warn staff if the entered payments are greater than the total */}
-      {overpayment > 0 && (
-        <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p03">
-          <p className="text-sm font-semibold text-red-700">Pago Excedido</p>
-
-          <p className="mt-1 text-sm text-red-200">
-            El pago supera el total por ${overpayment.toLocaleString("es-CO")}.
-          </p>
-        </div>
-      )}
-
-      {/* Temporary checkout readiness indicator */}
-      <div className="mt-4">
-        <p
-          className={`text-sm font-semibold ${
-            canCompleteCheckout ? "text-green-700" : "text-neutral-500"
-          }`}
-        >
-          {canCompleteCheckout
-            ? "Listo para finalizar la venta"
-            : "Completa el pago para continuar"}
-        </p>
-      </div>
-
-      {/* Complete checkout only when payment and service validation passes */}
-      <button
-        type="button"
-        onClick={handleCompleteCheckout}
-        disabled={!canCompleteCheckout || isSubmitting}
-        className="mt-4 w-full rounded-xl bg-black px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled: opacity-40"
+      {/* Keep the financial summary visible on larger screens. */}
+      <aside
+        id="checkout-summary"
+        className="min-w-0 scroll-mt-4 space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto"
       >
-        {isSubmitting ? "Guardando Venta..." : "Finalizar Venta"}
-      </button>
+        {(hasInvalidTechnicianAssignments ||
+          hasInvalidAddonAssignments ||
+          hasInvalidTipAssignments) && (
+          <div
+            role="alert"
+            className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+          >
+            <p className="font-semibold">
+              Revisa la información antes de finalizar
+            </p>
 
-      {checkoutError && (
-        <p className="mt-3 text-sm font-semibold text-red-600">
-          {checkoutError}
-        </p>
+            {hasInvalidTechnicianAssignments && (
+              <p>Selecciona una técnica habilitada para cada servicio.</p>
+            )}
+
+            {hasInvalidAddonAssignments && (
+              <p>Asigna cada adicional a un servicio compatible.</p>
+            )}
+
+            {hasInvalidTipAssignments && (
+              <p>
+                Revisa las propinas asignadas a técnicas que ya no participan en
+                esta venta.
+              </p>
+            )}
+          </div>
+        )}
+
+        <CheckoutSummary
+          servicesTotal={servicesTotal}
+          addonsTotal={addonsTotal}
+          subtotal={checkoutSubtotal}
+          discount={discount}
+          loyaltyDiscount={loyaltyDiscount}
+          finalTotal={finalTotal}
+          electronicTip={electronicTip}
+          totalTips={totalTips}
+          boldProcessingFee={boldProcessingFee}
+          amountDue={amountDue}
+          amountPaid={amountPaid}
+          remainingBalance={remainingBalance}
+          overpayment={overpayment}
+          canCompleteCheckout={canCompleteCheckout}
+          isSubmitting={isSubmitting}
+          onComplete={handleCompleteCheckout}
+        />
+
+        {checkoutError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700"
+          >
+            {checkoutError}
+          </div>
+        )}
+      </aside>
+
+      {showExitConfirmation && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              closeExitConfirmation();
+              return;
+            }
+
+            if (event.key !== "Tab") return;
+
+            // Keep keyboard focus within the confirmation dialog.
+            const buttons =
+              event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                "button:not(:disabled)",
+              );
+
+            const firstButton = buttons[0];
+            const lastButton = buttons[buttons.length - 1];
+
+            if (!firstButton || !lastButton) return;
+
+            if (event.shiftKey && document.activeElement === firstButton) {
+              event.preventDefault();
+              lastButton.focus();
+            } else if (
+              !event.shiftKey &&
+              document.activeElement === lastButton
+            ) {
+              event.preventDefault();
+              firstButton.focus();
+            }
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="checkout-exit-title"
+            aria-describedby="checkout-exit-description"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-2xl">
+              ⚠️
+            </div>
+
+            <h2
+              id="checkout-exit-title"
+              className="mt-4 text-xl font-bold text-black"
+            >
+              ¿Salir sin guardar?
+            </h2>
+
+            <p
+              id="checkout-exit-description"
+              className="mt-2 text-sm leading-relaxed text-neutral-600"
+            >
+              Los cambios realizados en esta venta se perderán. La cita
+              permanecerá pendiente de finalizar.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-3">
+              <button
+                type="button"
+                autoFocus
+                onClick={closeExitConfirmation}
+                className="min-h-12 rounded-xl bg-[#1F5A43] px-4 py-3 font-semibold text-white"
+              >
+                Continuar editando
+              </button>
+
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={leaveCheckout}
+                className="min-h-12 rounded-xl border border-red-200 px-4 py-3 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40"
+              >
+                Salir sin guardar
+              </button>
+            </div>
+          </section>
+        </div>
       )}
+
+      {/* Persistent checkout controls on smaller screens. */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-lg lg:hidden">
+        <div className="mx-auto max-w-2xl space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-neutral-500">Total a cobrar</p>
+
+              <p className="text-2xl font-bold tabular-nums text-[#1F5A43]">
+                ${(amountDue + boldProcessingFee).toLocaleString("es-CO")}
+              </p>
+            </div>
+
+            <p
+              className={`text-right text-xs font-semibold ${
+                canCompleteCheckout ? "text-[#1F5A43]" : "text-amber-700"
+              }`}
+            >
+              {canCompleteCheckout
+                ? "✓ Listo para finalizar"
+                : remainingBalance > 0
+                  ? `Saldo: $${remainingBalance.toLocaleString("es-CO")}`
+                  : overpayment > 0
+                    ? `Excedente: $${overpayment.toLocaleString("es-CO")}`
+                    : "Revisa la venta"}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={!canCompleteCheckout || isSubmitting}
+            onClick={handleCompleteCheckout}
+            className="min-h-12 w-full rounded-xl bg-[#1F5A43] px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {isSubmitting ? "Guardando venta..." : "Finalizar venta"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              document.getElementById("checkout-summary")?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              })
+            }
+            className="w-full py-1 text-center text-xs font-semibold text-neutral-600"
+          >
+            Ver resumen de venta
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

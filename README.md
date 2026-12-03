@@ -138,6 +138,35 @@ Routes: `/staff/checkout/[id]`, `/sales`, `/staff/historical`
 - Protection of reviewed and paid payroll periods
 - Sales reporting and finalized-sale visibility
 
+#### Unified Checkout Experience — December 2026
+
+Regular checkout and historical sales share reusable interface components:
+
+- Searchable service catalog with category filters.
+- Compact service cards with editable prices and qualified technician selection.
+- Contextual add-ons associated with their parent services.
+- Independent editing and removal of identical add-on occurrences.
+- Conditional gel combination promotion and collapsible manual discounts.
+- Technician-specific cash and electronic tips.
+- Preservation of entered tips when technician assignments change.
+- One-tap payment allocation for Cash, Bold and Transfer.
+- Mixed payments with remaining-balance allocation.
+- Shared electronic tip payment validation in the interface and both sales APIs.
+- Responsive financial summary with sticky desktop and mobile controls.
+- Unsaved-change protection and confirmation before leaving checkout.
+
+Financial safeguards:
+
+- Service and add-on revenue must be correctly attributed.
+- Electronic payment allocations must cover their corresponding tips.
+- Cash tips are recorded as directly paid to technicians.
+- Electronic tips remain payable through the existing payroll workflow.
+- Bold processing fees remain separate from service revenue and commissions.
+- Historical sales preserve their selected transaction date and require confirmation before registration.
+- Existing server-side authorization and financial validation remain mandatory.
+
+Attributed regular checkout remains controlled by its server-side feature flag.
+
 ### Payroll
 
 Route: `/admin/payroll`
@@ -437,10 +466,49 @@ Do not assume a GitHub push does or does not trigger automatic deployment; verif
 | November 2026  | Staff Agenda component refactoring                                                              |
 | November 2026  | Green branding deployed and Production-verified                                                 |
 | December 2026  | Reservation-centered agenda and appointment recovery workflows implemented and locally verified |
+| December 2026  | Unified regular checkout and historical sales redesign implemented and locally verified         |
 
 The December 2, 2026 operational workflow improvements passed all nine planned local acceptance milestones, including reservation independence, multi-technician management, partial cancellation, financial integrity, appointment deletion protection, and stale-checkout rejection.
 
 Testing was performed against isolated local PostgreSQL with external notification delivery disabled. Simultaneous transaction races were not stress-tested. Production deployment remains pending.
+
+### December 2, 2026 — Checkout Redesign Verification
+
+Regular checkout acceptance testing was performed using an isolated local
+PostgreSQL database with external integrations and TEFF Rewards checkout disabled.
+
+The attributed checkout test transaction was fully reconciled:
+
+- Service revenue before discounts: COP 180,000.
+- Manual discount: COP 10,000.
+- Net sale revenue: COP 170,000.
+- Technician commissions: COP 85,000.
+- Total tips: COP 25,000.
+- Bold processing fee: COP 6,000.
+- Total customer collection, excluding directly paid cash tips: COP 191,000.
+- Both appointments completed successfully.
+- Both additional services retained their correct parent service and technician attribution.
+
+Historical sales passed runtime acceptance and user-confirmed financial
+reconciliation, including percentage discounts, mixed payments, transfer
+tips and historical transaction dates.
+
+Additional verification:
+
+- Eight contextual add-on acceptance checks passed.
+- Seven gel promotion calculation checks passed.
+- Desktop and mobile checkout layouts verified.
+- Unsaved-change confirmation and navigation checks passed.
+- TypeScript and Git whitespace validation passed.
+
+Known verification limitations:
+
+- Gel promotion application and removal were not runtime-tested because
+  local fixture catalog IDs differ from Production.
+- Historical financial reconciliation was user-confirmed.
+- Live TEFF Rewards checkout integration was not tested in this milestone.
+- Browser back navigation and forced browser closure have platform limitations.
+- Production activation and deployment remain pending.
 
 ## Future Enhancements
 
@@ -453,6 +521,9 @@ These are potential improvements, not claims of implemented functionality:
 - Additional WhatsApp automation after configuration and delivery verification
 - Additional payroll and reporting exports
 - Improved operational documentation and automated testing
+- Consolidated family and group payments with separate customer sales,
+  individual technician commissions, independent loyalty histories and
+  a single combined Bold processing fee.
 
 ## Maintenance Principles
 
