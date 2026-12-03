@@ -354,7 +354,11 @@ export async function POST(request: Request) {
       }
 
       case "UPDATE_PREFERENCES": {
-        if (typeof body.whatsappConsent !== "boolean") {
+        if (
+          typeof body.whatsappConsent !== "boolean" ||
+          (body.appointmentWhatsappConsent !== undefined &&
+            typeof body.appointmentWhatsappConsent !== "boolean")
+        ) {
           return failure(
             "INVALID_CONSENT",
             "La preferencia seleccionada no es válida.",
@@ -370,6 +374,7 @@ export async function POST(request: Request) {
             updateLoyaltyCustomerPreferences(tx, {
               token,
               whatsappConsent: body.whatsappConsent,
+              appointmentWhatsappConsent: body.appointmentWhatsappConsent,
               now,
             }),
           transactionOptions,
@@ -383,6 +388,7 @@ export async function POST(request: Request) {
           success: true,
           preferences: {
             whatsappConsent: result.data.whatsappConsent,
+            appointmentWhatsappConsent: result.data.appointmentWhatsappConsent,
           },
           message: "Tus preferencias se actualizaron correctamente.",
         });

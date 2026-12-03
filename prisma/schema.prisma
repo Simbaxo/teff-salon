@@ -1365,6 +1365,11 @@ model LoyaltyMember {
   whatsappConsent          Boolean   @default(false)
   whatsappConsentUpdatedAt DateTime?
 
+  // Appointment updates are a separate preference tied to the verified number.
+  // A saved phone with no consent timestamp records a choice to turn updates off.
+  appointmentWhatsappPreferencePhone String?
+  appointmentWhatsappConsentAt       DateTime?
+
   // Membership suspension controls.
   suspendedAt      DateTime?
   suspensionReason String?

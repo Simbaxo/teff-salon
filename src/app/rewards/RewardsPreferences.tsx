@@ -7,6 +7,7 @@ import { useLanguage } from "@/context/LanguageContext";
 
 type Props = {
   whatsappConsent: boolean;
+  appointmentWhatsappConsent: boolean;
   onRefresh: () => Promise<void>;
 };
 
@@ -14,6 +15,7 @@ type Feedback = "saved" | "refresh-required" | "error" | null;
 
 export default function RewardsPreferences({
   whatsappConsent,
+  appointmentWhatsappConsent,
   onRefresh,
 }: Props) {
   const { language } = useLanguage();
@@ -23,6 +25,12 @@ export default function RewardsPreferences({
   const [currentConsent, setCurrentConsent] = useState(whatsappConsent);
 
   const [consent, setConsent] = useState(whatsappConsent);
+  const [currentAppointmentConsent, setCurrentAppointmentConsent] = useState(
+    appointmentWhatsappConsent,
+  );
+  const [appointmentConsent, setAppointmentConsent] = useState(
+    appointmentWhatsappConsent,
+  );
 
   const [saving, setSaving] = useState(false);
 
@@ -33,7 +41,14 @@ export default function RewardsPreferences({
     setConsent(whatsappConsent);
   }, [whatsappConsent]);
 
-  const changed = consent !== currentConsent;
+  useEffect(() => {
+    setCurrentAppointmentConsent(appointmentWhatsappConsent);
+    setAppointmentConsent(appointmentWhatsappConsent);
+  }, [appointmentWhatsappConsent]);
+
+  const appointmentConsentChanged =
+    appointmentConsent !== currentAppointmentConsent;
+  const changed = consent !== currentConsent || appointmentConsentChanged;
 
   function t(spanish: string, english: string) {
     return es ? spanish : english;
@@ -58,6 +73,9 @@ export default function RewardsPreferences({
         body: JSON.stringify({
           action: "UPDATE_PREFERENCES",
           whatsappConsent: consent,
+          appointmentWhatsappConsent: appointmentConsentChanged
+            ? appointmentConsent
+            : undefined,
         }),
       });
 
@@ -71,7 +89,8 @@ export default function RewardsPreferences({
       if (
         !response.ok ||
         !result.success ||
-        typeof result.preferences?.whatsappConsent !== "boolean"
+        typeof result.preferences?.whatsappConsent !== "boolean" ||
+        typeof result.preferences?.appointmentWhatsappConsent !== "boolean"
       ) {
         throw new Error("PREFERENCES_UPDATE_FAILED");
       }
@@ -80,6 +99,10 @@ export default function RewardsPreferences({
 
       setCurrentConsent(savedConsent);
       setConsent(savedConsent);
+      setCurrentAppointmentConsent(
+        result.preferences.appointmentWhatsappConsent,
+      );
+      setAppointmentConsent(result.preferences.appointmentWhatsappConsent);
 
       setFeedback("saved");
 
@@ -107,7 +130,7 @@ export default function RewardsPreferences({
             id="rewards-whatsapp-label"
             className="text-sm font-medium text-[#254F3B]"
           >
-            {t("Comunicaciones por WhatsApp", "WhatsApp communications")}
+            {t("Novedades de Rewards por WhatsApp", "Rewards news on WhatsApp")}
           </p>
 
           <p className="mt-2 text-sm leading-relaxed text-neutral-600">
@@ -143,6 +166,30 @@ export default function RewardsPreferences({
           />
         </button>
       </div>
+
+      <label className="mt-5 flex cursor-pointer items-start justify-between gap-4 border-t border-[#D6DDCF] pt-5">
+        <span className="min-w-0 flex-1">
+          <span className="text-sm font-medium text-[#254F3B]">
+            {t("Avisos de citas por WhatsApp", "WhatsApp appointment updates")}
+          </span>
+          <span className="mt-2 block text-sm leading-relaxed text-neutral-600">
+            {t(
+              "Recibe confirmaciones, recordatorios, cambios y cancelaciones de tus futuras reservas en línea cuando inicies sesión y uses tu número verificado.",
+              "Receive confirmations, reminders, changes, and cancellations for future online bookings when signed in with your verified number.",
+            )}
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          checked={appointmentConsent}
+          disabled={saving}
+          onChange={(event) => {
+            setAppointmentConsent(event.target.checked);
+            setFeedback(null);
+          }}
+          className="mt-1 h-5 w-5 shrink-0 accent-[#254F3B] disabled:opacity-50"
+        />
+      </label>
 
       <p className="mt-4 text-xs leading-relaxed text-neutral-600">
         {t(

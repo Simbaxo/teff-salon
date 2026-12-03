@@ -53,6 +53,7 @@ type DigitalCard = {
 
   preferences: {
     whatsappConsent: boolean;
+    appointmentWhatsappConsent: boolean;
   };
 
   activity: {
@@ -644,6 +645,7 @@ export default function RewardsDigitalCard({
 
       <RewardsPreferences
         whatsappConsent={preferences.whatsappConsent}
+        appointmentWhatsappConsent={preferences.appointmentWhatsappConsent}
         onRefresh={onRefresh}
       />
 

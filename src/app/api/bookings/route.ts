@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { sendPushNotification } from "@/lib/push";
 import { normalizeInternationalPhone } from "@/lib/international-phone";
@@ -5,6 +6,10 @@ import { checkSlotAvailability } from "@/lib/booking/check-slot-availability";
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
 import { triggerGoogleCalendarSync } from "@/lib/google-calendar/trigger-sync";
 import { queueInitialReservationWhatsApp } from "@/lib/whatsapp/queue";
+import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
+import { resolveBookingWhatsappConsentAt } from "@/lib/loyalty/appointment-whatsapp-preference";
+import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
+import { loadLoyaltyCustomerSession } from "@/lib/loyalty/session-service";
 import { shouldSuppressBookingPush } from "@/lib/booking/test-push-safety";
 import {
   getTeffCurrentMinutes,
@@ -103,9 +108,6 @@ export async function POST(request: Request) {
       typeof customerPhone === "string" && customerPhone.trim() !== ""
         ? normalizeInternationalPhone(customerPhone)
         : null;
-
-    const whatsappConsentPhone =
-      body.whatsappConsent === true ? normalizedCustomerPhone : null;
 
     // Reject invalid phone numbers instead of silently treating
     // them as customers who declined to provide a phone number.
@@ -459,6 +461,17 @@ export async function POST(request: Request) {
       );
     }
 
+    const rewardsToken =
+      normalizedCustomerPhone &&
+      isLoyaltyAuthEnabled() &&
+      request.headers
+        .get("content-type")
+        ?.split(";")[0]
+        .trim()
+        .toLowerCase() === "application/json"
+        ? (await cookies()).get(LOYALTY_SESSION_COOKIE_NAME)?.value
+        : undefined;
+
     // Retry serializable transactions if two booking race at the same time
     const maxAttempts = 3;
 
@@ -468,6 +481,21 @@ export async function POST(request: Request) {
       try {
         result = await prisma.$transaction(
           async (tx) => {
+            const now = new Date();
+            const session = rewardsToken
+              ? await loadLoyaltyCustomerSession(tx, rewardsToken, now)
+              : null;
+            const whatsappConsentAt = await resolveBookingWhatsappConsentAt(
+              tx,
+              {
+                session,
+                phone: normalizedCustomerPhone,
+                bookingConsent: body.whatsappConsent,
+                memberChoice: body.appointmentWhatsappConsent,
+                now,
+              },
+            );
+
             // Reuse an existing customer when the phone number already exists.
             const customer = normalizedCustomerPhone
               ? await tx.customer.upsert({
@@ -499,8 +527,10 @@ export async function POST(request: Request) {
                 date: new Date(`${date}T00:00:00.000Z`),
                 notes: normalizedCustomerNotes || null,
                 source: "WEB",
-                whatsappConsentAt: whatsappConsentPhone ? new Date() : null,
-                whatsappConsentPhone,
+                whatsappConsentAt,
+                whatsappConsentPhone: whatsappConsentAt
+                  ? normalizedCustomerPhone
+                  : null,
               },
             });
 

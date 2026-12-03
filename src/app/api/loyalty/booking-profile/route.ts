@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { Prisma } from "@/generated/prisma/client";
 import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
 import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
+import { getAppointmentWhatsappPreference } from "@/lib/loyalty/appointment-whatsapp-preference";
 import { loadLoyaltyCustomerSession } from "@/lib/loyalty/session-service";
 import { prisma } from "@/lib/prisma";
 
@@ -38,7 +39,14 @@ export async function GET() {
         });
 
         return customer
-          ? { name: customer.name, phone, email: customer.email }
+          ? {
+              name: customer.name,
+              phone,
+              email: customer.email,
+              appointmentWhatsappConsent: getAppointmentWhatsappPreference(
+                session.member,
+              ),
+            }
           : null;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

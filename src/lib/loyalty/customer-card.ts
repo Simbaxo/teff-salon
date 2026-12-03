@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { loadLoyaltyMemberActivity } from "./member-activity";
 
+import { getAppointmentWhatsappPreference } from "./appointment-whatsapp-preference";
 import { loadLoyaltyCustomerSession } from "./session-service";
 import { loadLoyaltyMemberBalance } from "./member-balance";
 import { countUnreadLoyaltyNotifications } from "./customer-notifications";
@@ -133,6 +134,8 @@ export async function loadLoyaltyCustomerCard(
 
     preferences: {
       whatsappConsent: member.whatsappConsent,
+      appointmentWhatsappConsent:
+        getAppointmentWhatsappPreference(member) === true,
     },
 
     activity,

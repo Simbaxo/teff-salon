@@ -76,6 +76,8 @@ function createMember(changes: Partial<LoyaltyMember> = {}): LoyaltyMember {
 
     whatsappConsent: false,
     whatsappConsentUpdatedAt: null,
+    appointmentWhatsappPreferencePhone: null,
+    appointmentWhatsappConsentAt: null,
 
     suspendedAt: null,
     suspensionReason: null,

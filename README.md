@@ -258,6 +258,7 @@ Implementation: `src/lib/google-reviews/`
 - Authorized staff device subscriptions
 - Background notifications
 - WhatsApp notification models, queue, templates, validation and worker infrastructure
+- Guests can opt in to WhatsApp updates for a single online booking. Signed-in TEFF Rewards members can save an appointment WhatsApp preference for future online bookings made with their verified number and change it in Rewards preferences. Rewards communications have their own setting.
 
 **WhatsApp sending availability is configuration-dependent.** The presence of the integration code does not mean automated sending is enabled in Production.
 

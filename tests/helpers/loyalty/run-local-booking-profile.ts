@@ -37,6 +37,8 @@ async function main() {
       select: {
         id: true,
         verifiedPhone: true,
+        appointmentWhatsappPreferencePhone: true,
+        appointmentWhatsappConsentAt: true,
         customer: { select: { name: true, email: true } },
       },
     });
@@ -74,6 +76,10 @@ async function main() {
         name: member.customer.name,
         phone,
         email: member.customer.email,
+        appointmentWhatsappConsent:
+          member.appointmentWhatsappPreferencePhone === phone
+            ? member.appointmentWhatsappConsentAt !== null
+            : null,
       },
     });
 

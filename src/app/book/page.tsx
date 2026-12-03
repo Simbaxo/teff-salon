@@ -128,6 +128,13 @@ type ScheduleBlock = {
   endTime: string;
 };
 
+type RewardsBookingMember = {
+  name: string;
+  phone: string;
+  email: string | null;
+  appointmentWhatsappConsent: boolean | null;
+};
+
 export default function BookPage() {
   // State
   const { language } = useLanguage();
@@ -206,16 +213,15 @@ export default function BookPage() {
   );
   const [customerPhone, setCustomerPhone] = useState("");
   const [noPhone, setNoPhone] = useState(false);
-  const [rewardsMember, setRewardsMember] = useState<{
-    name: string;
-    phone: string;
-    email: string | null;
-  } | null>(null);
+  const [rewardsMember, setRewardsMember] =
+    useState<RewardsBookingMember | null>(null);
   const [rewardsSignInAvailable, setRewardsSignInAvailable] = useState(false);
   const [rewardsSignInOpen, setRewardsSignInOpen] = useState(false);
   const bookingPhoneEditedRef = useRef(false);
 
   const [whatsappConsent, setWhatsappConsent] = useState(false);
+  const [appointmentWhatsappConsent, setAppointmentWhatsappConsent] =
+    useState(false);
 
   // Show a confirmation before allowing customers to skip their phone number.
   const [showSkipPhoneConfirmation, setShowSkipPhoneConfirmation] =
@@ -294,7 +300,7 @@ export default function BookPage() {
 
         const { available, member } = (await response.json()) as {
           available: boolean;
-          member: { name: string; phone: string; email: string | null } | null;
+          member: RewardsBookingMember | null;
         };
 
         if (signal?.aborted) return false;
@@ -324,6 +330,7 @@ export default function BookPage() {
           setCustomerPhone(phone.nationalNumber);
           setNoPhone(false);
           setWhatsappConsent(false);
+          setAppointmentWhatsappConsent(false);
         }
 
         return true;
@@ -740,6 +747,13 @@ export default function BookPage() {
     phoneCountry,
   );
 
+  const bookingRewardsMember =
+    !noPhone && rewardsMember?.phone === normalizedCustomerPhone
+      ? rewardsMember
+      : null;
+  const appointmentWhatsappPreference =
+    bookingRewardsMember?.appointmentWhatsappConsent ?? null;
+
   const displayCustomerPhone = noPhone
     ? language === "es"
       ? "Sin teléfono"
@@ -782,7 +796,14 @@ export default function BookPage() {
         body: JSON.stringify({
           customerName,
           customerPhone: fullCustomerPhone,
-          whatsappConsent: fullCustomerPhone !== "" && whatsappConsent,
+          whatsappConsent:
+            fullCustomerPhone !== "" &&
+            !bookingRewardsMember &&
+            whatsappConsent,
+          appointmentWhatsappConsent:
+            bookingRewardsMember && appointmentWhatsappPreference === null
+              ? appointmentWhatsappConsent
+              : undefined,
           customerEmail,
           customerNotes,
           // Send one technician choice for each selected service.
@@ -2260,11 +2281,13 @@ export default function BookPage() {
                           bookingPhoneEditedRef.current = true;
                           setPhoneCountry(country);
                           setWhatsappConsent(false);
+                          setAppointmentWhatsappConsent(false);
                         }}
                         onChange={(value) => {
                           bookingPhoneEditedRef.current = true;
                           setCustomerPhone(value);
                           setWhatsappConsent(false);
+                          setAppointmentWhatsappConsent(false);
                           setNoPhone(false);
                           setShowSkipPhoneConfirmation(false);
                           setBookingError("");
@@ -2620,34 +2643,61 @@ export default function BookPage() {
                 </div>
               </div>
 
-              {!noPhone && normalizedCustomerPhone && (
-                <label className="mx-5 mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#B7D1C0] bg-[#EDF6F0] p-4 focus-within:ring-2 focus-within:ring-[#1F5A43] sm:mx-6">
-                  <input
-                    type="checkbox"
-                    checked={whatsappConsent}
-                    disabled={isSubmitting}
-                    onChange={(event) =>
-                      setWhatsappConsent(event.target.checked)
-                    }
-                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#1F5A43]"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-baseline justify-between gap-2 font-semibold text-[#1F5A43]">
-                      {language === "es"
-                        ? "Actualizaciones por WhatsApp"
-                        : "WhatsApp updates"}
-                      <span className="text-xs font-medium">
-                        {language === "es" ? "Opcional" : "Optional"}
+              {bookingRewardsMember &&
+                appointmentWhatsappPreference !== null && (
+                  <p className="mx-5 mb-4 rounded-xl bg-[#EDF6F0] p-4 text-sm text-[#1F5A43] sm:mx-6">
+                    {appointmentWhatsappPreference
+                      ? language === "es"
+                        ? "Recibirás actualizaciones de tu cita por WhatsApp."
+                        : "You’ll receive appointment updates on WhatsApp."
+                      : language === "es"
+                        ? "Tienes desactivadas las actualizaciones de citas por WhatsApp."
+                        : "WhatsApp appointment updates are turned off."}
+                  </p>
+                )}
+
+              {!noPhone &&
+                normalizedCustomerPhone &&
+                appointmentWhatsappPreference === null && (
+                  <label className="mx-5 mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#B7D1C0] bg-[#EDF6F0] p-4 focus-within:ring-2 focus-within:ring-[#1F5A43] sm:mx-6">
+                    <input
+                      type="checkbox"
+                      checked={
+                        bookingRewardsMember
+                          ? appointmentWhatsappConsent
+                          : whatsappConsent
+                      }
+                      disabled={isSubmitting}
+                      onChange={(event) => {
+                        if (bookingRewardsMember) {
+                          setAppointmentWhatsappConsent(event.target.checked);
+                        } else {
+                          setWhatsappConsent(event.target.checked);
+                        }
+                      }}
+                      className="mt-0.5 h-5 w-5 shrink-0 accent-[#1F5A43]"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-baseline justify-between gap-2 font-semibold text-[#1F5A43]">
+                        {language === "es"
+                          ? "Actualizaciones por WhatsApp"
+                          : "WhatsApp updates"}
+                        <span className="text-xs font-medium">
+                          {language === "es" ? "Opcional" : "Optional"}
+                        </span>
+                      </span>
+                      <span className="mt-1 block text-sm text-neutral-700">
+                        {bookingRewardsMember
+                          ? language === "es"
+                            ? "Quiero recibir confirmaciones, recordatorios, cambios y cancelaciones de esta cita y de mis próximas reservas en línea. Puedes cambiar esta preferencia en TEFF Rewards."
+                            : "I’d like to receive confirmations, reminders, changes, and cancellations for this appointment and future online bookings. You can change this in TEFF Rewards."
+                          : language === "es"
+                            ? "Quiero recibir la confirmación, los recordatorios y los cambios o cancelaciones de esta cita."
+                            : "I’d like to receive confirmation, reminders, and updates about changes or cancellations for this appointment."}
                       </span>
                     </span>
-                    <span className="mt-1 block text-sm text-neutral-700">
-                      {language === "es"
-                        ? "Quiero recibir la confirmación, los recordatorios y los cambios o cancelaciones de esta cita."
-                        : "I’d like to receive confirmation, reminders, and updates about changes or cancellations for this appointment."}
-                    </span>
-                  </span>
-                </label>
-              )}
+                  </label>
+                )}
 
               {/* Add Edit and Confirm Buttons */}
               <div className="mx-5 mb-5 flex flex-col gap-3 sm:mx-6 sm:flex-row">

@@ -4,18 +4,27 @@ import type { Prisma } from "@/generated/prisma/client";
 
 import { loadLoyaltyCustomerSession } from "./session-service";
 import { appendLoyaltyAudit } from "./audit-repository";
+import {
+  getAppointmentWhatsappPreference,
+  saveAppointmentWhatsappPreference,
+} from "./appointment-whatsapp-preference";
 
 export async function updateLoyaltyCustomerPreferences(
   tx: Prisma.TransactionClient,
   input: {
     token: string | null | undefined;
     whatsappConsent: boolean;
+    appointmentWhatsappConsent?: boolean;
     now: Date;
   },
 ) {
-  const { token, whatsappConsent, now } = input;
+  const { token, whatsappConsent, appointmentWhatsappConsent, now } = input;
 
-  if (typeof whatsappConsent !== "boolean") {
+  if (
+    typeof whatsappConsent !== "boolean" ||
+    (appointmentWhatsappConsent !== undefined &&
+      typeof appointmentWhatsappConsent !== "boolean")
+  ) {
     throw new Error("LOYALTY_INVALID_CONSENT");
   }
 
@@ -33,9 +42,22 @@ export async function updateLoyaltyCustomerPreferences(
 
   const { member, program } = session;
 
-  const changed = member.whatsappConsent !== whatsappConsent;
+  const rewardsConsentChanged = member.whatsappConsent !== whatsappConsent;
+  const previousAppointmentConsent = getAppointmentWhatsappPreference(member);
+  const appointmentConsentChanged =
+    appointmentWhatsappConsent !== undefined &&
+    appointmentWhatsappConsent !== previousAppointmentConsent;
 
-  if (changed) {
+  if (appointmentConsentChanged) {
+    await saveAppointmentWhatsappPreference(
+      tx,
+      session,
+      appointmentWhatsappConsent,
+      now,
+    );
+  }
+
+  if (rewardsConsentChanged) {
     await tx.loyaltyMember.update({
       where: {
         id: member.id,
@@ -110,7 +132,9 @@ export async function updateLoyaltyCustomerPreferences(
 
     data: {
       whatsappConsent,
-      changed,
+      appointmentWhatsappConsent:
+        (appointmentWhatsappConsent ?? previousAppointmentConsent) === true,
+      changed: rewardsConsentChanged || appointmentConsentChanged,
       cancelledNotifications,
     },
   };

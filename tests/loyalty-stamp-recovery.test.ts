@@ -1524,6 +1524,8 @@ function createRecoveryMember(
 
     whatsappConsent: false,
     whatsappConsentUpdatedAt: null,
+    appointmentWhatsappPreferencePhone: null,
+    appointmentWhatsappConsentAt: null,
 
     suspendedAt: null,
     suspensionReason: null,
