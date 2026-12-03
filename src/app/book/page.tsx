@@ -267,6 +267,12 @@ export default function BookPage() {
     });
   }, [servicesConfirmed, scheduleStarted, isReviewing]);
 
+  useEffect(() => {
+    if (bookingSuccess) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
+  }, [bookingSuccess]);
+
   // Fetch the services from API
   useEffect(() => {
     async function loadServices() {
