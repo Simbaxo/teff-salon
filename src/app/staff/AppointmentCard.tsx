@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { UserRound } from "lucide-react";
 import type { FinalizedAppointmentItem } from "@/lib/appointments/get-finalized-appointment-items";
 import {
   formatTime,
@@ -24,6 +25,11 @@ type Appointment = {
     id: number;
     name: string;
     phone: string;
+  };
+
+  employee: {
+    id: number;
+    name: string;
   };
 
   appointmentServices: {
@@ -103,6 +109,9 @@ export default function AppointmentCard({
 
   const hasLinkedSale = appointment.saleAppointments.length > 0;
 
+  // Use the appointment's assigned technician, including inactive employees.
+  const assignedTechnicianName = appointment.employee?.name ?? "No disponible";
+
   return (
     <div
       className={
@@ -169,6 +178,18 @@ export default function AppointmentCard({
               )}
             </>
           )}
+
+          <div className="mt-3 flex w-fit max-w-full items-center gap-2 rounded-lg bg-[#F0F4EE] px-3 py-2 text-[#1F5A43]">
+            <UserRound size={16} className="shrink-0" aria-hidden="true" />
+
+            <div className="min-w-0">
+              <p className="text-xs font-medium">Técnica asignada</p>
+
+              <p className="break-words text-sm font-semibold">
+                {assignedTechnicianName}
+              </p>
+            </div>
+          </div>
         </div>
 
         <span
