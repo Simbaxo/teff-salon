@@ -1,6 +1,11 @@
 import { auth } from "@/auth";
 import { canManageStaff } from "@/lib/auth-roles";
 import { prisma } from "@/lib/prisma";
+import { normalizeInternationalPhone } from "@/lib/international-phone";
+import {
+  getCustomerPhoneVariants,
+  matchesCustomerPhone,
+} from "@/lib/customer-phone-matching";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +23,9 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const query = (searchParams.get("q") ?? "").trim().slice(0, 100);
 
+  // Exact matching is used when registering a new customer.
+  const exactPhone = searchParams.get("exactPhone");
+
   const phoneDigits = /^[+\d\s().-]+$/.test(query)
     ? query.replace(/\D/g, "")
     : "";
@@ -28,11 +36,40 @@ export async function GET(request: Request) {
     "Cache-Control": "no-store",
   };
 
-  if (!canSearch) {
+  if (!canSearch && exactPhone === null) {
     return Response.json({ customers: [] }, { headers });
   }
 
   try {
+    if (exactPhone !== null) {
+      const normalizedPhone = normalizeInternationalPhone(exactPhone);
+
+      if (!normalizedPhone) {
+        return Response.json({ customers: [] }, { headers });
+      }
+
+      const candidates = await prisma.customer.findMany({
+        where: {
+          phone: {
+            in: getCustomerPhoneVariants(normalizedPhone),
+          },
+        },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+        },
+        orderBy: { id: "asc" },
+      });
+
+      const customers = candidates.filter((customer) =>
+        matchesCustomerPhone(customer.phone, normalizedPhone),
+      );
+
+      return Response.json({ customers }, { headers });
+    }
+
     const customers = await prisma.customer.findMany({
       where: phoneDigits
         ? {

@@ -8,6 +8,11 @@ import { checkQuickBookingDatabaseAvailability } from "./quick-booking-availabil
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
 import { queueWhatsAppNotification } from "@/lib/whatsapp/queue";
 import { createHash } from "node:crypto";
+import { normalizeInternationalPhone } from "@/lib/international-phone";
+import {
+  getCustomerPhoneVariants,
+  matchesCustomerPhone,
+} from "@/lib/customer-phone-matching";
 import {
   getWhatsAppReminderTime,
   shouldQueueWhatsAppReminder,
@@ -50,7 +55,7 @@ export function getQuickBookingRequestHash(
       : {
           kind: "new" as const,
           name: input.customer.name.trim(),
-          phone: normalizePhoneNumber(input.customer.phone),
+          phone: normalizeInternationalPhone(input.customer.phone),
           email: input.customer.email.trim().toLowerCase(),
         };
 
@@ -276,22 +281,41 @@ export async function createQuickBooking(input: QuickBookingInput) {
           throw new Error("QUICK_BOOKING_CUSTOMER_NOT_FOUND");
         }
       } else {
-        const phone = normalizePhoneNumber(input.customer.phone);
+        const phone = normalizeInternationalPhone(input.customer.phone);
 
         if (!phone) {
           throw new Error("QUICK_BOOKING_INVALID_CUSTOMER");
         }
 
-        // Do not overwrite an existing customer's details.
-        customer = await tx.customer.upsert({
-          where: { phone },
-          create: {
-            name: input.customer.name.trim(),
-            phone,
-            email: input.customer.email.trim() || null,
+        // Recognize existing customers using supported legacy phone formats.
+        const candidates = await tx.customer.findMany({
+          where: {
+            phone: {
+              in: getCustomerPhoneVariants(phone),
+            },
           },
-          update: {},
         });
+
+        const matchingCustomers = candidates.filter((item) =>
+          matchesCustomerPhone(item.phone, phone),
+        );
+
+        // Never guess which profile to use when duplicates already exist.
+        if (matchingCustomers.length > 1) {
+          throw new Error("QUICK_BOOKING_AMBIGUOUS_CUSTOMER");
+        }
+
+        customer =
+          matchingCustomers[0] ??
+          (await tx.customer.upsert({
+            where: { phone },
+            create: {
+              name: input.customer.name.trim(),
+              phone,
+              email: input.customer.email.trim() || null,
+            },
+            update: {},
+          }));
       }
 
       const booking = await tx.booking.create({

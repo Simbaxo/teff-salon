@@ -510,6 +510,38 @@ Known verification limitations:
 - Browser back navigation and forced browser closure have platform limitations.
 - Production activation and deployment remain pending.
 
+### Fix #5 — Staff and Public Booking Improvements
+
+- Added a shared international phone input with country
+  selection, country search, and automatic country detection.
+- Added international phone validation to staff and public booking.
+- Added existing customer suggestions in staff quick booking.
+- Added server-side duplicate customer protection for
+  supported legacy phone formats.
+- Reused the searchable service catalog in staff quick booking.
+- Preserved technician qualification and approval requirements.
+- Redesigned the appointment confirmation dialog for mobile.
+- Standardized confirmation PNG export to 960 pixels wide.
+- Prepared confirmation images before invoking native sharing.
+- Added native Photos-saving workflow and separate PNG download.
+- Corrected offscreen positioning during confirmation image export.
+
+Validation:
+
+- TypeScript and Git diff checks passed.
+- Local staff appointment creation verified.
+- Confirmation PNG rendering verified.
+- All seven public booking regression checks passed.
+
+Remaining verification:
+
+- Native image sharing and Photos saving on iPhone and iPad.
+- Public booking submission with international phone numbers.
+- Additional historical phone formatting variations are not
+  covered by the current duplicate matching logic.
+
+No database schema changes or migrations required.
+
 ## Future Enhancements
 
 These are potential improvements, not claims of implemented functionality:

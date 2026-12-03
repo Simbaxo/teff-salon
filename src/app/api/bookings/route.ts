@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { sendPushNotification } from "@/lib/push";
-import { normalizePhoneNumber } from "@/lib/phone";
+import { normalizeInternationalPhone } from "@/lib/international-phone";
 import { checkSlotAvailability } from "@/lib/booking/check-slot-availability";
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
 import { triggerGoogleCalendarSync } from "@/lib/google-calendar/trigger-sync";
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
 
     const normalizedCustomerPhone =
       typeof customerPhone === "string" && customerPhone.trim() !== ""
-        ? normalizePhoneNumber(customerPhone)
+        ? normalizeInternationalPhone(customerPhone)
         : null;
 
     // Reject invalid phone numbers instead of silently treating

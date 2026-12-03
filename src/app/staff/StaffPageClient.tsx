@@ -189,6 +189,16 @@ export default function StaffPage({
       return;
     }
 
+    if (
+      quickBookingCustomer.kind === "new" &&
+      (!quickBookingCustomer.name.trim() || !quickBookingCustomer.phone.trim())
+    ) {
+      setQuickBookingError(
+        "Ingresa el nombre del cliente y un número de celular válido.",
+      );
+      return;
+    }
+
     if (quickBookingServices.length === 0) {
       setQuickBookingError("Selecciona al menos un servicio.");
       return;

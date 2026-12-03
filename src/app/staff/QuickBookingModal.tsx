@@ -98,6 +98,7 @@ export default function QuickBookingModal({
             <QuickBookingServices
               value={services}
               onChange={onServicesChange}
+              disabled={saving}
             />
           </div>
 
@@ -135,6 +136,8 @@ export default function QuickBookingModal({
                 disabled={
                   saving ||
                   !customer ||
+                  (customer?.kind === "new" &&
+                    (!customer.name.trim() || !customer.phone.trim())) ||
                   services.length === 0 ||
                   services.some((service) => service.employeeId == null) ||
                   !date ||

@@ -2,7 +2,7 @@ import { auth } from "@/auth";
 import { getTeffToday } from "@/lib/datetime";
 import { prisma } from "@/lib/prisma";
 import { getTeffCurrentMinutes } from "@/lib/datetime";
-import { normalizePhoneNumber } from "@/lib/phone";
+import { normalizeInternationalPhone } from "@/lib/international-phone";
 import { isOutsideStaffScheduleHours } from "@/lib/appointments/staff-scheduling";
 import { Prisma } from "@/generated/prisma/client";
 import { triggerGoogleCalendarSync } from "@/lib/google-calendar/trigger-sync";
@@ -319,7 +319,7 @@ export async function POST(request: Request) {
       );
     }
   } else {
-    const normalizedPhone = normalizePhoneNumber(body.customer.phone);
+    const normalizedPhone = normalizeInternationalPhone(body.customer.phone);
 
     if (!normalizedPhone) {
       return Response.json(
@@ -443,6 +443,11 @@ export async function POST(request: Request) {
           QUICK_BOOKING_INVALID_CUSTOMER: {
             status: 400,
             message: "Información del cliente inválida.",
+          },
+          QUICK_BOOKING_AMBIGUOUS_CUSTOMER: {
+            status: 409,
+            message:
+              "Existen varios clientes con este número. Busca y selecciona el perfil correcto antes de continuar.",
           },
           QUICK_BOOKING_CUSTOMER_NOT_FOUND: {
             status: 404,

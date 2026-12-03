@@ -9,6 +9,13 @@ import {
   getTeffDayOfWeek,
   getTeffToday,
 } from "@/lib/datetime";
+import InternationalPhoneInput from "@/components/InternationalPhoneInput";
+import {
+  DEFAULT_PHONE_COUNTRY,
+  parseInternationalPhone,
+  normalizeInternationalPhone,
+} from "@/lib/international-phone";
+import type { CountryCode } from "libphonenumber-js";
 import { checkSlotAvailability } from "@/lib/booking/check-slot-availability";
 
 // Temporary service photos, mapped by database service ID.
@@ -193,7 +200,9 @@ export default function BookPage() {
   const [selectedTime, setSelectedTime] = useState("");
   const [customerName, setCustomerName] = useState("");
   // Colombia is the default because TEFF is located in Medellin
-  const [countryCode, setCountryCode] = useState("+57");
+  const [phoneCountry, setPhoneCountry] = useState<CountryCode>(
+    DEFAULT_PHONE_COUNTRY,
+  );
   const [customerPhone, setCustomerPhone] = useState("");
   const [noPhone, setNoPhone] = useState(false);
 
@@ -644,14 +653,22 @@ export default function BookPage() {
     return result.available;
   });
 
-  // Show the full phone number without duplicating a country code
+  // Validate and format the customer's international phone number.
+  const parsedCustomerPhone = parseInternationalPhone(
+    customerPhone,
+    phoneCountry,
+  );
+
+  const normalizedCustomerPhone = normalizeInternationalPhone(
+    customerPhone,
+    phoneCountry,
+  );
+
   const displayCustomerPhone = noPhone
     ? language === "es"
       ? "Sin teléfono"
       : "No phone"
-    : customerPhone.trim().startsWith("+")
-      ? customerPhone
-      : `${countryCode} ${customerPhone}`;
+    : (parsedCustomerPhone?.formattedNumber ?? customerPhone);
 
   // The scheduling stage begin after add-on are completed
   // or immediately when selected services have no add-ons
@@ -670,13 +687,16 @@ export default function BookPage() {
       setIsSubmitting(true);
       setBookingError("");
 
-      // If the customer typed an international number themselves,
-      // don't add the selected country code a second time.
-      const fullCustomerPhone = noPhone
-        ? ""
-        : customerPhone.trim().startsWith("+")
-          ? customerPhone
-          : `${countryCode}${customerPhone}`;
+      // Submit only a validated international number or an explicit skip.
+      const fullCustomerPhone = noPhone ? "" : normalizedCustomerPhone;
+
+      if (fullCustomerPhone === null) {
+        throw new Error(
+          language === "es"
+            ? "Ingresa un número de teléfono válido."
+            : "Enter a valid phone number.",
+        );
+      }
 
       const response = await fetch("/api/bookings", {
         method: "POST",
@@ -2081,7 +2101,7 @@ export default function BookPage() {
                       />
                     </div>
 
-                    {/* Country code + customer's local phone number */}
+                    {/* Shared international phone input. */}
                     <div>
                       <label
                         htmlFor="booking-customer-phone"
@@ -2092,88 +2112,20 @@ export default function BookPage() {
                           : "Phone / WhatsApp"}
                       </label>
 
-                      <div className="flex min-w-0 gap-2">
-                        <select
-                          value={countryCode}
-                          onChange={(event) =>
-                            setCountryCode(event.target.value)
-                          }
-                          className="w-[116px] shrink-0 rounded-xl border border-neutral-200 bg-white px-2 py-3.5 text-sm text-black outline-none focus:border-[#1F5A43] focus:ring-2 focus:ring-[#1F5A43]/20 sm:w-[180px]"
-                          aria-label={
-                            language === "es"
-                              ? "Código de País"
-                              : "Country Code"
-                          }
-                        >
-                          {/* Colombia remains the default */}
-                          <option value="+57">🇨🇴 Colombia (+57)</option>
-
-                          {/* North America */}
-                          <option value="+1">
-                            🇺🇸🇨🇦 Estados Unidos / Canadá (+1)
-                          </option>
-                          <option value="+52">🇲🇽 México (+52)</option>
-
-                          {/* South America */}
-                          <option value="+54">🇦🇷 Argentina (+54)</option>
-                          <option value="+55">🇧🇷 Brasil (+55)</option>
-                          <option value="+56">🇨🇱 Chile (+56)</option>
-                          <option value="+51">🇵🇪 Perú (+51)</option>
-                          <option value="+593">🇪🇨 Ecuador (+593)</option>
-                          <option value="+58">🇻🇪 Venezuela (+58)</option>
-                          <option value="+591">🇧🇴 Bolivia (+591)</option>
-                          <option value="+595">🇵🇾 Paraguay (+595)</option>
-                          <option value="+598">🇺🇾 Uruguay (+598)</option>
-
-                          {/* Central America and Caribbean */}
-                          <option value="+507">🇵🇦 Panamá (+507)</option>
-                          <option value="+506">🇨🇷 Costa Rica (+506)</option>
-                          <option value="+502">🇬🇹 Guatemala (+502)</option>
-                          <option value="+503">🇸🇻 El Salvador (+503)</option>
-                          <option value="+504">🇭🇳 Honduras (+504)</option>
-                          <option value="+505">🇳🇮 Nicaragua (+505)</option>
-                          <option value="+53">🇨🇺 Cuba (+53)</option>
-                          <option value="+1">
-                            🇩🇴 República Dominicana (+1)
-                          </option>
-
-                          {/* Europe */}
-                          <option value="+34">🇪🇸 España (+34)</option>
-                          <option value="+44">🇬🇧 Reino Unido (+44)</option>
-                          <option value="+33">🇫🇷 Francia (+33)</option>
-                          <option value="+49">🇩🇪 Alemania (+49)</option>
-                          <option value="+39">🇮🇹 Italia (+39)</option>
-                          <option value="+351">🇵🇹 Portugal (+351)</option>
-                          <option value="+31">🇳🇱 Países Bajos (+31)</option>
-                          <option value="+41">🇨🇭 Suiza (+41)</option>
-
-                          {/* Other international destinations */}
-                          <option value="+61">🇦🇺 Australia (+61)</option>
-                          <option value="+64">🇳🇿 Nueva Zelanda (+64)</option>
-                          <option value="+81">🇯🇵 Japón (+81)</option>
-                          <option value="+82">🇰🇷 Corea del Sur (+82)</option>
-                          <option value="+86">🇨🇳 China (+86)</option>
-                          <option value="+971">
-                            🇦🇪 Emiratos Árabes Unidos (+971)
-                          </option>
-                        </select>
-
-                        <input
-                          type="tel"
-                          value={customerPhone}
-                          id="booking-customer-phone"
-                          autoComplete="tel-national"
-                          onChange={(event) =>
-                            setCustomerPhone(event.target.value)
-                          }
-                          placeholder={
-                            language === "es"
-                              ? "Teléfono / WhatsApp"
-                              : "Phone / WhatsApp"
-                          }
-                          className="min-w-0 flex-1 rounded-xl border border-neutral-200 bg-white px-3 py-3.5 text-base text-black outline-none placeholder:text-neutral-400 focus:border-[#1F5A43] focus:ring-2 focus:ring-[#1F5A43]/20"
-                        />
-                      </div>
+                      <InternationalPhoneInput
+                        id="booking-customer-phone"
+                        value={customerPhone}
+                        country={phoneCountry}
+                        language={language}
+                        disabled={isSubmitting}
+                        onCountryChange={setPhoneCountry}
+                        onChange={(value) => {
+                          setCustomerPhone(value);
+                          setNoPhone(false);
+                          setShowSkipPhoneConfirmation(false);
+                          setBookingError("");
+                        }}
+                      />
                     </div>
 
                     <input
@@ -2212,14 +2164,24 @@ export default function BookPage() {
                       return;
                     }
 
+                    if (!normalizedCustomerPhone) {
+                      return;
+                    }
+
                     setNoPhone(false);
                     setShowSkipPhoneConfirmation(false);
                     pendingStageScrollRef.current = true;
                     setIsReviewing(true);
                   }}
-                  disabled={!customerName.trim()}
+                  disabled={
+                    !customerName.trim() ||
+                    (customerPhone.trim() !== "" &&
+                      normalizedCustomerPhone === null)
+                  }
                   className={`mt-6 flex w-full items-center justify-center gap-3 rounded-xl px-6 py-4 font-semibold transition-colors ${
-                    customerName.trim()
+                    customerName.trim() &&
+                    (customerPhone.trim() === "" ||
+                      normalizedCustomerPhone !== null)
                       ? "bg-black text-white hover:bg-neutral-800"
                       : "cursor-not-allowed bg-neutral-200 text-neutral-400"
                   }`}

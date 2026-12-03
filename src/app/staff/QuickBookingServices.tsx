@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Trash2, Clock } from "lucide-react";
+import StaffServicePicker from "./StaffServicePicker";
+import { getStaffServiceCategory } from "@/lib/services/staff-category-style";
 
 export type QuickBookingServiceSelection = {
   serviceId: number;
@@ -25,44 +28,18 @@ type CatalogEmployee = {
 type Props = {
   value: QuickBookingServiceSelection[];
   onChange: (services: QuickBookingServiceSelection[]) => void;
+  disabled?: boolean;
 };
 
-const SERVICE_CATEGORIES = [
-  {
-    id: "NAILS",
-    label: "Uñas",
-    emoji: "💅",
-    color: "bg-pink-100 text-pink-800",
-  },
-  {
-    id: "LASHES",
-    label: "Pestañas",
-    emoji: "👁️",
-    color: "bg-purple-100 text-purple-800",
-  },
-  {
-    id: "BROWS",
-    label: "Cejas y Depilación",
-    emoji: "✨",
-    color: "bg-amber-100 text-amber-900",
-  },
-  {
-    id: "ESTHETICS",
-    label: "Estética",
-    emoji: "🌿",
-    color: "bg-green-100 text-green-800",
-  },
-] as const;
-
 function formatMoney(amount: number) {
-  return new Intl.NumberFormat("es-CO", {
-    style: "currency",
-    currency: "COP",
-    maximumFractionDigits: 0,
-  }).format(amount);
+  return `$${amount.toLocaleString("es-CO")}`;
 }
 
-export default function QuickBookingServices({ value, onChange }: Props) {
+export default function QuickBookingServices({
+  value,
+  onChange,
+  disabled = false,
+}: Props) {
   const [services, setServices] = useState<CatalogService[]>([]);
   const [employees, setEmployees] = useState<CatalogEmployee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,67 +89,53 @@ export default function QuickBookingServices({ value, onChange }: Props) {
     return () => controller.abort();
   }, []);
 
-  const orderedServices = [...services].sort((a, b) => {
-    const indexA = SERVICE_CATEGORIES.findIndex(
-      (category) => category.id === a.category,
-    );
+  // Only offer services with qualified technicians.
+  const bookableServices = services.filter(
+    (service) => service.qualifiedEmployeeIds.length > 0,
+  );
 
-    const indexB = SERVICE_CATEGORIES.findIndex(
-      (category) => category.id === b.category,
-    );
-
-    const orderA = indexA === -1 ? 999 : indexA;
-    const orderB = indexB === -1 ? 999 : indexB;
-
-    return orderA - orderB || a.nameEs.localeCompare(b.nameEs, "es");
-  });
-
-  function addService() {
-    const selectedIds = new Set(value.map((item) => item.serviceId));
-
-    const available = orderedServices.find(
-      (service) =>
-        service.qualifiedEmployeeIds.length > 0 && !selectedIds.has(service.id),
-    );
-
-    if (!available) return;
+  function addService(service: CatalogService) {
+    if (
+      disabled ||
+      service.qualifiedEmployeeIds.length === 0 ||
+      value.some((item) => item.serviceId === service.id)
+    ) {
+      return;
+    }
 
     onChange([
       ...value,
       {
-        serviceId: available.id,
+        serviceId: service.id,
         employeeId: null,
       },
     ]);
   }
 
-  function updateService(index: number, serviceId: number) {
+  function updateEmployee(serviceId: number, employeeId: number | null) {
+    if (disabled) return;
+
+    const service = services.find((item) => item.id === serviceId);
+
     if (
-      value.some(
-        (item, itemIndex) =>
-          itemIndex !== index && item.serviceId === serviceId,
-      )
+      !service ||
+      (employeeId !== null &&
+        !service.qualifiedEmployeeIds.includes(employeeId))
     ) {
       return;
     }
 
     onChange(
-      value.map((item, itemIndex) =>
-        itemIndex === index ? { serviceId, employeeId: null } : item,
+      value.map((item) =>
+        item.serviceId === serviceId ? { ...item, employeeId } : item,
       ),
     );
   }
 
-  function updateEmployee(index: number, employeeId: number | null) {
-    onChange(
-      value.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, employeeId } : item,
-      ),
-    );
-  }
+  function removeService(serviceId: number) {
+    if (disabled) return;
 
-  function removeService(index: number) {
-    onChange(value.filter((_, itemIndex) => itemIndex !== index));
+    onChange(value.filter((item) => item.serviceId !== serviceId));
   }
 
   const selectedServices = value
@@ -189,15 +152,13 @@ export default function QuickBookingServices({ value, onChange }: Props) {
     0,
   );
 
-  const canAddAnother = services.some(
-    (service) =>
-      service.qualifiedEmployeeIds.length > 0 &&
-      !value.some((item) => item.serviceId === service.id),
+  const canAddAnother = bookableServices.some(
+    (service) => !value.some((item) => item.serviceId === service.id),
   );
 
   if (loading) {
     return (
-      <p className="text-sm text-neutral-600">
+      <p role="status" className="text-sm text-neutral-600">
         Cargando servicios y técnicas...
       </p>
     );
@@ -212,147 +173,111 @@ export default function QuickBookingServices({ value, onChange }: Props) {
   }
 
   return (
-    <section className="space-y-4">
-      {value.map((selection, index) => {
-        const selectedService = services.find(
-          (service) => service.id === selection.serviceId,
+    <section className="min-w-0 space-y-3">
+      {value.length === 0 && (
+        <p className="rounded-xl border border-dashed border-neutral-300 p-4 text-center text-sm text-neutral-500">
+          Agrega los servicios que desea realizar el cliente.
+        </p>
+      )}
+
+      {value.map((selection) => {
+        const service = services.find(
+          (item) => item.id === selection.serviceId,
         );
 
-        const qualifiedEmployees = employees.filter((employee) =>
-          selectedService?.qualifiedEmployeeIds.includes(employee.id),
-        );
-
-        const selectedCategory = SERVICE_CATEGORIES.find(
-          (category) => category.id === selectedService?.category,
-        );
-
-        const categoryCardColor = {
-          NAILS: "border-pink-300 bg-pink-50",
-          LASHES: "border-purple-300 bg-purple-50",
-          BROWS: "border-amber-300 bg-amber-50",
-          ESTHETICS: "border-green-300 bg-green-50",
-        } as const;
-
-        const cardColor =
-          categoryCardColor[
-            selectedService?.category as keyof typeof categoryCardColor
-          ] ?? "border-neutral-200 bg-neutral-50";
-
-        return (
-          <div
-            key={index}
-            className={`space-y-3 rounded-xl border p-4 ${cardColor}`}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h4 className="font-semibold text-black">Servicio {index + 1}</h4>
+        if (!service) {
+          return (
+            <div
+              key={selection.serviceId}
+              className="rounded-xl border border-amber-200 bg-amber-50 p-4"
+            >
+              <p className="text-sm text-amber-800">
+                Este servicio ya no está disponible.
+              </p>
 
               <button
                 type="button"
-                onClick={() => removeService(index)}
-                className="text-sm font-semibold text-red-700"
+                disabled={disabled}
+                onClick={() => removeService(selection.serviceId)}
+                className="mt-2 text-sm font-semibold text-red-700"
               >
-                Eliminar
+                Quitar servicio
+              </button>
+            </div>
+          );
+        }
+
+        const category = getStaffServiceCategory(service.category);
+
+        const qualifiedEmployees = employees.filter((employee) =>
+          service.qualifiedEmployeeIds.includes(employee.id),
+        );
+
+        const hasValidEmployee = qualifiedEmployees.some(
+          (employee) => employee.id === selection.employeeId,
+        );
+
+        return (
+          <article
+            key={selection.serviceId}
+            className="min-w-0 rounded-xl border border-neutral-200 bg-white p-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                {category && (
+                  <span
+                    className={`inline-flex rounded-md px-2.5 py-1 text-xs font-semibold ${category.badgeColor}`}
+                  >
+                    {category.emoji} {category.label}
+                  </span>
+                )}
+
+                <h4 className="mt-2 break-words font-bold text-black">
+                  {service.nameEs}
+                </h4>
+
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="text-sm font-semibold text-[#1F5A43]">
+                    {formatMoney(service.price)}
+                  </span>
+
+                  <span className="inline-flex items-center gap-1 text-xs text-neutral-500">
+                    <Clock size={14} />
+                    {service.estimatedDuration} min
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => removeService(selection.serviceId)}
+                aria-label={`Quitar ${service.nameEs}`}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-neutral-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+              >
+                <Trash2 size={18} />
               </button>
             </div>
 
-            <div>
+            <div className="mt-4">
               <label
-                htmlFor={`quick-service-${index}`}
-                className="block text-sm font-medium text-black"
+                htmlFor={`quick-employee-${selection.serviceId}`}
+                className="block text-xs font-medium text-neutral-500"
               >
-                Servicio
+                Técnica responsable
               </label>
 
               <select
-                id={`quick-service-${index}`}
-                value={selection.serviceId}
-                onChange={(event) =>
-                  updateService(index, Number(event.target.value))
-                }
-                className="mt-2 min-h-12 w-full rounded-xl border border-neutral-300 bg-white px-3 text-base text-black"
-              >
-                {SERVICE_CATEGORIES.map((category) => {
-                  const categoryServices = orderedServices.filter(
-                    (service) =>
-                      service.category === category.id &&
-                      service.qualifiedEmployeeIds.length > 0 &&
-                      (service.id === selection.serviceId ||
-                        !value.some((item) => item.serviceId === service.id)),
-                  );
-
-                  if (categoryServices.length === 0) return null;
-
-                  return (
-                    <optgroup
-                      key={category.id}
-                      label={`${category.emoji} ${category.label}`}
-                    >
-                      {categoryServices.map((service) => (
-                        <option key={service.id} value={service.id}>
-                          {service.nameEs}
-                        </option>
-                      ))}
-                    </optgroup>
-                  );
-                })}
-
-                {orderedServices
-                  .filter(
-                    (service) =>
-                      !SERVICE_CATEGORIES.some(
-                        (category) => category.id === service.category,
-                      ) &&
-                      service.qualifiedEmployeeIds.length > 0 &&
-                      (service.id === selection.serviceId ||
-                        !value.some((item) => item.serviceId === service.id)),
-                  )
-                  .map((service) => (
-                    <option key={service.id} value={service.id}>
-                      {service.nameEs}
-                    </option>
-                  ))}
-                {selectedService && (
-                  <div className="mt-3">
-                    {SERVICE_CATEGORIES.filter(
-                      (category) => category.id === selectedService.category,
-                    ).map((category) => (
-                      <span
-                        key={category.id}
-                        className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-semibold ${category.color}`}
-                      >
-                        {category.emoji} {category.label}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </select>
-
-              {selectedService && (
-                <p className="mt-2 text-sm text-neutral-600">
-                  {formatMoney(selectedService.price)} ·{" "}
-                  {selectedService.estimatedDuration} min
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor={`quick-employee-${index}`}
-                className="block text-sm font-medium text-black"
-              >
-                Técnica
-              </label>
-
-              <select
-                id={`quick-employee-${index}`}
-                value={selection.employeeId ?? ""}
+                id={`quick-employee-${selection.serviceId}`}
+                value={hasValidEmployee ? (selection.employeeId ?? "") : ""}
+                disabled={disabled || qualifiedEmployees.length === 0}
                 onChange={(event) =>
                   updateEmployee(
-                    index,
+                    selection.serviceId,
                     event.target.value ? Number(event.target.value) : null,
                   )
                 }
-                className="mt-2 min-h-12 w-full rounded-xl border border-neutral-300 bg-white px-3 text-base text-black"
+                className="mt-2 min-h-12 w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-3 text-base text-black disabled:opacity-50"
               >
                 <option value="">Seleccionar técnica</option>
 
@@ -362,38 +287,52 @@ export default function QuickBookingServices({ value, onChange }: Props) {
                   </option>
                 ))}
               </select>
+
+              {!hasValidEmployee && qualifiedEmployees.length > 0 && (
+                <p className="mt-1 text-xs text-neutral-500">
+                  Selecciona una técnica habilitada.
+                </p>
+              )}
+
+              {qualifiedEmployees.length === 0 && (
+                <p className="mt-2 text-xs text-red-700">
+                  No hay técnicas habilitadas para este servicio.
+                </p>
+              )}
             </div>
 
-            {selectedService?.requiresApproval && (
-              <p className="text-sm text-amber-700">
+            {service.requiresApproval && (
+              <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
                 Este servicio requiere aprobación.
               </p>
             )}
-          </div>
+          </article>
         );
       })}
 
-      <button
-        type="button"
-        onClick={addService}
-        disabled={!canAddAnother}
-        className="min-h-12 w-full rounded-xl border border-[#1F5A43] bg-white px-4 py-3 text-sm font-semibold text-[#1F5A43] hover:bg-neutral-50 disabled:opacity-50"
-      >
-        + Agregar servicio
-      </button>
+      <StaffServicePicker
+        services={bookableServices}
+        selectedServiceIds={value.map((item) => item.serviceId)}
+        onSelect={addService}
+        disabled={disabled || !canAddAnother}
+      />
 
       {value.length > 0 && (
-        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+        <div className="space-y-3 rounded-xl border border-[#D6DDCF] bg-[#F0F4EE] p-4">
           <p className="font-semibold text-black">Resumen de servicios</p>
 
-          <div className="mt-3 flex justify-between text-sm">
+          <div className="flex justify-between gap-3 text-sm">
             <span className="text-neutral-600">Duración estimada</span>
-            <span className="font-medium">{totalDuration} min</span>
+
+            <span className="font-semibold text-black">
+              {totalDuration} min
+            </span>
           </div>
 
-          <div className="mt-2 flex justify-between">
-            <span className="font-semibold">Total estimado</span>
-            <span className="font-bold text-[#1F5A43]">
+          <div className="flex items-center justify-between gap-3 border-t border-[#D6DDCF] pt-3">
+            <span className="font-semibold text-black">Total estimado</span>
+
+            <span className="text-xl font-bold text-[#1F5A43]">
               {formatMoney(totalPrice)}
             </span>
           </div>
