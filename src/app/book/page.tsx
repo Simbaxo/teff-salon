@@ -1568,25 +1568,6 @@ export default function BookPage() {
                       </span>
                     </div>
 
-                    {!noPhone && normalizedCustomerPhone && (
-                      <label className="mb-4 flex items-start gap-3 text-sm text-neutral-700">
-                        <input
-                          type="checkbox"
-                          checked={whatsappConsent}
-                          disabled={isSubmitting}
-                          onChange={(event) =>
-                            setWhatsappConsent(event.target.checked)
-                          }
-                          className="mt-0.5 h-4 w-4 shrink-0 accent-[#1F5A43]"
-                        />
-                        <span>
-                          {language === "es"
-                            ? "Quiero recibir por WhatsApp la confirmación, los recordatorios y los cambios o cancelaciones de esta reserva."
-                            : "I’d like to receive confirmation, reminders, and updates about changes or cancellations for this booking via WhatsApp."}
-                        </span>
-                      </label>
-                    )}
-
                     {/* Edit services */}
                     <button
                       type="button"
@@ -2140,9 +2121,13 @@ export default function BookPage() {
                         country={phoneCountry}
                         language={language}
                         disabled={isSubmitting}
-                        onCountryChange={setPhoneCountry}
+                        onCountryChange={(country) => {
+                          setPhoneCountry(country);
+                          setWhatsappConsent(false);
+                        }}
                         onChange={(value) => {
                           setCustomerPhone(value);
+                          setWhatsappConsent(false);
                           setNoPhone(false);
                           setShowSkipPhoneConfirmation(false);
                           setBookingError("");
@@ -2497,6 +2482,35 @@ export default function BookPage() {
                   </div>
                 </div>
               </div>
+
+              {!noPhone && normalizedCustomerPhone && (
+                <label className="mx-5 mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#B7D1C0] bg-[#EDF6F0] p-4 focus-within:ring-2 focus-within:ring-[#1F5A43] sm:mx-6">
+                  <input
+                    type="checkbox"
+                    checked={whatsappConsent}
+                    disabled={isSubmitting}
+                    onChange={(event) =>
+                      setWhatsappConsent(event.target.checked)
+                    }
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#1F5A43]"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-baseline justify-between gap-2 font-semibold text-[#1F5A43]">
+                      {language === "es"
+                        ? "Actualizaciones por WhatsApp"
+                        : "WhatsApp updates"}
+                      <span className="text-xs font-medium">
+                        {language === "es" ? "Opcional" : "Optional"}
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-sm text-neutral-700">
+                      {language === "es"
+                        ? "Quiero recibir la confirmación, los recordatorios y los cambios o cancelaciones de esta cita."
+                        : "I’d like to receive confirmation, reminders, and updates about changes or cancellations for this appointment."}
+                    </span>
+                  </span>
+                </label>
+              )}
 
               {/* Add Edit and Confirm Buttons */}
               <div className="mx-5 mb-5 flex flex-col gap-3 sm:mx-6 sm:flex-row">
