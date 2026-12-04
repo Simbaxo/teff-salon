@@ -1,16 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
-
 import { prisma } from "@/lib/prisma";
-
-import {
-  getLoyaltyNotificationDeliveryMode,
-  isLocalLoyaltyNotificationDeliveryAllowed,
-} from "@/lib/loyalty/notification-delivery-config";
-
+import { getLoyaltyNotificationDeliveryMode } from "@/lib/loyalty/notification-delivery-config";
 import { runLoyaltyNotificationDeliveryWorker } from "@/lib/loyalty/notification-delivery-worker";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -63,29 +58,13 @@ export async function GET(request: Request) {
     );
   }
 
-  // Production delivery is not supported yet.
-
-  if (
-    process.env.NODE_ENV !== "test" ||
-    !isLocalLoyaltyNotificationDeliveryAllowed()
-  ) {
-    return Response.json(
-      {
-        status: "unavailable",
-        reason: "DELIVERY_NOT_ENABLED",
-        sent: 0,
-      },
-      {
-        status: 503,
-        headers,
-      },
-    );
-  }
+  // The delivery mode resolver and worker independently
+  // enforce local-test and production execution safeguards.
 
   try {
     const mode = getLoyaltyNotificationDeliveryMode();
 
-    if (mode !== "local-test") {
+    if (mode === "disabled") {
       return Response.json(
         {
           status: "disabled",
@@ -101,19 +80,21 @@ export async function GET(request: Request) {
 
     const result = await runLoyaltyNotificationDeliveryWorker(prisma);
 
-    const { sent: simulatedAccepted, ...statistics } = result;
+    const { sent, accepted, ...statistics } = result;
 
     return Response.json(
       {
         ...statistics,
 
-        mode: "local-test",
+        mode,
 
-        simulatedAccepted,
+        // Simulated outcomes must never count as real acceptance.
+        simulatedAccepted: mode === "local-test" ? sent : 0,
 
-        // Never report simulated provider
-        // acceptance as real message delivery.
+        // WAIA acceptance is not confirmation of delivery.
+        accepted: mode === "waia" ? accepted : 0,
 
+        // Actual sending is confirmed asynchronously by receipts.
         sent: 0,
       },
       {

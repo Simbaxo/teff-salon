@@ -112,6 +112,7 @@ export async function loadOwnerNotificationDirectory(
   const statusCounts: Record<LoyaltyNotificationStatus, number> = {
     PENDING: 0,
     PROCESSING: 0,
+    ACCEPTED: 0,
     SENT: 0,
     DELIVERED: 0,
     READ: 0,
@@ -152,6 +153,8 @@ export async function loadOwnerNotificationDirectory(
     pending: statusCounts.PENDING,
 
     processing: statusCounts.PROCESSING,
+
+    accepted: statusCounts.ACCEPTED,
 
     sent: statusCounts.SENT,
 
@@ -273,6 +276,7 @@ export async function loadOwnerNotificationDirectory(
       lastError: true,
       cancellationReason: true,
 
+      acceptedAt: true,
       sentAt: true,
       deliveredAt: true,
       readAt: true,

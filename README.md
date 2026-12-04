@@ -285,8 +285,123 @@ Implementation: `src/lib/google-reviews/`
 
 **Verification:** All nine targeted reminder assertions passed,
 and the complete local cron endpoint returned HTTP 200.
-Production activation and live WhatsApp marketing delivery
-remain pending.
+
+#### TEFF Rewards WhatsApp delivery
+
+Implemented December 4, 2026. Planned customer launch:
+January 2, 2027.
+
+Rewards notifications use WAIA Connect through the existing
+WhatsApp connection and authenticated webhook.
+
+Supported WhatsApp notifications:
+
+| Event                      | Approved WAIA template               |
+| -------------------------- | ------------------------------------ |
+| Member welcome             | `teff_rewards_bienvenida`            |
+| Milestone reward unlocked  | `teff_rewards_recompensa_disponible` |
+| Reward expiration reminder | `teff_rewards_recompensa_por_vencer` |
+| Stamp inactivity reminder  | `teff_rewards_sellos_por_vencer`     |
+
+All four templates are approved by Meta in `es_CO` and
+classified as MARKETING.
+
+Stamp-earned notifications and one-day reward expiration
+reminders remain digital-card-only.
+
+##### Consent and eligibility
+
+- Rewards WhatsApp consent is independent of appointment
+  WhatsApp consent and OTP authentication.
+- Membership enrollment and authentication do not automatically
+  authorize Rewards WhatsApp messages.
+- Delivery requires an active program, eligible membership,
+  verified phone and explicit Rewards WhatsApp consent.
+- Eligibility is checked before claiming and immediately
+  before submitting a message to WAIA.
+- Withdrawal of consent cancels unsent notifications while
+  preserving previously accepted delivery history.
+- Issued reward terms are used for template parameters.
+- Fixed-template reward terms must match the actual issued
+  benefit before delivery.
+
+##### Delivery and reliability
+
+- Cron endpoint: `/api/cron/loyalty-notifications`.
+- Scheduled every five minutes.
+- Maximum five candidates per execution.
+- Cooperative 30-second execution budget.
+- Vercel function duration limit of 60 seconds.
+- Maximum three delivery attempts.
+- Safe retry delays of one and five minutes.
+- Deterministic WAIA idempotency keys.
+- Atomic queue claims prevent concurrent duplicate processing.
+- Uncertain provider outcomes are not automatically retried.
+- Interrupted claims are recovered without automatic resending.
+- Existing appointment and OTP delivery remain independent.
+
+##### Provider status tracking
+
+Notification lifecycle:
+
+`PENDING → PROCESSING → ACCEPTED → SENT → DELIVERED → READ`
+
+Notifications may also become `FAILED` or `CANCELLED`.
+
+Provider acceptance is recorded separately from actual sending
+and delivery. WAIA status receipts are handled through
+`/api/webhooks/waia`.
+
+Duplicate and older receipts cannot regress notification status.
+Provider failures and held messages are retained for review.
+
+The Owner notification dashboard includes acceptance statistics,
+processing details and provider delivery diagnostics.
+
+##### Activation controls
+
+| Environment variable                       | Pre-launch value |
+| ------------------------------------------ | ---------------- |
+| `TEFF_LOYALTY_AUTH_ENABLED`                | `false`          |
+| `TEFF_LOYALTY_REMINDERS_ENABLED`           | `false`          |
+| `TEFF_LOYALTY_NOTIFICATION_WORKER_ENABLED` | `false`          |
+| `TEFF_LOYALTY_WHATSAPP_SEND_ENABLED`       | `false`          |
+| `TEFF_LOYALTY_NOTIFICATION_DELIVERY_MODE`  | `disabled`       |
+
+Supported delivery modes:
+
+- `disabled`: No notification delivery.
+- `local-test`: Simulated delivery against the isolated local
+  PostgreSQL history test database.
+- `waia`: Explicitly authorized Vercel production delivery.
+
+Production delivery requires the approved production database
+endpoint, valid WAIA configuration and all applicable
+enablement flags.
+
+Do not enable public enrollment or live Rewards communications
+until the launch is explicitly authorized.
+
+##### Verification
+
+Completed December 4, 2026:
+
+- Ten WAIA template mapping assertions passed.
+- Seven local delivery worker scenarios passed.
+- Mocked WAIA provider contract and safety test passed.
+- Six local provider acceptance and receipt scenarios passed.
+- Local Prisma migrations applied successfully.
+- One authorized welcome message was accepted by WAIA and
+  successfully received on the owner's personal WhatsApp.
+
+Synthetic fixtures were removed and original local settings
+and consent were restored.
+
+The complete production queue-to-webhook lifecycle, simultaneous
+worker stress testing and remaining live template deliveries
+have not yet been verified.
+
+Production activation remains pending.
 
 ## Branding and User Experience
 
@@ -406,7 +521,7 @@ Prisma configuration: `prisma7.config.ts`
 
 Migration directory: `prisma/migrations/`
 
-The repository contained 51 migration directories at the November 2026 documentation review.
+The repository contains 63 migration directories as of the December 4, 2026 Rewards WhatsApp delivery milestone.
 
 Do not apply migrations, reset databases, run seeds or clean records without explicitly verifying the target environment and intended changes.
 
@@ -428,6 +543,11 @@ Key names include:
 - `TEFF_GOOGLE_CALENDAR_*`
 - `TEFF_GOOGLE_REVIEWS_*`
 - `TEFF_WHATSAPP_*`
+- `TEFF_LOYALTY_AUTH_ENABLED`
+- `TEFF_LOYALTY_REMINDERS_ENABLED`
+- `TEFF_LOYALTY_NOTIFICATION_WORKER_ENABLED`
+- `TEFF_LOYALTY_NOTIFICATION_DELIVERY_MODE`
+- `TEFF_LOYALTY_WHATSAPP_SEND_ENABLED`
 - `WAIA_*`
 - Vercel Blob storage tokens
 

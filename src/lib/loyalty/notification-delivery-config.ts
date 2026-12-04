@@ -10,10 +10,16 @@ export const LOYALTY_WHATSAPP_TEMPLATE_TYPES = [
 export type LoyaltyWhatsAppTemplateType =
   (typeof LOYALTY_WHATSAPP_TEMPLATE_TYPES)[number];
 
-export type LoyaltyNotificationDeliveryMode = "disabled" | "local-test";
+export type LoyaltyNotificationDeliveryMode =
+  | "disabled"
+  | "local-test"
+  | "waia";
 
 export const LOYALTY_NOTIFICATION_DELIVERY_LIMITS = {
-  batchSize: 20,
+  batchSize: 5,
+
+  // Stop claiming new notifications before the function times out.
+  executionBudgetMs: 30_000,
 
   maxAttempts: 3,
 
@@ -40,10 +46,49 @@ export function getLoyaltyNotificationDeliveryMode(): LoyaltyNotificationDeliver
     return "local-test";
   }
 
-  // Real provider delivery is deliberately
-  // unavailable until production readiness.
+  if (mode === "waia") {
+    if (!isWaiaLoyaltyNotificationDeliveryAllowed()) {
+      throw new Error("LOYALTY_UNSAFE_WAIA_NOTIFICATION_DELIVERY");
+    }
+
+    return "waia";
+  }
 
   throw new Error("LOYALTY_NOTIFICATION_DELIVERY_NOT_CONFIGURED");
+}
+
+// Live Rewards delivery is restricted to explicitly enabled
+// Vercel production deployments.
+export function isWaiaLoyaltyNotificationDeliveryAllowed(): boolean {
+  return (
+    process.env.TEFF_LOYALTY_NOTIFICATION_DELIVERY_MODE === "waia" &&
+    process.env.TEFF_LOYALTY_WHATSAPP_SEND_ENABLED === "true" &&
+    process.env.TEFF_LOYALTY_NOTIFICATION_WORKER_ENABLED === "true" &&
+    process.env.NODE_ENV === "production" &&
+    process.env.VERCEL === "1" &&
+    process.env.VERCEL_ENV === "production" &&
+    process.env.VERCEL_TARGET_ENV === "production"
+  );
+}
+
+// Prevent live Rewards delivery against an unintended database.
+export function isWaiaLoyaltyDatabaseAllowed(): boolean {
+  try {
+    const url = new URL(process.env.DATABASE_URL ?? "");
+
+    const expectedHost =
+      "ep-misty-bird-ax2o1u0v-pooler.c-4.us-east-2.aws.neon.tech";
+
+    return (
+      url.protocol === "postgresql:" &&
+      url.hostname === expectedHost &&
+      (url.port === "" || url.port === "5432") &&
+      url.pathname === "/neondb" &&
+      url.searchParams.get("sslmode") === "require"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function isLocalLoyaltyNotificationDeliveryAllowed(): boolean {

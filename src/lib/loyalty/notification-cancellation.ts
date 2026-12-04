@@ -35,8 +35,8 @@ function isValidId(value: number): boolean {
 // The caller must hold the appropriate program
 // and membership locks.
 //
-// Already delivered or read notifications are
-// preserved as historical customer communications.
+// Notifications already accepted by the provider,
+// sent, delivered or read are preserved as history.
 
 export async function cancelObsoleteLoyaltyNotification(
   tx: Prisma.TransactionClient,
@@ -67,6 +67,7 @@ export async function cancelObsoleteLoyaltyNotification(
 
       cancelledAt: null,
 
+      acceptedAt: null,
       sentAt: null,
       deliveredAt: null,
       readAt: null,

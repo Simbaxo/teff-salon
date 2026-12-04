@@ -1,6 +1,7 @@
 import type { WhatsAppNotificationStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isAuthorizedWaiaWebhook } from "@/lib/whatsapp/waia-webhook-auth";
+import { recordLoyaltyWaiaReceipt } from "@/lib/loyalty/notification-waia-receipts";
 
 export const runtime = "nodejs";
 
@@ -122,16 +123,44 @@ export async function POST(request: Request) {
       },
     });
 
-    // A fresh receipt can arrive before the sending worker saves the provider ID.
-    if (updated.count === 0 && Math.abs(Date.now() - eventTime) < 60_000) {
-      const existing = await prisma.whatsAppNotification.findUnique({
-        where: { providerMessageId },
-        select: { id: true },
-      });
+    // Preserve the existing appointment notification pipeline.
+    if (updated.count > 0) {
+      return new Response(null, { status: 204, headers });
+    }
 
-      if (!existing) {
-        return new Response(null, { status: 503, headers });
-      }
+    // A duplicate or out-of-order appointment receipt may
+    // match an existing notification without changing its status.
+    const existing = await prisma.whatsAppNotification.findUnique({
+      where: { providerMessageId },
+      select: { id: true },
+    });
+
+    if (existing) {
+      return new Response(null, { status: 204, headers });
+    }
+
+    // Route unmatched appointment receipts to TEFF Rewards.
+    const loyaltyReceipt = await recordLoyaltyWaiaReceipt(prisma, {
+      providerMessageId,
+      status: data.status,
+      occurredAt,
+    });
+
+    if (loyaltyReceipt.matched) {
+      return new Response(null, { status: 204, headers });
+    }
+
+    // Allow the first WAIA retry to reconcile early receipts.
+    // Older unmatched events are acknowledged to avoid
+    // exhausting webhook retries for untracked messages.
+    const receiptAgeMs = Date.now() - occurredAt.getTime();
+
+    if (
+      (Number.isFinite(eventTime) || Number.isFinite(receiptTime)) &&
+      receiptAgeMs >= -60_000 &&
+      receiptAgeMs < 120_000
+    ) {
+      return new Response(null, { status: 503, headers });
     }
 
     return new Response(null, { status: 204, headers });

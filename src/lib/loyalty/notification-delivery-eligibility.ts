@@ -3,23 +3,17 @@ import type {
   LoyaltyNotification,
   LoyaltyProgram,
 } from "@/generated/prisma/client";
-
 import { loadLoyaltyMemberByCustomerId } from "./member-repository";
-
 import { resolveLoyaltyNotificationChannels } from "./notification-policy";
-
 import { loadLoyaltyMemberBalance } from "./member-balance";
-
 import { isLoyaltyWhatsAppTemplateType } from "./notification-delivery-config";
-
 import {
   getLoyaltyReminderEventKey,
   isLoyaltyReminderDue,
 } from "./notification-reminder-timing";
-
 import type { LoyaltyNotificationCancellationReason } from "./notification-cancellation";
-
 import type { LoyaltyProgramConfig } from "./types";
+import type { LoyaltyWaiaTemplateInput } from "./notification-waia-templates";
 
 type DeliveryEligibilityInput = {
   program: LoyaltyProgramConfig;
@@ -31,6 +25,7 @@ type DeliveryEligibilityResult =
   | {
       eligible: true;
       recipientPhone: string;
+      templateInput: LoyaltyWaiaTemplateInput;
     }
   | {
       eligible: false;
@@ -138,6 +133,9 @@ export async function verifyLoyaltyNotificationDelivery(
     return {
       eligible: true,
       recipientPhone: customerPhone,
+      templateInput: {
+        type: "WELCOME",
+      },
     };
   }
 
@@ -194,9 +192,30 @@ export async function verifyLoyaltyNotificationDelivery(
       }
     }
 
+    // Use the immutable terms of the issued reward.
+    const rewardTerms = {
+      discountPercent: reward.discountPercent,
+      maximumDiscount: reward.maximumDiscount,
+      minimumPurchase: reward.minimumPurchase,
+      expiresAt: reward.expiresAt,
+    };
+
     return {
       eligible: true,
       recipientPhone: customerPhone,
+      templateInput:
+        notification.type === "REWARD_UNLOCKED"
+          ? {
+              type: "REWARD_UNLOCKED",
+              reward: {
+                ...rewardTerms,
+                requiredStamps: reward.requiredStamps,
+              },
+            }
+          : {
+              type: "REWARD_EXPIRING_7_DAYS",
+              reward: rewardTerms,
+            },
     };
   }
 
@@ -239,6 +258,10 @@ export async function verifyLoyaltyNotificationDelivery(
     return {
       eligible: true,
       recipientPhone: customerPhone,
+      templateInput: {
+        type: "STAMPS_EXPIRING_30_DAYS",
+        expiresAt: stampExpirationAt,
+      },
     };
   }
 

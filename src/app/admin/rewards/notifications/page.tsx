@@ -190,6 +190,11 @@ export default async function OwnerNotificationsPage({ searchParams }: Props) {
       color: "text-blue-700",
     },
     {
+      label: "Aceptadas",
+      value: statistics.accepted,
+      color: "text-indigo-700",
+    },
+    {
       label: "Enviadas",
       value: statistics.sent,
       color: "text-blue-700",
@@ -361,7 +366,7 @@ export default async function OwnerNotificationsPage({ searchParams }: Props) {
         <section className="space-y-3">
           <h2 className="text-xl font-semibold">Resumen de comunicaciones</h2>
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {metrics.map((metric) => (
               <article
                 key={metric.label}
@@ -438,7 +443,8 @@ export default async function OwnerNotificationsPage({ searchParams }: Props) {
 
                 <p className="text-xs text-neutral-500">
                   {breakdown.DELIVERED + breakdown.READ} entregadas ·{" "}
-                  {breakdown.PENDING} pendientes · {breakdown.FAILED} fallidas
+                  {breakdown.ACCEPTED} aceptadas · {breakdown.PENDING}{" "}
+                  pendientes · {breakdown.FAILED} fallidas
                 </p>
               </div>
             );
@@ -662,6 +668,10 @@ export default async function OwnerNotificationsPage({ searchParams }: Props) {
                       {
                         label: "Próximo intento",
                         value: formatDate(item.nextAttemptAt),
+                      },
+                      {
+                        label: "Aceptada por el proveedor",
+                        value: formatDate(item.acceptedAt),
                       },
                       {
                         label: "Enviada",

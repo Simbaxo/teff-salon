@@ -21,6 +21,7 @@ export const notificationChannelLabels = {
 export const notificationStatusLabels = {
   PENDING: "Pendiente",
   PROCESSING: "En proceso",
+  ACCEPTED: "Aceptada por el proveedor",
   SENT: "Enviada",
   DELIVERED: "Entregada",
   READ: "Leída",
@@ -32,6 +33,8 @@ export const notificationStatusStyles = {
   PENDING: "bg-amber-50 text-amber-800 border-amber-200",
 
   PROCESSING: "bg-blue-50 text-blue-800 border-blue-200",
+
+  ACCEPTED: "bg-indigo-50 text-indigo-800 border-indigo-200",
 
   SENT: "bg-blue-50 text-blue-800 border-blue-200",
 
@@ -87,6 +90,10 @@ const notificationFailureLabels: Record<string, string> = {
   PROVIDER_TEMPORARY_ERROR: "Error temporal del proveedor.",
 
   PROVIDER_REJECTED: "El proveedor rechazó el mensaje.",
+
+  WAIA_DELIVERY_FAILED: "WhatsApp no pudo entregar el mensaje.",
+
+  WAIA_DELIVERY_HELD: "El proveedor retuvo el mensaje. Requiere revisión.",
 
   PROVIDER_TIMEOUT_UNCERTAIN:
     "No se pudo confirmar el envío. Requiere revisión antes de reenviar.",

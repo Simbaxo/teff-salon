@@ -1284,6 +1284,7 @@ enum LoyaltyNotificationChannel {
 enum LoyaltyNotificationStatus {
   PENDING
   PROCESSING
+  ACCEPTED
   SENT
   DELIVERED
   READ
@@ -1737,6 +1738,7 @@ model LoyaltyNotification {
   // External provider tracking.
   providerMessageId String? @unique
 
+  acceptedAt  DateTime?
   sentAt      DateTime?
   deliveredAt DateTime?
   readAt      DateTime?

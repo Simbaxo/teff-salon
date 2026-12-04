@@ -76,6 +76,7 @@ export async function recordLoyaltyNotificationOutcome(
 
     providerMessageId: null,
 
+    acceptedAt: null,
     sentAt: null,
     deliveredAt: null,
     readAt: null,
@@ -99,27 +100,39 @@ export async function recordLoyaltyNotificationOutcome(
     };
   }
 
-  // A successful provider response means
-  // SENT, not DELIVERED or READ.
+  // Real provider acceptance is distinct from sending.
+  // Preserve simulated SENT outcomes for local-test delivery.
 
   if (result.accepted) {
-    if (
-      typeof result.providerMessageId !== "string" ||
-      !result.providerMessageId.startsWith("local-test:") ||
-      result.providerMessageId.length > 255
-    ) {
+    const providerMessageId = result.providerMessageId;
+
+    const isLocalTest =
+      typeof providerMessageId === "string" &&
+      providerMessageId.startsWith("local-test:") &&
+      providerMessageId.length > "local-test:".length &&
+      providerMessageId.length <= 255;
+
+    const isWaia =
+      typeof providerMessageId === "string" &&
+      /^msg_[a-zA-Z0-9-]{16,100}$/.test(providerMessageId);
+
+    if (!isLocalTest && !isWaia) {
       throw new Error("LOYALTY_INVALID_PROVIDER_MESSAGE_ID");
     }
+
+    // WAIA acceptance does not establish that WhatsApp sent the message.
+    const acceptedStatus = isWaia ? ("ACCEPTED" as const) : ("SENT" as const);
 
     const updated = await tx.loyaltyNotification.updateMany({
       where: claimWhere,
 
       data: {
-        status: "SENT",
+        status: acceptedStatus,
 
-        providerMessageId: result.providerMessageId,
+        providerMessageId,
 
-        sentAt: now,
+        acceptedAt: isWaia ? now : null,
+        sentAt: isLocalTest ? now : null,
 
         lockedAt: null,
         lockToken: null,
@@ -130,7 +143,7 @@ export async function recordLoyaltyNotificationOutcome(
     });
 
     return {
-      status: updated.count === 1 ? ("SENT" as const) : ("CLAIM_LOST" as const),
+      status: updated.count === 1 ? acceptedStatus : ("CLAIM_LOST" as const),
 
       updated: updated.count === 1,
 

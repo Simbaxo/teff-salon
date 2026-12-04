@@ -46,6 +46,7 @@ function pendingNotificationWhere(
 
     cancelledAt: null,
 
+    acceptedAt: null,
     sentAt: null,
     deliveredAt: null,
     readAt: null,

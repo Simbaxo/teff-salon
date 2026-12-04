@@ -5,8 +5,9 @@ import {
   type LoyaltyWhatsAppTemplateType,
   isLoyaltyWhatsAppTemplateType,
 } from "./notification-delivery-config";
-
 import { normalizeLoyaltyPhone } from "./identity-lock";
+import type { LoyaltyWaiaTemplateInput } from "./notification-waia-templates";
+import { deliverLoyaltyNotificationViaWaia } from "./notification-waia-provider";
 
 export type LoyaltyDeliveryFailureReason =
   | "PROVIDER_RATE_LIMITED"
@@ -25,6 +26,8 @@ export type LoyaltyNotificationDeliveryInput = {
   title: string;
   message: string;
   actionUrl: string | null;
+
+  templateInput: LoyaltyWaiaTemplateInput;
 
   idempotencyKey: string;
 };
@@ -90,8 +93,8 @@ export function clearLocalNotificationDeliveryHandler(): void {
 
 // Deliver outside database transactions.
 //
-// Only the isolated local-test adapter is
-// currently supported.
+// Supports isolated local simulation and explicitly
+// authorized WAIA production delivery.
 //
 // An accepted response does not mean that the
 // message was delivered or read by the customer.
@@ -104,6 +107,7 @@ export async function deliverLoyaltyNotification(
     input.notificationId <= 0 ||
     input.notificationId > 2_147_483_647 ||
     !isLoyaltyWhatsAppTemplateType(input.type) ||
+    input.templateInput?.type !== input.type ||
     normalizeLoyaltyPhone(input.recipientPhone) !== input.recipientPhone ||
     typeof input.title !== "string" ||
     !input.title.trim() ||
@@ -116,6 +120,11 @@ export async function deliverLoyaltyNotification(
   }
 
   const mode = getLoyaltyNotificationDeliveryMode();
+
+  // The WAIA client enforces its own request timeout.
+  if (mode === "waia") {
+    return deliverLoyaltyNotificationViaWaia(input);
+  }
 
   if (
     mode !== "local-test" ||

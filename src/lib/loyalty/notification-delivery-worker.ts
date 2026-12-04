@@ -1,31 +1,26 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-
 import { loadLoyaltyProgram } from "./program-repository";
-
+import { getWaiaConnectionConfig } from "@/lib/whatsapp/waia-config";
 import {
   getLoyaltyNotificationDeliveryMode,
   isLocalLoyaltyNotificationDeliveryAllowed,
+  isWaiaLoyaltyNotificationDeliveryAllowed,
+  isWaiaLoyaltyDatabaseAllowed,
   isLoyaltyWhatsAppTemplateType,
+  LOYALTY_NOTIFICATION_DELIVERY_LIMITS,
 } from "./notification-delivery-config";
-
 import {
   loadPendingLoyaltyWhatsAppNotifications,
   claimLoyaltyWhatsAppNotification,
 } from "./notification-delivery-queue";
-
 import { verifyLoyaltyNotificationDelivery } from "./notification-delivery-eligibility";
-
 import { cancelObsoleteLoyaltyNotification } from "./notification-cancellation";
-
 import { deliverLoyaltyNotification } from "./notification-delivery-adapter";
-
 import { recordLoyaltyNotificationOutcome } from "./notification-delivery-outcome";
-
 import {
   recoverStuckLoyaltyNotifications,
   reconcileExhaustedLoyaltyNotifications,
 } from "./notification-delivery-recovery";
-
 import { lockLoyaltyMember } from "./locks";
 
 const transactionOptions = {
@@ -39,6 +34,7 @@ function createStatistics() {
   return {
     candidates: 0,
     claimed: 0,
+    accepted: 0,
     sent: 0,
     cancelled: 0,
     skipped: 0,
@@ -46,6 +42,7 @@ function createStatistics() {
     retriesScheduled: 0,
     recovered: 0,
     exhausted: 0,
+    deferred: 0,
     claimLost: 0,
     errors: 0,
   };
@@ -54,7 +51,8 @@ function createStatistics() {
 // Process one bounded batch of Rewards WhatsApp
 // notifications.
 //
-// Real provider delivery is not supported yet.
+// Supports isolated simulation and explicitly enabled
+// WAIA production delivery.
 //
 // External delivery must always occur outside
 // database transactions.
@@ -77,19 +75,40 @@ export async function runLoyaltyNotificationDeliveryWorker(
     };
   }
 
-  if (!isLocalLoyaltyNotificationDeliveryAllowed()) {
-    throw new Error("LOYALTY_UNSAFE_NOTIFICATION_DELIVERY");
-  }
+  if (mode === "local-test") {
+    if (!isLocalLoyaltyNotificationDeliveryAllowed()) {
+      throw new Error("LOYALTY_UNSAFE_NOTIFICATION_DELIVERY");
+    }
 
-  // Verify the actual database identity before
-  // allowing any queue mutations.
+    // Verify the actual isolated database before queue mutations.
+    const identity = await prisma.$queryRaw<{ database: string }[]>`
+      SELECT current_database() AS database
+    `;
 
-  const identity = await prisma.$queryRaw<{ database: string }[]>`
-    SELECT current_database() AS database
-  `;
+    if (identity[0]?.database !== "teff_rewards_history_test") {
+      throw new Error("LOYALTY_DELIVERY_DATABASE_MISMATCH");
+    }
+  } else if (mode === "waia") {
+    if (!isWaiaLoyaltyNotificationDeliveryAllowed()) {
+      throw new Error("LOYALTY_UNSAFE_WAIA_NOTIFICATION_DELIVERY");
+    }
 
-  if (identity[0]?.database !== "teff_rewards_history_test") {
-    throw new Error("LOYALTY_DELIVERY_DATABASE_MISMATCH");
+    if (!isWaiaLoyaltyDatabaseAllowed()) {
+      throw new Error("LOYALTY_WAIA_DATABASE_NOT_ALLOWED");
+    }
+
+    // Validate provider configuration before any queue mutations.
+    getWaiaConnectionConfig();
+
+    const identity = await prisma.$queryRaw<{ database: string }[]>`
+      SELECT current_database() AS database
+    `;
+
+    if (identity[0]?.database !== "neondb") {
+      throw new Error("LOYALTY_WAIA_DATABASE_MISMATCH");
+    }
+  } else {
+    throw new Error("LOYALTY_NOTIFICATION_DELIVERY_NOT_CONFIGURED");
   }
 
   const candidates = await prisma.$transaction(async (tx) => {
@@ -108,7 +127,16 @@ export async function runLoyaltyNotificationDeliveryWorker(
 
   statistics.candidates = candidates.length;
 
-  for (const candidate of candidates) {
+  for (const [index, candidate] of candidates.entries()) {
+    // Leave remaining notifications pending for the next execution.
+    if (
+      Date.now() - startedAt.getTime() >=
+      LOYALTY_NOTIFICATION_DELIVERY_LIMITS.executionBudgetMs
+    ) {
+      statistics.deferred = candidates.length - index;
+      break;
+    }
+
     try {
       // Validate and claim the notification
       // within one protected transaction.
@@ -138,6 +166,7 @@ export async function runLoyaltyNotificationDeliveryWorker(
             lockToken: null,
 
             sentAt: null,
+            acceptedAt: null,
             deliveredAt: null,
             readAt: null,
             cancelledAt: null,
@@ -257,6 +286,7 @@ export async function runLoyaltyNotificationDeliveryWorker(
             lockToken,
 
             sentAt: null,
+            acceptedAt: null,
             deliveredAt: null,
             readAt: null,
             cancelledAt: null,
@@ -266,7 +296,9 @@ export async function runLoyaltyNotificationDeliveryWorker(
         });
 
         if (!current) {
-          return "CLAIM_LOST" as const;
+          return {
+            status: "CLAIM_LOST" as const,
+          };
         }
 
         const eligibility = await verifyLoyaltyNotificationDelivery(tx, {
@@ -285,6 +317,7 @@ export async function runLoyaltyNotificationDeliveryWorker(
 
               providerMessageId: null,
               sentAt: null,
+              acceptedAt: null,
               deliveredAt: null,
               readAt: null,
               cancelledAt: null,
@@ -302,37 +335,47 @@ export async function runLoyaltyNotificationDeliveryWorker(
             },
           });
 
-          return cancelled.count === 1
-            ? ("CANCELLED" as const)
-            : ("CLAIM_LOST" as const);
+          return {
+            status:
+              cancelled.count === 1
+                ? ("CANCELLED" as const)
+                : ("CLAIM_LOST" as const),
+          };
         }
 
-        return "READY" as const;
+        // Carry the freshly validated delivery data outside the transaction.
+        return {
+          status: "READY" as const,
+          recipientPhone: eligibility.recipientPhone,
+          templateInput: eligibility.templateInput,
+        };
       }, transactionOptions);
 
-      if (ready === "CANCELLED") {
+      if (ready.status === "CANCELLED") {
         statistics.cancelled++;
         continue;
       }
 
-      if (ready === "CLAIM_LOST") {
+      if (ready.status !== "READY") {
         statistics.claimLost++;
         continue;
       }
 
-      // Simulated provider delivery occurs
-      // outside all database transactions.
+      // External provider delivery occurs outside
+      // all database transactions.
 
       const delivery = await deliverLoyaltyNotification({
         notificationId: notification.id,
 
         type: notification.type,
 
-        recipientPhone: notification.recipientPhone,
+        recipientPhone: ready.recipientPhone,
 
         title: notification.title,
         message: notification.message,
         actionUrl: notification.actionUrl,
+
+        templateInput: ready.templateInput,
 
         idempotencyKey: notification.idempotencyKey,
       });
@@ -353,6 +396,10 @@ export async function runLoyaltyNotificationDeliveryWorker(
       );
 
       switch (outcome.status) {
+        case "ACCEPTED":
+          statistics.accepted++;
+          break;
+
         case "SENT":
           statistics.sent++;
           break;

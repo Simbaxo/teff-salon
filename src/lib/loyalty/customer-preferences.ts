@@ -110,6 +110,13 @@ export async function updateLoyaltyCustomerPreferences(
         status: {
           in: ["PENDING", "FAILED"],
         },
+
+        // Preserve notifications already accepted by the provider.
+        providerMessageId: null,
+        acceptedAt: null,
+        sentAt: null,
+        deliveredAt: null,
+        readAt: null,
       },
 
       data: {

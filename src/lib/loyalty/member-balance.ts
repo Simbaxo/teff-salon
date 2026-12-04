@@ -52,6 +52,7 @@ export type LoyaltyBalanceReward = {
   discountPercent: number;
   maximumDiscount: number;
   minimumPurchase: number;
+  requiredStamps: number;
 
   earnedAt: Date;
   expiresAt: Date;
@@ -257,14 +258,11 @@ export async function loadLoyaltyMemberBalance(
 
   balance.recordedAvailableStamps = stamps.length;
 
-  const saleRestrictions = await loadLoyaltySaleReviewRestrictions(
-    tx,
-    {
-      saleIds: stamps.flatMap((stamp) =>
-        stamp.saleId === null ? [] : [stamp.saleId],
-      ),
-    },
-  );
+  const saleRestrictions = await loadLoyaltySaleReviewRestrictions(tx, {
+    saleIds: stamps.flatMap((stamp) =>
+      stamp.saleId === null ? [] : [stamp.saleId],
+    ),
+  });
 
   const inactivityExpired =
     stampExpirationAt !== null && isLoyaltyExpired(stampExpirationAt, now);
@@ -406,6 +404,7 @@ export async function loadLoyaltyMemberBalance(
       discountPercent: reward.discountPercent,
       maximumDiscount: reward.maximumDiscount,
       minimumPurchase: reward.minimumPurchase,
+      requiredStamps: reward.requiredStamps,
 
       earnedAt: reward.earnedAt,
       expiresAt: reward.expiresAt,

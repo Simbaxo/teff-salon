@@ -36,6 +36,7 @@ export async function recoverStuckLoyaltyNotifications(
       status: "PROCESSING",
 
       providerMessageId: null,
+      acceptedAt: null,
       sentAt: null,
       deliveredAt: null,
       readAt: null,
