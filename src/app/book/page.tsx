@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useLanguage } from "@/context/LanguageContext";
+import { MAX_BOOKING_DESIGN_PHOTO_BYTES } from "@/lib/booking/design-photo";
 import { getBookingConfirmationStatus } from "@/lib/booking/confirmation-status";
 import {
   getTeffCurrentMinutes,
@@ -229,6 +230,8 @@ export default function BookPage() {
 
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerNotes, setCustomerNotes] = useState("");
+  const [designPhoto, setDesignPhoto] = useState<File | null>(null);
+  const [designPhotoError, setDesignPhotoError] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -754,6 +757,10 @@ export default function BookPage() {
   const appointmentWhatsappPreference =
     bookingRewardsMember?.appointmentWhatsappConsent ?? null;
 
+  const canAttachDesign = Boolean(
+    bookingRewardsMember && selectedNailAssignments.length,
+  );
+
   const displayCustomerPhone = noPhone
     ? language === "es"
       ? "Sin teléfono"
@@ -788,38 +795,42 @@ export default function BookPage() {
         );
       }
 
+      const bookingPayload = {
+        customerName,
+        customerPhone: fullCustomerPhone,
+        whatsappConsent:
+          fullCustomerPhone !== "" && !bookingRewardsMember && whatsappConsent,
+        appointmentWhatsappConsent:
+          bookingRewardsMember && appointmentWhatsappPreference === null
+            ? appointmentWhatsappConsent
+            : undefined,
+        customerEmail,
+        customerNotes,
+        // Send one technician choice for each selected service.
+        serviceAssignments: serviceAssignments.map(({ service }) => ({
+          serviceId: service.id,
+          employeeId: selectedEmployeesByService[service.id],
+        })),
+        date: selectedDate,
+        startTime: selectedTime,
+        serviceIds: selectedServices,
+        // Tell the API which service each selected add-on belongs to.
+        addonAssignments: selectedAddons.map((selection) => ({
+          addonId: selection.addonId,
+          serviceId: selection.serviceId,
+        })),
+      };
+
+      const form = canAttachDesign && designPhoto ? new FormData() : null;
+      if (form && designPhoto) {
+        form.set("booking", JSON.stringify(bookingPayload));
+        form.set("designPhoto", designPhoto);
+      }
+
       const response = await fetch("/api/bookings", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          customerName,
-          customerPhone: fullCustomerPhone,
-          whatsappConsent:
-            fullCustomerPhone !== "" &&
-            !bookingRewardsMember &&
-            whatsappConsent,
-          appointmentWhatsappConsent:
-            bookingRewardsMember && appointmentWhatsappPreference === null
-              ? appointmentWhatsappConsent
-              : undefined,
-          customerEmail,
-          customerNotes,
-          // Send one technician choice for each selected service.
-          serviceAssignments: serviceAssignments.map(({ service }) => ({
-            serviceId: service.id,
-            employeeId: selectedEmployeesByService[service.id],
-          })),
-          date: selectedDate,
-          startTime: selectedTime,
-          serviceIds: selectedServices,
-          // Tell the API which service each selected add-on belongs to.
-          addonAssignments: selectedAddons.map((selection) => ({
-            addonId: selection.addonId,
-            serviceId: selection.serviceId,
-          })),
-        }),
+        headers: form ? undefined : { "Content-Type": "application/json" },
+        body: form ?? JSON.stringify(bookingPayload),
       });
 
       const data = await response.json();
@@ -2307,6 +2318,70 @@ export default function BookPage() {
                       className="w-full rounded-xl border border-neutral-200 bg-white px-4 py-3.5 text-base text-black outline-none transition-colors placeholder:text-neutral-400 focus:border-[#1F5A43] focus:ring-2 focus:ring-[#1F5A43]/20"
                     />
 
+                    {canAttachDesign && (
+                      <div className="space-y-2 rounded-xl border border-neutral-200 p-4">
+                        <label
+                          htmlFor="booking-design-photo"
+                          className="block text-sm font-semibold text-neutral-900"
+                        >
+                          {language === "es"
+                            ? "Foto del diseño de uñas (opcional)"
+                            : "Nail design photo (optional)"}
+                        </label>
+                        <p
+                          id="booking-design-photo-help"
+                          className="text-xs text-neutral-600"
+                        >
+                          JPG, PNG, WebP ·{" "}
+                          {language === "es" ? "Máximo 3 MB" : "Up to 3 MB"}
+                        </p>
+                        <input
+                          id="booking-design-photo"
+                          aria-describedby="booking-design-photo-help"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="block w-full text-sm text-neutral-700"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            const invalid = Boolean(
+                              file &&
+                              (!file.size ||
+                                file.size > MAX_BOOKING_DESIGN_PHOTO_BYTES ||
+                                ![
+                                  "image/jpeg",
+                                  "image/png",
+                                  "image/webp",
+                                ].includes(file.type)),
+                            );
+                            setDesignPhotoError(invalid);
+                            if (file && !invalid) setDesignPhoto(file);
+                            event.target.value = "";
+                          }}
+                        />
+                        {designPhotoError && (
+                          <p role="alert" className="text-xs text-red-700">
+                            {language === "es"
+                              ? "Elige una imagen JPG, PNG o WebP de hasta 3 MB."
+                              : "Choose a JPG, PNG or WebP image up to 3 MB."}
+                          </p>
+                        )}
+                        {designPhoto && (
+                          <div className="flex items-center justify-between gap-2 text-sm">
+                            <span className="break-all">
+                              {designPhoto.name}
+                            </span>
+                            <button
+                              type="button"
+                              className="text-[#1F5A43] underline"
+                              onClick={() => setDesignPhoto(null)}
+                            >
+                              {language === "es" ? "Quitar" : "Remove"}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <textarea
                       value={customerNotes}
                       onChange={(event) => setCustomerNotes(event.target.value)}
@@ -2698,6 +2773,13 @@ export default function BookPage() {
                     </span>
                   </label>
                 )}
+
+              {canAttachDesign && designPhoto && (
+                <p className="mx-5 mb-4 break-all text-sm text-neutral-700 sm:mx-6">
+                  {language === "es" ? "Foto del diseño" : "Nail design photo"}{" "}
+                  · {designPhoto.name}
+                </p>
+              )}
 
               {/* Add Edit and Confirm Buttons */}
               <div className="mx-5 mb-5 flex flex-col gap-3 sm:mx-6 sm:flex-row">

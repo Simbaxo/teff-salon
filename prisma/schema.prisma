@@ -237,6 +237,8 @@ model Booking {
   // Null for bookings created before source tracking.
   source BookingSource?
 
+  designPhotoPath String? @unique
+
   // Appointment WhatsApp opt-in applies only to this reservation and number.
   whatsappConsentAt    DateTime?
   whatsappConsentPhone String?

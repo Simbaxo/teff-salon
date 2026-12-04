@@ -1,3 +1,4 @@
+import { del } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { auth } from "@/auth";
@@ -183,15 +184,17 @@ export async function DELETE(
           });
 
           if (remainingAppointments === 0) {
-            await tx.booking.delete({
+            const booking = await tx.booking.delete({
               where: {
                 id: appointment.bookingId,
               },
+              select: { designPhotoPath: true },
             });
+            return { designPhotoPath: booking.designPhotoPath };
           }
         }
 
-        return "DELETED" as const;
+        return { designPhotoPath: null };
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
@@ -220,6 +223,12 @@ export async function DELETE(
         },
         { status: 409 },
       );
+    }
+
+    const photoToken = process.env.CUSTOMER_PHOTOS_BLOB_READ_WRITE_TOKEN;
+    if (result.designPhotoPath && photoToken) {
+      await del(result.designPhotoPath, { token: photoToken })
+        .catch(() => console.error("Could not remove the deleted booking's design photo."));
     }
 
     // Trigger Google Calendar synchronization only after

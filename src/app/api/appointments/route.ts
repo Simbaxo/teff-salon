@@ -24,7 +24,6 @@ export async function GET(request: Request) {
           startTime: true,
           duration: true,
           status: true,
-          notes: true,
         },
 
         orderBy: {
@@ -76,6 +75,7 @@ export async function GET(request: Request) {
         duration: true,
         status: true,
         notes: true,
+        booking: { select: { notes: true, designPhotoPath: true } },
 
         customer: {
           select: {
@@ -163,7 +163,14 @@ export async function GET(request: Request) {
       },
     });
 
-    return Response.json(appointments);
+    return Response.json(
+      appointments.map(({ booking, ...appointment }) => ({
+        ...appointment,
+        bookingDetailsCount:
+          Number(Boolean(booking?.notes?.trim() || appointment.notes?.trim())) +
+          Number(Boolean(booking?.designPhotoPath)),
+      })),
+    );
   } catch (error) {
     console.error("Failed to load appointments:", error);
 

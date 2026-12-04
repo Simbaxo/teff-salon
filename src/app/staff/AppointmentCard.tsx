@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import BookingDetailsBadge from "./BookingDetailsBadge";
 import { UserRound } from "lucide-react";
 import type { FinalizedAppointmentItem } from "@/lib/appointments/get-finalized-appointment-items";
 import {
@@ -15,6 +16,7 @@ import AppointmentStatusActions from "./AppointmentStatusActions";
 type Appointment = {
   id: number;
   bookingId: number | null;
+  bookingDetailsCount: number;
   employeeId: number;
   date: string;
   startTime: string;
@@ -141,13 +143,14 @@ export default function AppointmentCard({
             </>
           ) : (
             <>
-              <h3 className="break-words text-lg font-semibold text-black">
+              <h3 className="flex flex-wrap items-center gap-2 break-words text-lg font-semibold text-black">
                 <Link
                   href={`/staff/customers/${appointment.customer.id}`}
                   className="underline-offset-4 hover:underline"
                 >
                   {appointment.customer.name}
                 </Link>
+                <BookingDetailsBadge appointment={appointment} />
               </h3>
 
               {appointment.bookingId !== null && (

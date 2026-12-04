@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import BookingDetailsBadge from "./BookingDetailsBadge";
 import { getTeffToday, addTeffDays } from "@/lib/datetime";
 import type { QuickBookingCustomer } from "./QuickBookingCustomerPicker";
 import type { QuickBookingServiceSelection } from "./QuickBookingServices";
@@ -25,6 +26,7 @@ import AppointmentCard from "./AppointmentCard";
 type Appointment = {
   id: number;
   bookingId: number | null;
+  bookingDetailsCount: number;
   employeeId: number;
   date: string;
   startTime: string;
@@ -1356,6 +1358,9 @@ export default function StaffPage({
                       >
                         {group.customer.name}
                       </Link>
+                      <span className="ml-2">
+                        <BookingDetailsBadge appointment={group.appointments[0]} />
+                      </span>
 
                       <p className="mt-1 text-sm text-neutral-500">
                         Reserva #{bookingId} · {serviceCount}{" "}

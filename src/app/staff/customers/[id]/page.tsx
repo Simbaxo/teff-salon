@@ -63,6 +63,7 @@ export default async function CustomerProfilePage({
         },
 
         include: {
+          booking: { select: { id: true, notes: true, designPhotoPath: true } },
           employee: {
             select: {
               id: true,
@@ -384,6 +385,20 @@ export default async function CustomerProfilePage({
             <div className="space-y-4">
               {visitGroups.map((group) => {
                 const firstAppointment = group.appointments[0];
+                const bookingDetails = new Map<string, { notes: string | null; photoUrl: string | null }>();
+                for (const appointment of group.appointments) {
+                  const { booking } = appointment;
+                  const anchor = booking
+                    ? `booking-${booking.id}-details`
+                    : `appointment-${appointment.id}-details`;
+                  const notes = booking?.notes?.trim() || appointment.notes?.trim() || null;
+                  const photoUrl = booking?.designPhotoPath
+                    ? `/api/bookings/${booking.id}/design-photo`
+                    : null;
+                  if ((notes || photoUrl) && !bookingDetails.has(anchor)) {
+                    bookingDetails.set(anchor, { notes, photoUrl });
+                  }
+                }
 
                 // Retrieve the sale once for the entire visit.
                 const linkedSale =
@@ -512,6 +527,22 @@ export default async function CustomerProfilePage({
                         )}
                       </div>
                     )}
+
+                    {[...bookingDetails].map(([anchor, { notes, photoUrl }]) => (
+                      <div key={anchor} id={anchor} className="scroll-mt-24 space-y-3 border-t border-neutral-100 px-4 py-4 sm:px-5">
+                        {notes && (
+                          <div>
+                            <p className="text-sm font-semibold text-neutral-900">Notas del cliente</p>
+                            <p className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-700">{notes}</p>
+                          </div>
+                        )}
+                        {photoUrl && (
+                          <a href={photoUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#1F5A43] underline underline-offset-4">
+                            Ver foto del diseño de uñas
+                          </a>
+                        )}
+                      </div>
+                    ))}
 
                     {/* Preserve original booking details without confusing
                                         them with finalized checkout services. */}

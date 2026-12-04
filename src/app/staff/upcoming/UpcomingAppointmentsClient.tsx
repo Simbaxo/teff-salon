@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import BookingDetailsBadge from "../BookingDetailsBadge";
 import {
     getTeffCurrentMinutes,
     getTeffToday,
@@ -10,6 +11,7 @@ import {
 type Appointment = {
     id: number;
     bookingId: number | null;
+    bookingDetailsCount: number;
     employeeId: number;
     date: string;
     startTime: string;
@@ -302,6 +304,9 @@ export default function UpcomingAppointmentsClient() {
                                                         >
                                                             {appointment.customer.name}
                                                         </Link>
+                                                        <span className="ml-2">
+                                                            <BookingDetailsBadge appointment={appointment} />
+                                                        </span>
 
                                                         <p className="text-sm text-neutral-500">
                                                             {appointment.customer.phone}
