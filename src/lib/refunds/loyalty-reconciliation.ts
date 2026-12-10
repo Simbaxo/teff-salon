@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { loadLoyaltyProgram } from "@/lib/loyalty/program-repository";
 import { lockLoyaltyMembers } from "@/lib/loyalty/locks";
 import { applyLoyaltySaleCorrection } from "@/lib/loyalty/sale-correction";
-
+import { scheduleOptionalLoyaltyWalletSync } from "@/lib/loyalty/wallet-sync-safety";
 import { lockSaleRefund } from "./lock";
 import { loadRefundLoyaltyEvidence } from "./loyalty-evidence";
 import { calculateRefundLoyaltyAmount } from "./loyalty-amount";
@@ -52,7 +52,7 @@ export async function reconcileRefundLoyalty(
   }
 
   async function completeReconciliation() {
-    await tx.saleRefund.updateMany({
+    return tx.saleRefund.updateMany({
       where: {
         saleId,
         loyaltyReconciliation: "PENDING",
@@ -119,7 +119,7 @@ export async function reconcileRefundLoyalty(
 
   const correction = await applyLoyaltySaleCorrection(tx, {
     program: program.data,
-      reconcilingRefundSaleId: saleId,
+    reconcilingRefundSaleId: saleId,
     memberId,
     saleId,
     correctedEligibleAmount,
@@ -129,7 +129,16 @@ export async function reconcileRefundLoyalty(
     now: new Date(),
   });
 
-  await completeReconciliation();
+  const reconciliation = await completeReconciliation();
+
+  // Changed corrections already schedule Wallet synchronization.
+  // Otherwise, synchronize when refund restrictions are removed.
+  if (reconciliation.count > 0 && correction.status !== "CORRECTED") {
+    await scheduleOptionalLoyaltyWalletSync(tx, {
+      memberId,
+      now: new Date(),
+    });
+  }
 
   return {
     status: "RECONCILED" as const,

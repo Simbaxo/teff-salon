@@ -1,12 +1,9 @@
 import "server-only";
-
 import type { Prisma } from "@/generated/prisma/client";
-
 import { loadLoyaltyProgram } from "./program-repository";
-
 import { validateLoyaltyConfig } from "./validate-config";
-
 import { appendLoyaltyAudit } from "./audit-repository";
+import { prioritizeLoyaltyWalletProgramReconciliation } from "./wallet-program-reconciliation";
 
 type LifecycleInput = {
   actorUserId: number;
@@ -266,6 +263,9 @@ export async function updateOwnerRewardsLifecycle(
   if (audit.duplicate) {
     throw new Error("LOYALTY_LIFECYCLE_AUDIT_CONFLICT");
   }
+
+  // Prioritize Wallet updates after a verified status change.
+  await prioritizeLoyaltyWalletProgramReconciliation(tx, now);
 
   return {
     success: true as const,

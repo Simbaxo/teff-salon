@@ -1393,11 +1393,138 @@ model LoyaltyMember {
   notifications    LoyaltyNotification[]
   qualifyingVisits LoyaltyQualifyingVisit[]
 
-  reviewCases LoyaltyReviewCase[]
+  reviewCases  LoyaltyReviewCase[]
+  walletPasses LoyaltyWalletPass[]
 
   @@index([status])
   @@index([lastQualifyingVisitAt])
   @@index([enrolledAt])
+}
+
+enum LoyaltyWalletProvider {
+  APPLE
+  GOOGLE
+}
+
+enum LoyaltyWalletPassStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+model LoyaltyWalletPass {
+  id       String                  @id @default(uuid())
+  memberId Int
+  provider LoyaltyWalletProvider
+  status   LoyaltyWalletPassStatus @default(ACTIVE)
+
+  // Provider-specific pass identification.
+  externalId String? @unique
+
+  // Bind each pass generation to a verified customer identity.
+  generation          Int    @default(1)
+  identityFingerprint String
+
+  // Secure Apple pass authentication.
+  authenticationTokenHash    String? @unique
+  authenticationTokenVersion Int     @default(1)
+
+  // Synchronization tracking.
+  revision       Int       @default(1)
+  syncedRevision Int       @default(0)
+  lastSyncedAt   DateTime?
+  lastError      String?
+
+  // Content-based reconciliation.
+  syncedContentHash String?
+  lastReconciledAt  DateTime?
+  nextReconcileAt   DateTime?
+
+  // Pass lifecycle.
+  suspendedAt DateTime?
+  revokedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  member LoyaltyMember @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  appleRegistrations LoyaltyWalletAppleRegistration[]
+  syncJob            LoyaltyWalletSyncJob?
+
+  // Preserve previous generations after permanent revocation.
+  @@unique([memberId, provider, generation])
+  @@index([memberId, provider, status])
+  @@index([provider, status])
+  @@index([provider, nextReconcileAt, id])
+}
+
+// Apple Wallet devices registered for pass updates.
+model LoyaltyWalletAppleDevice {
+  id                      String @id @default(uuid())
+  deviceLibraryIdentifier String @unique
+
+  // Required for sending Apple Wallet update notifications.
+  pushToken String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  registrations LoyaltyWalletAppleRegistration[]
+}
+
+// Connect Apple devices to their installed TEFF passes.
+model LoyaltyWalletAppleRegistration {
+  deviceId String
+  passId   String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  device LoyaltyWalletAppleDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  pass   LoyaltyWalletPass        @relation(fields: [passId], references: [id], onDelete: Cascade)
+
+  // Prevent duplicate registrations of the same pass.
+  @@id([deviceId, passId])
+  @@index([passId])
+}
+
+enum LoyaltyWalletSyncStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+// Maintain one coalescing synchronization job per Wallet pass.
+model LoyaltyWalletSyncJob {
+  id     String @id @default(uuid())
+  passId String @unique
+
+  status LoyaltyWalletSyncStatus @default(PENDING)
+
+  // Latest pass revision requested for synchronization.
+  targetRevision Int
+
+  // Delivery attempts and scheduling.
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime?
+
+  // Protect against concurrent synchronization workers.
+  lockedAt  DateTime?
+  lockToken String?
+
+  // Sanitized synchronization diagnostics.
+  lastError   String?
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pass LoyaltyWalletPass @relation(fields: [passId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([status, lockedAt])
 }
 
 // Permanent record of a qualifying TEFF Rewards visit.

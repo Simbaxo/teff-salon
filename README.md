@@ -7,7 +7,7 @@ TEFF is a custom salon-management and online-booking platform developed for TEFF
 The application connects customer bookings, technician scheduling, salon operations, checkout, financial records, inventory, payroll, customer history, and operational reporting.
 
 **Status:** Live in Production
-**Last documentation update:** November 2026
+**Last documentation update:** December 7, 2026
 **Business timezone:** America/Bogota
 **Currency:** Colombian pesos (COP)
 
@@ -403,6 +403,145 @@ have not yet been verified.
 
 Production activation remains pending.
 
+### TEFF Rewards — Apple and Google Wallet
+
+Shared infrastructure implemented December 7, 2026.
+
+**Status:** Under development on `feature/teff-rewards-wallet`.
+Provider integrations and production activation remain pending.
+
+Customers will be able to save their TEFF Rewards membership
+card to Apple Wallet or Google Wallet without installing a
+dedicated TEFF mobile application.
+
+#### Shared Wallet infrastructure
+
+- Independent Apple and Google Wallet activation controls.
+- Identity-bound pass generations using HMAC-SHA256 fingerprints.
+- Opaque pass identifiers independent of customer information.
+- Secure Apple pass authentication token derivation and verification.
+- One non-revoked pass per membership and provider, enforced
+  through a PostgreSQL partial unique index.
+- Historical revoked pass preservation.
+- Temporary suspension and reinstatement for matching identities.
+- Permanent pass revocation when verified identity changes.
+- Redacted content for unavailable and revoked passes.
+- Authoritative balance calculation through the existing Rewards engine.
+- Customer session-independent background synchronization.
+
+#### Synchronization and reconciliation
+
+Wallet synchronization scheduling is integrated with:
+
+- Qualifying checkout activity.
+- Stamp accumulation and milestone reward issuance.
+- Reward redemption, including paused-program redemption.
+- Sale corrections and refund registration.
+- Refund reconciliation.
+- Administrative review creation and resolution.
+- Program pause, resume and configuration updates.
+
+Optional scheduling uses PostgreSQL savepoints to isolate
+recoverable Wallet errors from essential business operations.
+
+Synchronization safeguards:
+
+- Persistent synchronization jobs and atomic claims.
+- Revision-safe completion and content hash persistence.
+- Maximum three synchronization attempts.
+- Retry delays of one and five minutes.
+- Fifteen-minute interrupted-claim recovery threshold.
+- Uncertain provider outcomes preserved for explicit reconciliation.
+- Maximum five synchronization jobs per execution.
+- Cooperative 30-second execution budget.
+
+Periodic reconciliation:
+
+- Deterministic content comparison to avoid unnecessary updates.
+- Maximum twenty passes per reconciliation execution.
+- Sixty-minute normal per-pass reconciliation interval.
+- Fifteen-minute reconciliation error backoff.
+- Chronological candidate scheduling.
+- Detection of expired benefits, membership restrictions,
+  identity changes and missed event-driven updates.
+
+Protected reconciliation endpoint:
+
+`/api/cron/loyalty-wallet-reconciliation`
+
+The endpoint requires `CRON_SECRET` and independent feature
+authorization. Its Vercel cron schedule is not yet registered.
+
+#### Wallet activation controls
+
+| Environment variable                         | Pre-launch value |
+| -------------------------------------------- | ---------------- |
+| `TEFF_LOYALTY_APPLE_WALLET_ENABLED`          | `false`          |
+| `TEFF_LOYALTY_GOOGLE_WALLET_ENABLED`         | `false`          |
+| `TEFF_LOYALTY_WALLET_SYNC_ENABLED`           | `false`          |
+| `TEFF_LOYALTY_WALLET_RECONCILIATION_ENABLED` | `false`          |
+
+Security configuration:
+
+- `TEFF_LOYALTY_WALLET_IDENTITY_SECRET`
+- `TEFF_LOYALTY_APPLE_WALLET_TOKEN_SECRET`
+
+Both secrets require 32 random bytes encoded as 64 hexadecimal
+characters. Production secrets must never be committed.
+
+Wallet execution is restricted to the approved Vercel production
+environment or explicitly isolated local PostgreSQL test database.
+
+#### Database migrations
+
+- `20261207190000_add_loyalty_wallet`
+- `20261207210000_add_wallet_identity_generations`
+- `20261207220000_add_wallet_reconciliation`
+
+All three migrations have been successfully applied locally.
+Production migration remains pending.
+
+#### Verification
+
+Completed December 7, 2026:
+
+- Thirteen Wallet security unit tests passed.
+- Nine transactional integration scenarios passed
+  (ten tests including the parent test).
+- Prisma schema validation and client generation passed.
+- TypeScript compilation and Git whitespace validation passed.
+- All sixty-six repository migrations applied successfully
+  to isolated local PostgreSQL.
+- Wallet uniqueness indexes and format constraints verified.
+- Synthetic transactional fixtures rolled back successfully.
+- Original local Rewards program status preserved.
+
+#### Remaining implementation and verification
+
+- Apple Wallet pass configuration, signing and generation.
+- Apple device registration and authenticated pass updates.
+- Apple Push Notification service synchronization.
+- Google Wallet loyalty class and loyalty object integration.
+- Customer-facing Add to Wallet controls.
+- Provider-specific uncertain-outcome recovery.
+- Protection against stale external provider writes.
+- Controlled security secret rotation.
+- Active-program benefit rendering and authenticated issuance tests.
+- Concurrent transaction stress testing.
+- Direct runtime testing of the partial unique index.
+- Cron authorization and end-to-end device testing.
+- Production migration, deployment and explicit activation.
+
+Shared integration tests used simulated provider outcomes and
+redacted DRAFT-program content. They do not establish actual
+Apple or Google delivery.
+
+Installed Wallet passes may retain cached information while
+devices are offline. TEFF checkout remains the authoritative
+source for reward eligibility and redemption.
+
+The planned TEFF Rewards customer launch remains January 2, 2027.
+
 ## Branding and User Experience
 
 TEFF uses a premium green brand palette:
@@ -521,7 +660,9 @@ Prisma configuration: `prisma7.config.ts`
 
 Migration directory: `prisma/migrations/`
 
-The repository contains 63 migration directories as of the December 4, 2026 Rewards WhatsApp delivery milestone.
+The repository contains 66 migration directories as of the December 7, 2026 Rewards Wallet infrastructure milestone.
+
+All 66 migrations have been applied locally. The three Wallet migrations remain pending in Production.
 
 Do not apply migrations, reset databases, run seeds or clean records without explicitly verifying the target environment and intended changes.
 
@@ -588,6 +729,8 @@ Do not assume a GitHub push does or does not trigger automatic deployment; verif
 | November 2026  | Green branding deployed and Production-verified                                                 |
 | December 2026  | Reservation-centered agenda and appointment recovery workflows implemented and locally verified |
 | December 2026  | Unified regular checkout and historical sales redesign implemented and locally verified         |
+| December 2026  | TEFF Rewards WAIA WhatsApp delivery infrastructure implemented                                  |
+| December 2026  | Shared Apple and Google Wallet infrastructure implemented and locally verified                  |
 
 The December 2, 2026 operational workflow improvements passed all nine planned local acceptance milestones, including reservation independence, multi-technician management, partial cancellation, financial integrity, appointment deletion protection, and stale-checkout rejection.
 
@@ -677,6 +820,9 @@ These are potential improvements, not claims of implemented functionality:
 - Consolidated family and group payments with separate customer sales,
   individual technician commissions, independent loyalty histories and
   a single combined Bold processing fee.
+- Apple Wallet signed membership passes and automatic updates
+- Google Wallet loyalty cards and automatic updates
+- Customer-facing Wallet enrollment and pass management
 
 ## Maintenance Principles
 
