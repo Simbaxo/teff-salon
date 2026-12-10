@@ -406,9 +406,12 @@ Production activation remains pending.
 ### TEFF Rewards — Apple and Google Wallet
 
 Shared infrastructure implemented December 7, 2026.
+Apple Wallet issuance infrastructure implemented December 10, 2026.
 
 **Status:** Under development on `feature/teff-rewards-wallet`.
-Provider integrations and production activation remain pending.
+Apple pass generation and authenticated issuance are implemented.
+Provider credentials, automatic device updates, Google Wallet
+integration and production activation remain pending.
 
 Customers will be able to save their TEFF Rewards membership
 card to Apple Wallet or Google Wallet without installing a
@@ -472,6 +475,84 @@ Protected reconciliation endpoint:
 The endpoint requires `CRON_SECRET` and independent feature
 authorization. Its Vercel cron schedule is not yet registered.
 
+#### Apple Wallet issuance
+
+Implemented December 10, 2026:
+
+- Native Apple Wallet store-card membership format.
+- Official TEFF green and gold branding.
+- Static icon and logo assets at three display resolutions.
+- Dynamic membership stamp artwork generated using Sharp.
+- Available stamp progress and reward counts.
+- First-name-only customer personalization.
+- Redacted artwork and fields for unavailable passes.
+- Opaque QR identifiers that do not authorize redemption.
+- Server-side pass metadata generation.
+- Certificate validity, issuer, identity and private-key checks.
+- In-memory signed `.pkpass` generation using PassKit Generator.
+- Targeted Next.js output file tracing for Wallet artwork.
+
+Authenticated download endpoint:
+
+`POST /api/wallet/apple/download`
+
+Issuance safeguards:
+
+- Existing TEFF Rewards customer session authentication.
+- Independent Apple Wallet feature authorization.
+- Same-origin request validation.
+- Persistent IP and authenticated member rate limits.
+- Reuse of eligible identity-bound pass generations.
+- Certificate validation before persistent pass creation.
+- Pass signing outside database transactions.
+- Final session, identity, revision and content revalidation.
+- Private, non-cacheable binary responses.
+- Sanitized errors without customer information or credentials.
+
+Signing dependencies:
+
+- `passkit-generator@3.7.1`
+- `sharp@0.35.5`
+
+Genuine Apple certificate signing and native device installation
+remain unverified.
+
+#### Wallet issuance rate limiting
+
+Persistent PostgreSQL fixed-window counters protect Wallet
+issuance without requiring Redis or another external service.
+
+| Scope               | Maximum requests | Window     |
+| ------------------- | ---------------: | ---------- |
+| Member short window |                5 | 10 minutes |
+| Member daily window |               20 | 24 hours   |
+| Request IP          |               30 | 60 minutes |
+
+Rate-limiting safeguards:
+
+- Independent Apple and Google Wallet counter namespaces.
+- HMAC-SHA256 counter identifiers.
+- No raw IP addresses, phone numbers or session tokens stored.
+- PostgreSQL advisory locks for concurrent counter creation.
+- Row-level locks for safe counter updates and cleanup.
+- ReadCommitted transactions for current counter visibility.
+- Database clock normalized to Unix epoch milliseconds.
+- Counter transactions committed before pass signing.
+- HTTP 429 responses with Retry-After guidance.
+- Automatic counter renewal after expiration.
+
+Expired counters are retained for 24 hours after expiration.
+The existing Wallet reconciliation worker removes up to 250
+obsolete counters per execution using FOR UPDATE SKIP LOCKED.
+
+Cleanup failures do not interrupt pass reconciliation.
+Cleanup requires enabled Wallet synchronization and execution
+of the reconciliation worker.
+
+Fixed windows permit bursts around window boundaries.
+Automatic provider pass updates do not consume customer
+issuance allowances.
+
 #### Wallet activation controls
 
 | Environment variable                         | Pre-launch value |
@@ -489,6 +570,25 @@ Security configuration:
 Both secrets require 32 random bytes encoded as 64 hexadecimal
 characters. Production secrets must never be committed.
 
+Apple Wallet signing configuration:
+
+- `TEFF_LOYALTY_APPLE_PASS_TYPE_IDENTIFIER`
+- `TEFF_LOYALTY_APPLE_TEAM_IDENTIFIER`
+- `TEFF_LOYALTY_APPLE_SIGNER_CERT_BASE64`
+- `TEFF_LOYALTY_APPLE_SIGNER_KEY_BASE64`
+- `TEFF_LOYALTY_APPLE_WWDR_CERT_BASE64`
+- `TEFF_LOYALTY_APPLE_SIGNER_KEY_PASSPHRASE` (optional)
+
+Wallet rate-limit identifiers reuse the existing
+`TEFF_LOYALTY_AUTH_SECRET` with an independent HMAC namespace.
+
+Signing certificates and private keys must remain server-side.
+Actual provider credentials must never be committed to Git.
+
+The proposed Apple Pass Type Identifier is
+`pass.com.teffbeauty.rewards`, subject to Apple registration
+and credential verification.
+
 Wallet execution is restricted to the approved Vercel production
 environment or explicitly isolated local PostgreSQL test database.
 
@@ -497,9 +597,12 @@ environment or explicitly isolated local PostgreSQL test database.
 - `20261207190000_add_loyalty_wallet`
 - `20261207210000_add_wallet_identity_generations`
 - `20261207220000_add_wallet_reconciliation`
+- `20261210195000_add_wallet_rate_limits`
 
-All three migrations have been successfully applied locally.
-Production migration remains pending.
+All four Wallet migrations have been successfully applied to
+isolated local PostgreSQL.
+
+Production migrations remain pending.
 
 #### Verification
 
@@ -514,23 +617,57 @@ Completed December 7, 2026:
   to isolated local PostgreSQL.
 - Wallet uniqueness indexes and format constraints verified.
 - Synthetic transactional fixtures rolled back successfully.
+
 - Original local Rewards program status preserved.
+
+Completed December 10, 2026:
+
+- Official Apple Wallet artwork generated and visually reviewed.
+- Dynamic stamp artwork previewed for zero through five stamps
+  and revoked membership states.
+- Apple Wallet issuance implementation passed TypeScript validation.
+- Persistent Wallet rate-limit schema validated and migrated.
+- All sixty-seven repository migrations applied successfully
+  to isolated local PostgreSQL.
+- Nine Wallet rate-limit integration scenarios passed
+  (ten tests including the parent test).
+- Short-window, daily and IP limit enforcement verified.
+- Eight concurrent requests verified against the five-request
+  member allowance.
+- Provider and member counter isolation verified.
+- Expired counter renewal verified.
+- Obsolete counter cleanup verified.
+- Concurrent cleanup and renewal verified.
+- Disabled synchronization cleanup protection verified.
+- Database timestamp conversion corrected using epoch milliseconds.
+- Synthetic rate-limit counters removed after testing.
+
+The rate-limit suite does not establish HTTP download behavior,
+active-member issuance correctness or genuine Apple pass signing.
 
 #### Remaining implementation and verification
 
-- Apple Wallet pass configuration, signing and generation.
-- Apple device registration and authenticated pass updates.
+- Apple certificate registration and genuine pass signing verification.
+- Independent Apple root certificate trust verification.
+- Apple device registration and unregistration.
+- Globally ordered Apple pass update discovery.
+- Authenticated Apple pass updates.
+- Apple Wallet web service logging endpoint.
 - Apple Push Notification service synchronization.
+- Secure QR destination and customer-facing Wallet controls.
 - Google Wallet loyalty class and loyalty object integration.
-- Customer-facing Add to Wallet controls.
 - Provider-specific uncertain-outcome recovery.
 - Protection against stale external provider writes.
 - Controlled security secret rotation.
 - Active-program benefit rendering and authenticated issuance tests.
-- Concurrent transaction stress testing.
+- HTTP download endpoint runtime verification.
+- Deployed Next.js Wallet asset tracing verification.
+- Additional lifecycle and synchronization concurrency testing.
 - Direct runtime testing of the partial unique index.
-- Cron authorization and end-to-end device testing.
-- Production migration, deployment and explicit activation.
+- Cron authorization and scheduling.
+- Native iPhone installation and automatic pass update testing.
+- End-to-end Google Wallet device testing.
+- Production migrations, deployment and explicit activation.
 
 Shared integration tests used simulated provider outcomes and
 redacted DRAFT-program content. They do not establish actual
@@ -660,9 +797,9 @@ Prisma configuration: `prisma7.config.ts`
 
 Migration directory: `prisma/migrations/`
 
-The repository contains 66 migration directories as of the December 7, 2026 Rewards Wallet infrastructure milestone.
+The repository contains 67 migration directories as of the December 10, 2026 Apple Wallet issuance milestone.
 
-All 66 migrations have been applied locally. The three Wallet migrations remain pending in Production.
+All 67 migrations have been applied locally. The four Wallet migrations remain pending in Production.
 
 Do not apply migrations, reset databases, run seeds or clean records without explicitly verifying the target environment and intended changes.
 
@@ -731,6 +868,7 @@ Do not assume a GitHub push does or does not trigger automatic deployment; verif
 | December 2026  | Unified regular checkout and historical sales redesign implemented and locally verified         |
 | December 2026  | TEFF Rewards WAIA WhatsApp delivery infrastructure implemented                                  |
 | December 2026  | Shared Apple and Google Wallet infrastructure implemented and locally verified                  |
+| December 2026  | Apple Wallet issuance implemented and persistent Wallet rate limiting locally verified          |
 
 The December 2, 2026 operational workflow improvements passed all nine planned local acceptance milestones, including reservation independence, multi-technician management, partial cancellation, financial integrity, appointment deletion protection, and stale-checkout rejection.
 
@@ -820,7 +958,8 @@ These are potential improvements, not claims of implemented functionality:
 - Consolidated family and group payments with separate customer sales,
   individual technician commissions, independent loyalty histories and
   a single combined Bold processing fee.
-- Apple Wallet signed membership passes and automatic updates
+- Apple Wallet device registration and automatic membership pass updates
+- Apple Wallet signed pass delivery and native device verification
 - Google Wallet loyalty cards and automatic updates
 - Customer-facing Wallet enrollment and pass management
 

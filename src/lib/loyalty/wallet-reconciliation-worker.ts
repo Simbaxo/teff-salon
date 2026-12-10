@@ -1,14 +1,11 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-
+import { cleanupExpiredLoyaltyWalletRateLimits } from "./wallet-rate-limit-cleanup";
 import {
   LOYALTY_WALLET_LIMITS,
   isLoyaltyWalletSyncEnabled,
 } from "./wallet-config";
-
 import { loadLoyaltyWalletReconciliationCandidates } from "./wallet-reconciliation-candidates";
-
 import { reconcileLoyaltyWalletPass } from "./wallet-reconciliation";
-
 import { lockLoyaltyProgramForOperation, lockLoyaltyMember } from "./locks";
 
 const transactionOptions = {
@@ -30,6 +27,8 @@ function createStatistics() {
     deferred: 0,
     errors: 0,
     backoffErrors: 0,
+    expiredRateLimitsDeleted: 0,
+    rateLimitCleanupErrors: 0,
   };
 }
 
@@ -69,6 +68,24 @@ export async function runLoyaltyWalletReconciliationWorker(
   );
 
   statistics.candidates = candidates.length;
+
+  // Reuse the existing maintenance execution.
+  // Cleanup failures must not interrupt pass reconciliation.
+  try {
+    const cleanup = await prisma.$transaction(
+      (tx) => cleanupExpiredLoyaltyWalletRateLimits(tx),
+      {
+        ...transactionOptions,
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+      },
+    );
+
+    statistics.expiredRateLimitsDeleted = cleanup.deletedCount;
+  } catch {
+    statistics.rateLimitCleanupErrors++;
+
+    console.warn("TEFF Rewards: Wallet rate-limit cleanup failed.");
+  }
 
   for (const [index, candidate] of candidates.entries()) {
     // Stop starting new transactions when the execution

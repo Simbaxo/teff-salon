@@ -2221,3 +2221,21 @@ model SaleRefundItem {
   @@unique([refundId, originalLineItemId])
   @@index([originalLineItemId])
 }
+
+model LoyaltyWalletRateLimit {
+  // Namespaced hash identifying the provider,
+  // rate-limit scope and request identity.
+  key String @id @db.VarChar(64)
+
+  count Int @default(0)
+
+  // Fixed-window rate limiting.
+  windowStartedAt DateTime
+  expiresAt       DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Support bounded cleanup of expired counters.
+  @@index([expiresAt])
+}

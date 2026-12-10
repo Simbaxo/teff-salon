@@ -12,6 +12,15 @@ const nextConfig: NextConfig = {
           ? ".next-payroll-test"
           : ".next",
 
+  // Include Wallet branding assets in server-side pass generation.
+  outputFileTracingIncludes: {
+    "/api/wallet/apple/**": [
+      "./src/lib/loyalty/apple-wallet/assets/*.png",
+      "./public/images/brand/teff-emblem.png",
+      "./public/images/brand/teff-emblem-gold.png",
+    ],
+  },
+
   images: {
     remotePatterns: [
       {
