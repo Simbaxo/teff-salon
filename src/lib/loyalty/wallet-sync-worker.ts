@@ -28,6 +28,7 @@ function createStatistics() {
     claimed: 0,
     completed: 0,
     newerRevisionPending: 0,
+    continued: 0,
     retriesScheduled: 0,
     failed: 0,
     skipped: 0,
@@ -207,7 +208,11 @@ export async function runLoyaltyWalletSyncWorker(
             processedContentHash = hashLoyaltyWalletContent(ready.data);
 
             // External requests must remain outside transactions.
-            result = await adapter.synchronize(ready.data);
+            result = await adapter.synchronize(ready.data, {
+              jobId: job.id,
+              lockToken,
+              contentHash: processedContentHash,
+            });
           } catch {
             result = {
               success: false,
@@ -239,6 +244,10 @@ export async function runLoyaltyWalletSyncWorker(
 
         case "NEWER_REVISION_PENDING":
           statistics.newerRevisionPending++;
+          break;
+
+        case "CONTINUED":
+          statistics.continued++;
           break;
 
         case "RETRY_SCHEDULED":

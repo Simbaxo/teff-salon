@@ -1523,6 +1523,10 @@ model LoyaltyWalletSyncJob {
   lockedAt  DateTime?
   lockToken String?
 
+  // Apple push fan-out checkpoint for a specific pass revision.
+  applePushCursor   String?
+  applePushRevision Int?
+
   // Sanitized synchronization diagnostics.
   lastError   String?
   completedAt DateTime?

@@ -24,6 +24,10 @@ export type LoyaltyWalletSyncResult =
       success: false;
       reason: LoyaltyWalletSyncFailureReason;
       retryable: boolean;
+    }
+  | {
+      success: false;
+      reason: "APPLE_PUSH_CONTINUATION";
     };
 
 type RecordWalletSyncOutcomeInput = {
@@ -123,6 +127,8 @@ export async function recordLoyaltyWalletSyncOutcome(
 
         completedAt: newerRevisionPending ? null : now,
         lastError: null,
+        applePushCursor: null,
+        applePushRevision: null,
       },
     });
 
@@ -159,7 +165,44 @@ export async function recordLoyaltyWalletSyncOutcome(
     };
   }
 
-  // Persist only recognized, sanitized failure reasons.
+  if (result.reason === "APPLE_PUSH_CONTINUATION") {
+    if (
+      current.pass.provider !== "APPLE" ||
+      (!newerRevisionPending &&
+        (current.applePushRevision !== claimedRevision ||
+          current.applePushCursor === null))
+    ) {
+      throw new Error("LOYALTY_WALLET_INVALID_PUSH_CONTINUATION");
+    }
+
+    const updated = await tx.loyaltyWalletSyncJob.updateMany({
+      where: claimWhere,
+      data: {
+        status: "PENDING",
+        attempts: newerRevisionPending ? 0 : Math.max(0, current.attempts - 1),
+        nextAttemptAt: now,
+        lockedAt: null,
+        lockToken: null,
+        completedAt: null,
+        lastError: null,
+        ...(newerRevisionPending
+          ? { applePushCursor: null, applePushRevision: null }
+          : {}),
+      },
+    });
+
+    if (updated.count !== 1) {
+      return { status: "CLAIM_LOST" as const };
+    }
+
+    return {
+      status: newerRevisionPending
+        ? ("NEWER_REVISION_PENDING" as const)
+        : ("CONTINUED" as const),
+    };
+  }
+
+  // Persist only recognized, sanitized failure reasons.// Persist only recognized, sanitized failure reasons.
   const reason = LOYALTY_WALLET_SYNC_FAILURE_REASONS.includes(result.reason)
     ? result.reason
     : "PROVIDER_OUTCOME_UNCERTAIN";
@@ -171,10 +214,16 @@ export async function recordLoyaltyWalletSyncOutcome(
 
   const retryDelays = LOYALTY_WALLET_LIMITS.retryDelayMinutes;
 
-  const delayMinutes =
+  const defaultDelayMinutes =
     retryDelays[
       Math.min(Math.max(current.attempts - 1, 0), retryDelays.length - 1)
     ];
+
+  // Wait at least 15 minutes after a temporary APNs provider failure.
+  const delayMinutes =
+    current.pass.provider === "APPLE" && reason === "PROVIDER_TEMPORARY_ERROR"
+      ? Math.max(defaultDelayMinutes, 15)
+      : defaultDelayMinutes;
 
   const nextAttemptAt = canRetry
     ? new Date(now.getTime() + delayMinutes * 60_000)

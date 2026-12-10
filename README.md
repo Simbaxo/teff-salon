@@ -600,8 +600,9 @@ environment or explicitly isolated local PostgreSQL test database.
 - `20261207220000_add_wallet_reconciliation`
 - `20261210195000_add_wallet_rate_limits`
 - `20261210220000_add_apple_wallet_update_tags`
+- `20261210230000_add_apple_wallet_push_checkpoint`
 
-All five Wallet migrations have been successfully applied to
+All six Wallet migrations have been successfully applied to
 isolated local PostgreSQL.
 
 Production migrations remain pending.
@@ -655,12 +656,18 @@ orphan-device cleanup. The test invoked the route handlers directly.
 Signed pass retrieval, diagnostic callbacks and native iPhone behavior
 still need runtime verification.
 
+The Apple Wallet sync adapter passed local worker tests with simulated APNs
+responses. The tests covered publication before sending, inactive-token cleanup,
+token rotation, late registration during a push, and resuming delivery across
+26 devices. Interrupted-job recovery was verified separately. The cron route
+and genuine APNs delivery still need verification.
+
 #### Remaining implementation and verification
 
 - Apple certificate registration and genuine pass signing verification.
 - Independent Apple root certificate trust verification.
 - Runtime verification of signed pass retrieval and diagnostic callbacks.
-- Apple Push Notification service synchronization.
+- Apple Wallet sync cron wiring and genuine APNs delivery verification.
 - Secure QR destination and customer-facing Wallet controls.
 - Google Wallet loyalty class and loyalty object integration.
 - Provider-specific uncertain-outcome recovery.
@@ -804,11 +811,10 @@ Prisma configuration: `prisma7.config.ts`
 
 Migration directory: `prisma/migrations/`
 
-The repository contains 68 migration directories as of the
-December 10, 2026 Apple Wallet Web Service milestone.
+The repository contains 69 migration directories.
 
-All 68 migrations have been applied to isolated local PostgreSQL.
-The five Wallet migrations remain pending in Production.
+All 69 migrations have been applied to isolated local PostgreSQL.
+The six Wallet migrations remain pending in Production.
 
 Do not apply migrations, reset databases, run seeds or clean records without explicitly verifying the target environment and intended changes.
 

@@ -2,11 +2,12 @@ import type { Prisma } from "@/generated/prisma/client";
 
 import {
   LOYALTY_WALLET_LIMITS,
+  isLoyaltyWalletProviderEnabled,
   isLoyaltyWalletSyncEnabled,
 } from "./wallet-config";
 
-// Interrupted provider requests may have completed externally.
-// Never automatically release them for another update.
+// Interrupted Apple refresh hints can be retried within the attempt limit.
+// Other interrupted provider writes require reconciliation.
 export async function recoverStuckLoyaltyWalletSyncJobs(
   tx: Prisma.TransactionClient,
   now: Date,
@@ -25,35 +26,49 @@ export async function recoverStuckLoyaltyWalletSyncJobs(
     now.getTime() - LOYALTY_WALLET_LIMITS.lockTimeoutMinutes * 60_000,
   );
 
-  const recovered = await tx.loyaltyWalletSyncJob.updateMany({
-    where: {
-      status: "PROCESSING",
+  const expiredClaim: Prisma.LoyaltyWalletSyncJobWhereInput = {
+    status: "PROCESSING",
+    OR: [
+      { lockedAt: { lte: cutoff } },
+      { lockedAt: null },
+      { lockToken: null },
+    ],
+  };
 
-      OR: [
-        {
-          lockedAt: {
-            lte: cutoff,
-          },
+  const releasedClaim = {
+    lockedAt: null,
+    lockToken: null,
+    completedAt: null,
+  };
+
+  const requeued = isLoyaltyWalletProviderEnabled("APPLE")
+    ? await tx.loyaltyWalletSyncJob.updateMany({
+        where: {
+          ...expiredClaim,
+          attempts: { lt: LOYALTY_WALLET_LIMITS.maxAttempts },
+          pass: { provider: "APPLE" },
         },
-        { lockedAt: null },
-        { lockToken: null },
-      ],
-    },
+        data: {
+          ...releasedClaim,
+          status: "PENDING",
+          nextAttemptAt: now,
+          lastError: "PROCESSING_TIMEOUT",
+        },
+      })
+    : { count: 0 };
 
+  // Requeued claims are no longer PROCESSING, so this matches only the remainder.
+  const failed = await tx.loyaltyWalletSyncJob.updateMany({
+    where: expiredClaim,
     data: {
+      ...releasedClaim,
       status: "FAILED",
-
-      lockedAt: null,
-      lockToken: null,
-
       nextAttemptAt: null,
-      completedAt: null,
-
       lastError: "PROCESSING_TIMEOUT",
     },
   });
 
   return {
-    recoveredCount: recovered.count,
+    recoveredCount: requeued.count + failed.count,
   };
 }

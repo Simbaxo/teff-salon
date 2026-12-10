@@ -5,6 +5,7 @@ import { isLoyaltyWalletProviderEnabled } from "./wallet-config";
 type ScheduleWalletSyncInput = {
   memberId: number;
   now: Date;
+  applePassId?: string;
 };
 
 // The caller must hold the program and membership locks.
@@ -13,7 +14,7 @@ export async function scheduleLoyaltyWalletSync(
   tx: Prisma.TransactionClient,
   input: ScheduleWalletSyncInput,
 ) {
-  const { memberId, now } = input;
+  const { memberId, now, applePassId } = input;
 
   if (
     !Number.isSafeInteger(memberId) ||
@@ -28,12 +29,10 @@ export async function scheduleLoyaltyWalletSync(
   }
 
   const passes = await tx.loyaltyWalletPass.findMany({
-    where: {
-      memberId,
-      status: {
-        in: ["ACTIVE", "SUSPENDED"],
-      },
-    },
+    where:
+      applePassId === undefined
+        ? { memberId, status: { in: ["ACTIVE", "SUSPENDED"] } }
+        : { id: applePassId, memberId, provider: "APPLE" },
 
     select: {
       id: true,

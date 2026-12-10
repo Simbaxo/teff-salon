@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { scheduleLoyaltyWalletSync } from "../wallet-sync-scheduler";
 import { allocateAppleWalletUpdateTag } from "./update-tags";
 import { authenticateLoyaltyAppleWalletPass } from "./web-service-auth";
 import {
@@ -88,6 +89,8 @@ export async function registerLoyaltyAppleWalletDevice(
     },
   });
 
+  const tokenRotated = device !== null && device.pushToken !== pushToken;
+
   if (!device) {
     device = await tx.loyaltyWalletAppleDevice.create({
       data: {
@@ -133,17 +136,38 @@ export async function registerLoyaltyAppleWalletDevice(
       },
     });
 
-  // Repeated registrations are successful and idempotent.
-  if (existingRegistration) {
-    return {
-      status: "ALREADY_REGISTERED",
-    };
+  if (existingRegistration && !tokenRotated) {
+    return { status: "ALREADY_REGISTERED" };
   }
 
-  // Allocate a fresh global tag so the device discovers
-  // this registration even if its existing cursor is newer
-  // than the pass's last published update.
+  const { applePublishedRevision } =
+    await tx.loyaltyWalletPass.findUniqueOrThrow({
+      where: { id: pass.id },
+      select: { applePublishedRevision: true },
+    });
+
+  // Queue the refresh before taking the global update counter lock.
+  if (applePublishedRevision > 0) {
+    await scheduleLoyaltyWalletSync(tx, {
+      memberId: pass.memberId,
+      applePassId: pass.id,
+      now: new Date(),
+    });
+  }
+
+  // A new registration or rotated token must be discoverable past the old cursor.
   const registrationUpdateTag = await allocateAppleWalletUpdateTag(tx);
+
+  if (existingRegistration) {
+    await tx.loyaltyWalletAppleRegistration.update({
+      where: {
+        deviceId_passId: { deviceId: device.id, passId: pass.id },
+      },
+      data: { registrationUpdateTag },
+    });
+
+    return { status: "ALREADY_REGISTERED" };
+  }
 
   await tx.loyaltyWalletAppleRegistration.create({
     data: {
@@ -153,9 +177,7 @@ export async function registerLoyaltyAppleWalletDevice(
     },
   });
 
-  return {
-    status: "CREATED",
-  };
+  return { status: "CREATED" };
 }
 
 type AppleWalletUnregistrationInput = {
@@ -244,4 +266,31 @@ export async function unregisterLoyaltyAppleWalletDevice(
   return {
     status: "UNREGISTERED",
   };
+}
+
+type InactiveAppleWalletPushToken = {
+  deviceId: string;
+  deviceLibraryIdentifier: string;
+  pushToken: string;
+  updatedAt: Date;
+};
+
+// Run in a short ReadCommitted transaction after APNs reports an inactive token.
+export async function removeInactiveLoyaltyAppleWalletDevice(
+  tx: Prisma.TransactionClient,
+  target: InactiveAppleWalletPushToken,
+): Promise<boolean> {
+  await lockAppleWalletDevice(tx, target.deviceLibraryIdentifier);
+
+  // Compare the token and its observed timestamp under the registration lock.
+  const removed = await tx.loyaltyWalletAppleDevice.deleteMany({
+    where: {
+      id: target.deviceId,
+      deviceLibraryIdentifier: target.deviceLibraryIdentifier,
+      pushToken: target.pushToken,
+      updatedAt: target.updatedAt,
+    },
+  });
+
+  return removed.count === 1;
 }
