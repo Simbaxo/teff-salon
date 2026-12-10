@@ -659,15 +659,17 @@ still need runtime verification.
 The Apple Wallet sync adapter passed local worker tests with simulated APNs
 responses. The tests covered publication before sending, inactive-token cleanup,
 token rotation, late registration during a push, and resuming delivery across
-26 devices. Interrupted-job recovery was verified separately. The cron route
-and genuine APNs delivery still need verification.
+26 devices. Interrupted-job recovery was verified separately. The sync cron
+route passed local authorization and disabled-state checks. Vercel is
+configured to run sync every five minutes and reconciliation every fifteen
+minutes. Genuine APNs delivery still needs verification.
 
 #### Remaining implementation and verification
 
 - Apple certificate registration and genuine pass signing verification.
 - Independent Apple root certificate trust verification.
 - Runtime verification of signed pass retrieval and diagnostic callbacks.
-- Apple Wallet sync cron wiring and genuine APNs delivery verification.
+- Genuine APNs delivery verification.
 - Secure QR destination and customer-facing Wallet controls.
 - Google Wallet loyalty class and loyalty object integration.
 - Provider-specific uncertain-outcome recovery.
@@ -678,7 +680,7 @@ and genuine APNs delivery still need verification.
 - Deployed Next.js Wallet asset tracing verification.
 - Additional lifecycle and synchronization concurrency testing.
 - Direct runtime testing of the partial unique index.
-- Cron authorization and scheduling.
+- Verify scheduled Wallet cron invocations after production deployment.
 - Native iPhone installation and automatic pass update testing.
 - End-to-end Google Wallet device testing.
 - Production migrations, deployment and explicit activation.
