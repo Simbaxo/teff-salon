@@ -409,9 +409,10 @@ Shared infrastructure implemented December 7, 2026.
 Apple Wallet issuance infrastructure implemented December 10, 2026.
 
 **Status:** Under development on `feature/teff-rewards-wallet`.
-Apple pass generation and authenticated issuance are implemented.
-Provider credentials, automatic device updates, Google Wallet
-integration and production activation remain pending.
+Apple pass generation, authenticated issuance and the Apple Wallet
+Web Service endpoints are implemented. Genuine signing verification,
+APNs delivery, Google Wallet integration and production activation
+remain pending.
 
 Customers will be able to save their TEFF Rewards membership
 card to Apple Wallet or Google Wallet without installing a
@@ -598,8 +599,9 @@ environment or explicitly isolated local PostgreSQL test database.
 - `20261207210000_add_wallet_identity_generations`
 - `20261207220000_add_wallet_reconciliation`
 - `20261210195000_add_wallet_rate_limits`
+- `20261210220000_add_apple_wallet_update_tags`
 
-All four Wallet migrations have been successfully applied to
+All five Wallet migrations have been successfully applied to
 isolated local PostgreSQL.
 
 Production migrations remain pending.
@@ -645,14 +647,19 @@ Completed December 10, 2026:
 The rate-limit suite does not establish HTTP download behavior,
 active-member issuance correctness or genuine Apple pass signing.
 
+The Apple Wallet Web Service integration test passed against isolated
+local PostgreSQL after migration 68. It exercised authorization checks,
+registration and push-token rotation, device-scoped discovery, registration
+and publication cursors, publication idempotency, and unregistration with
+orphan-device cleanup. The test invoked the route handlers directly.
+Signed pass retrieval, diagnostic callbacks and native iPhone behavior
+still need runtime verification.
+
 #### Remaining implementation and verification
 
 - Apple certificate registration and genuine pass signing verification.
 - Independent Apple root certificate trust verification.
-- Apple device registration and unregistration.
-- Globally ordered Apple pass update discovery.
-- Authenticated Apple pass updates.
-- Apple Wallet web service logging endpoint.
+- Runtime verification of signed pass retrieval and diagnostic callbacks.
 - Apple Push Notification service synchronization.
 - Secure QR destination and customer-facing Wallet controls.
 - Google Wallet loyalty class and loyalty object integration.
@@ -797,9 +804,11 @@ Prisma configuration: `prisma7.config.ts`
 
 Migration directory: `prisma/migrations/`
 
-The repository contains 67 migration directories as of the December 10, 2026 Apple Wallet issuance milestone.
+The repository contains 68 migration directories as of the
+December 10, 2026 Apple Wallet Web Service milestone.
 
-All 67 migrations have been applied locally. The four Wallet migrations remain pending in Production.
+All 68 migrations have been applied to isolated local PostgreSQL.
+The five Wallet migrations remain pending in Production.
 
 Do not apply migrations, reset databases, run seeds or clean records without explicitly verifying the target environment and intended changes.
 
@@ -958,7 +967,7 @@ These are potential improvements, not claims of implemented functionality:
 - Consolidated family and group payments with separate customer sales,
   individual technician commissions, independent loyalty histories and
   a single combined Bold processing fee.
-- Apple Wallet device registration and automatic membership pass updates
+- Apple Wallet automatic membership pass updates via APNs.
 - Apple Wallet signed pass delivery and native device verification
 - Google Wallet loyalty cards and automatic updates
 - Customer-facing Wallet enrollment and pass management

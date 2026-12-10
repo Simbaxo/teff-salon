@@ -1429,6 +1429,10 @@ model LoyaltyWalletPass {
   authenticationTokenHash    String? @unique
   authenticationTokenVersion Int     @default(1)
 
+  // Apple Wallet globally ordered update publication.
+  appleUpdateTag         BigInt?
+  applePublishedRevision Int     @default(0)
+
   // Synchronization tracking.
   revision       Int       @default(1)
   syncedRevision Int       @default(0)
@@ -1457,6 +1461,7 @@ model LoyaltyWalletPass {
   @@index([memberId, provider, status])
   @@index([provider, status])
   @@index([provider, nextReconcileAt, id])
+  @@index([provider, appleUpdateTag])
 }
 
 // Apple Wallet devices registered for pass updates.
@@ -1477,6 +1482,10 @@ model LoyaltyWalletAppleDevice {
 model LoyaltyWalletAppleRegistration {
   deviceId String
   passId   String
+
+  // Ensure newly registered passes can be discovered
+  // even when a device already holds a newer global cursor.
+  registrationUpdateTag BigInt?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2238,4 +2247,13 @@ model LoyaltyWalletRateLimit {
 
   // Support bounded cleanup of expired counters.
   @@index([expiresAt])
+}
+
+model LoyaltyWalletAppleUpdateCounter {
+  // Singleton counter for globally ordered Apple updates.
+  id Int @id @default(1)
+
+  lastTag BigInt @default(0)
+
+  updatedAt DateTime @updatedAt
 }
