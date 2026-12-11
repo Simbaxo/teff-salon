@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
-
 import type { Prisma, LoyaltyWalletProvider } from "@/generated/prisma/client";
+import { isValidLoyaltyWalletPassId } from "./wallet-security";
 
 export const LOYALTY_WALLET_RATE_LIMITS = {
   memberShort: {
@@ -16,6 +16,16 @@ export const LOYALTY_WALLET_RATE_LIMITS = {
   ipHourly: {
     maximum: 30,
     windowSeconds: 3600,
+  },
+
+  appleWebServiceIpMinute: {
+    maximum: 180,
+    windowSeconds: 60,
+  },
+
+  appleWebServicePassMinute: {
+    maximum: 12,
+    windowSeconds: 60,
   },
 } as const;
 
@@ -52,9 +62,13 @@ function createRateLimitKey(input: RateLimitInput): string {
     throw new Error("LOYALTY_WALLET_INVALID_RATE_LIMIT_SCOPE");
   }
 
-  if (scope === "ipHourly") {
+  if (scope === "ipHourly" || scope === "appleWebServiceIpMinute") {
     if (!/^[a-f0-9]{64}$/.test(identity)) {
       throw new Error("LOYALTY_WALLET_INVALID_REQUEST_IDENTITY");
+    }
+  } else if (scope === "appleWebServicePassMinute") {
+    if (!isValidLoyaltyWalletPassId(identity)) {
+      throw new Error("LOYALTY_WALLET_INVALID_PASS_ID");
     }
   } else {
     const memberId = Number(identity);
@@ -242,4 +256,27 @@ export async function consumeLoyaltyWalletMemberRateLimit(
       Math.min(short.expiresAt.getTime(), daily.expiresAt.getTime()),
     ),
   };
+}
+
+export async function consumeAppleWalletWebServiceIpRateLimit(
+  tx: Prisma.TransactionClient,
+  requestIpHash: string,
+): Promise<LoyaltyWalletRateLimitResult> {
+  return consumeRateLimit(tx, {
+    provider: "APPLE",
+    scope: "appleWebServiceIpMinute",
+    identity: requestIpHash,
+  });
+}
+
+// Call only after authenticating the installed pass.
+export async function consumeAppleWalletWebServicePassRateLimit(
+  tx: Prisma.TransactionClient,
+  passId: string,
+): Promise<LoyaltyWalletRateLimitResult> {
+  return consumeRateLimit(tx, {
+    provider: "APPLE",
+    scope: "appleWebServicePassMinute",
+    identity: passId,
+  });
 }

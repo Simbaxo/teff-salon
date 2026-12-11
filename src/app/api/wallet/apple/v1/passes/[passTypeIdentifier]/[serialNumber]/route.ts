@@ -4,7 +4,13 @@ import {
   authenticateLoyaltyAppleWalletPass,
   isConfiguredAppleWalletPassType,
   parseAppleWalletAuthorization,
+  type AuthenticatedLoyaltyAppleWalletPass,
 } from "@/lib/loyalty/apple-wallet/web-service-auth";
+import {
+  appleWalletRateLimitedResponse,
+  limitAppleWalletWebServiceRequest,
+} from "@/lib/loyalty/apple-wallet/web-service-rate-limit";
+import { consumeAppleWalletWebServicePassRateLimit } from "@/lib/loyalty/wallet-rate-limit";
 import { isLoyaltyWalletProviderEnabled } from "@/lib/loyalty/wallet-config";
 import { hashLoyaltyWalletContent } from "@/lib/loyalty/wallet-content";
 import {
@@ -40,16 +46,10 @@ function respond(status: number): Response {
   return new Response(null, { status, headers: responseHeaders });
 }
 
-async function loadAuthenticatedPassContent(
+async function loadPassContent(
   tx: Prisma.TransactionClient,
-  input: Parameters<typeof authenticateLoyaltyAppleWalletPass>[1],
+  pass: AuthenticatedLoyaltyAppleWalletPass,
 ) {
-  const pass = await authenticateLoyaltyAppleWalletPass(tx, input);
-
-  if (!pass) {
-    return null;
-  }
-
   // The shared loader reconciles lifecycle state and redacts unavailable passes.
   const data = await loadLoyaltyWalletSyncData(tx, {
     passId: pass.id,
@@ -91,15 +91,46 @@ export async function GET(
       return respond(401);
     }
 
-    const input = { authorization, passTypeIdentifier, serialNumber };
-    const prepared = await prisma.$transaction(
-      (tx) => loadAuthenticatedPassContent(tx, input),
-      transactionOptions,
-    );
+    const rateLimited = await limitAppleWalletWebServiceRequest(request);
+    if (rateLimited) {
+      return rateLimited;
+    }
 
-    if (!prepared) {
+    const input = { authorization, passTypeIdentifier, serialNumber };
+    const preparation = await prisma.$transaction(async (tx) => {
+      const pass = await authenticateLoyaltyAppleWalletPass(tx, input);
+
+      if (!pass) {
+        return { status: "UNAUTHORIZED" as const };
+      }
+
+      const limit = await consumeAppleWalletWebServicePassRateLimit(
+        tx,
+        pass.id,
+      );
+
+      if (!limit.allowed) {
+        return {
+          status: "RATE_LIMITED" as const,
+          retryAfterSeconds: limit.retryAfterSeconds,
+        };
+      }
+
+      return {
+        status: "READY" as const,
+        prepared: await loadPassContent(tx, pass),
+      };
+    }, transactionOptions);
+
+    if (preparation.status === "UNAUTHORIZED") {
       return respond(401);
     }
+
+    if (preparation.status === "RATE_LIMITED") {
+      return appleWalletRateLimitedResponse(preparation.retryAfterSeconds);
+    }
+
+    const { prepared } = preparation;
 
     // Generate artwork and sign the pass after releasing database locks.
     const generated = await generateLoyaltyAppleWalletPass({
@@ -107,10 +138,10 @@ export async function GET(
       authenticationTokenHash: hashAppleWalletAuthenticationToken(token),
     });
 
-    const current = await prisma.$transaction(
-      (tx) => loadAuthenticatedPassContent(tx, input),
-      transactionOptions,
-    );
+    const current = await prisma.$transaction(async (tx) => {
+      const pass = await authenticateLoyaltyAppleWalletPass(tx, input);
+      return pass ? loadPassContent(tx, pass) : null;
+    }, transactionOptions);
 
     if (!current) {
       return respond(401);

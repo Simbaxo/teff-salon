@@ -1,24 +1,19 @@
 import { Prisma } from "@/generated/prisma/client";
-
 import { prisma } from "@/lib/prisma";
-
 import { isLoyaltyWalletProviderEnabled } from "@/lib/loyalty/wallet-config";
-
 import {
   registerLoyaltyAppleWalletDevice,
   unregisterLoyaltyAppleWalletDevice,
 } from "@/lib/loyalty/apple-wallet/device-repository";
-
 import {
   isConfiguredAppleWalletPassType,
   parseAppleWalletAuthorization,
 } from "@/lib/loyalty/apple-wallet/web-service-auth";
-
+import { limitAppleWalletWebServiceRequest } from "@/lib/loyalty/apple-wallet/web-service-rate-limit";
 import {
   isValidAppleWalletDeviceIdentifier,
   readAppleWalletRegistrationBody,
 } from "@/lib/loyalty/apple-wallet/web-service-validation";
-
 import { isValidLoyaltyWalletPassId } from "@/lib/loyalty/wallet-security";
 
 export const runtime = "nodejs";
@@ -89,6 +84,11 @@ export async function POST(
       return respond(validationStatus);
     }
 
+    const rateLimited = await limitAppleWalletWebServiceRequest(request);
+    if (rateLimited) {
+      return rateLimited;
+    }
+
     const payload = await readAppleWalletRegistrationBody(request);
 
     if (!payload) {
@@ -149,6 +149,11 @@ export async function DELETE(
 
     if (validationStatus !== null) {
       return respond(validationStatus);
+    }
+
+    const rateLimited = await limitAppleWalletWebServiceRequest(request);
+    if (rateLimited) {
+      return rateLimited;
     }
 
     const result = await prisma.$transaction(

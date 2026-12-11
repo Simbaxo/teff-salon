@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { discoverLoyaltyAppleWalletUpdates } from "@/lib/loyalty/apple-wallet/update-discovery";
 import { parseAppleWalletUpdateTag } from "@/lib/loyalty/apple-wallet/update-tags";
 import { isConfiguredAppleWalletPassType } from "@/lib/loyalty/apple-wallet/web-service-auth";
+import { limitAppleWalletWebServiceRequest } from "@/lib/loyalty/apple-wallet/web-service-rate-limit";
 import { isValidAppleWalletDeviceIdentifier } from "@/lib/loyalty/apple-wallet/web-service-validation";
 import { isLoyaltyWalletProviderEnabled } from "@/lib/loyalty/wallet-config";
 import { prisma } from "@/lib/prisma";
@@ -56,6 +57,11 @@ export async function GET(
         parseAppleWalletUpdateTag(passesUpdatedSince) === null)
     ) {
       return respond(400);
+    }
+
+    const rateLimited = await limitAppleWalletWebServiceRequest(request);
+    if (rateLimited) {
+      return rateLimited;
     }
 
     // Discovery reads the update counter and registrations from one snapshot.

@@ -669,6 +669,11 @@ when Apple Wallet is enabled. Local checks verified the form error redirect,
 the JSON API error, cross-origin rejection, and the QR redirect to Rewards.
 Successful download and installation still need verification on an iPhone.
 
+Apple Wallet Web Service requests share an IP quota of 180 requests per
+minute. Authenticated pass signing also has a separate quota of 12 requests
+per minute per pass. Local tests verified both `429` responses and their
+`Retry-After` headers. Customer issuance uses separate counters.
+
 #### Remaining implementation and verification
 
 - Apple certificate registration and genuine pass signing verification.

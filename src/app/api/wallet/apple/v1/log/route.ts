@@ -1,3 +1,4 @@
+import { limitAppleWalletWebServiceRequest } from "@/lib/loyalty/apple-wallet/web-service-rate-limit";
 import { readAppleWalletDiagnosticEntryCount } from "@/lib/loyalty/apple-wallet/web-service-validation";
 import { isLoyaltyWalletProviderEnabled } from "@/lib/loyalty/wallet-config";
 
@@ -25,12 +26,22 @@ export async function POST(request: Request): Promise<Response> {
     return respond(400);
   }
 
-  // Device diagnostics can contain sensitive information. Record only the count.
-  if (process.env.NODE_ENV === "development" && entryCount > 0) {
-    console.info("TEFF Rewards: Apple Wallet diagnostic batch received.", {
-      entryCount,
-    });
-  }
+  try {
+    const rateLimited = await limitAppleWalletWebServiceRequest(request);
+    if (rateLimited) {
+      return rateLimited;
+    }
 
-  return respond(200);
+    // Device diagnostics can contain sensitive information. Record only the count.
+    if (process.env.NODE_ENV === "development" && entryCount > 0) {
+      console.info("TEFF Rewards: Apple Wallet diagnostic batch received.", {
+        entryCount,
+      });
+    }
+
+    return respond(200);
+  } catch {
+    console.warn("TEFF Rewards: Apple Wallet diagnostic request failed.");
+    return respond(503);
+  }
 }

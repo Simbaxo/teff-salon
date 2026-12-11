@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { getLoyaltyRequestIpHash } from "../../src/lib/loyalty/request-identity";
+import { LOYALTY_WALLET_RATE_LIMITS } from "../../src/lib/loyalty/wallet-rate-limit";
 import { test } from "node:test";
 import { publishAppleWalletPassRevision } from "../../src/lib/loyalty/apple-wallet/update-tags";
 import {
@@ -20,6 +22,8 @@ test("Apple Wallet registers, discovers, publishes, and unregisters a pass", asy
   assert.equal(databaseUrl.search, "?sslmode=disable");
 
   const passTypeIdentifier = "pass.com.teffbeauty.test";
+  const authSecret = randomBytes(32).toString("hex");
+  process.env.TEFF_LOYALTY_AUTH_SECRET = authSecret;
   process.env.TEFF_LOYALTY_APPLE_WALLET_ENABLED = "true";
   process.env.TEFF_LOYALTY_APPLE_PASS_TYPE_IDENTIFIER = passTypeIdentifier;
   process.env.TEFF_LOYALTY_APPLE_TEAM_IDENTIFIER = "TEFFTEST01";
@@ -30,6 +34,21 @@ test("Apple Wallet registers, discovers, publishes, and unregisters a pass", asy
     await import("../../src/app/api/wallet/apple/v1/devices/[deviceLibraryIdentifier]/registrations/[passTypeIdentifier]/route");
   const { POST, DELETE } =
     await import("../../src/app/api/wallet/apple/v1/devices/[deviceLibraryIdentifier]/registrations/[passTypeIdentifier]/[serialNumber]/route");
+
+  const { GET: getPass } =
+    await import("../../src/app/api/wallet/apple/v1/passes/[passTypeIdentifier]/[serialNumber]/route");
+
+  function rateLimitKey(scope: string, identity: string) {
+    return createHmac("sha256", authSecret)
+      .update(`teff-wallet-rate-limit:v1:APPLE:${scope}:${identity}`)
+      .digest("hex");
+  }
+
+  const requestIpHash = getLoyaltyRequestIpHash(
+    new Request("https://example.test"),
+  );
+  const ipLimitKey = rateLimitKey("appleWebServiceIpMinute", requestIpHash);
+  const rateLimitKeys = [ipLimitKey];
 
   const deviceLibraryIdentifier = randomUUID();
   const token = randomBytes(32).toString("base64url");
@@ -193,6 +212,66 @@ test("Apple Wallet registers, discovers, publishes, and unregisters a pass", asy
 
     assert.equal(removed.status, 200);
     assert.equal((await discover()).status, 204);
+
+    const passLimitKey = rateLimitKey(
+      "appleWebServicePassMinute",
+      created.serialNumber,
+    );
+    rateLimitKeys.push(passLimitKey);
+
+    const windowStartedAt = new Date();
+    const expiresAt = new Date(windowStartedAt.getTime() + 60_000);
+
+    await prisma.loyaltyWalletRateLimit.create({
+      data: {
+        key: passLimitKey,
+        count: LOYALTY_WALLET_RATE_LIMITS.appleWebServicePassMinute.maximum,
+        windowStartedAt,
+        expiresAt,
+      },
+    });
+
+    const passUrl =
+      `https://example.test/api/wallet/apple/v1/passes/` +
+      `${passTypeIdentifier}/${created.serialNumber}`;
+    const passContext = {
+      params: Promise.resolve({
+        passTypeIdentifier,
+        serialNumber: created.serialNumber,
+      }),
+    };
+
+    function requestUpdatedPass(passToken: string) {
+      return getPass(
+        new Request(passUrl, {
+          headers: { Authorization: `ApplePass ${passToken}` },
+        }),
+        passContext,
+      );
+    }
+
+    const wrongToken = randomBytes(32).toString("base64url");
+    assert.equal((await requestUpdatedPass(wrongToken)).status, 401);
+
+    const passLimited = await requestUpdatedPass(token);
+    assert.equal(passLimited.status, 429);
+    assert.match(passLimited.headers.get("retry-after") ?? "", /^[1-9]\d*$/);
+    assert.equal(await passLimited.text(), "");
+
+    await prisma.loyaltyWalletRateLimit.update({
+      where: { key: ipLimitKey },
+      data: {
+        count: LOYALTY_WALLET_RATE_LIMITS.appleWebServiceIpMinute.maximum,
+        windowStartedAt,
+        expiresAt,
+      },
+    });
+
+    const ipLimited = await discover();
+    assert.equal(ipLimited.status, 429);
+    assert.match(ipLimited.headers.get("retry-after") ?? "", /^[1-9]\d*$/);
+    assert.equal(await ipLimited.text(), "");
+
     assert.equal(
       await prisma.loyaltyWalletAppleDevice.count({
         where: { deviceLibraryIdentifier },
@@ -201,6 +280,10 @@ test("Apple Wallet registers, discovers, publishes, and unregisters a pass", asy
     );
   } finally {
     try {
+      await prisma.loyaltyWalletRateLimit.deleteMany({
+        where: { key: { in: rateLimitKeys } },
+      });
+
       if (fixture) {
         const { customerId, memberId, serialNumber } = fixture;
 
