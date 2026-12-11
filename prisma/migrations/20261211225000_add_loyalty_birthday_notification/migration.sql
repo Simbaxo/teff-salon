@@ -1,0 +1,1 @@
+ALTER TYPE "LoyaltyNotificationType" ADD VALUE 'BIRTHDAY_REWARD';

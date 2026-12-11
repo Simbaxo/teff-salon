@@ -1271,6 +1271,7 @@ enum LoyaltyAuditAction {
 }
 
 enum LoyaltyNotificationType {
+  BIRTHDAY_REWARD
   WELCOME
   STAMP_EARNED
   REWARD_UNLOCKED

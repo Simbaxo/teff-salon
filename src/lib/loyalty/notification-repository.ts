@@ -39,6 +39,7 @@ function isValidDate(value: Date): boolean {
 
 const rewardNotificationTypes = new Set<LoyaltyNotificationType>([
   "REWARD_UNLOCKED",
+  "BIRTHDAY_REWARD",
   "REWARD_EXPIRING_7_DAYS",
   "REWARD_EXPIRING_1_DAY",
 ]);

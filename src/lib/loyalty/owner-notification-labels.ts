@@ -7,6 +7,7 @@ import type {
 export const notificationTypeLabels = {
   WELCOME: "Bienvenida",
   STAMP_EARNED: "Nuevo sello",
+  BIRTHDAY_REWARD: "Recompensa de cumpleaños",
   REWARD_UNLOCKED: "Recompensa desbloqueada",
   REWARD_EXPIRING_7_DAYS: "Recompensa por vencer (7 días)",
   REWARD_EXPIRING_1_DAY: "Recompensa por vencer (1 día)",
@@ -119,6 +120,9 @@ const notificationCancellationLabels: Record<string, string> = {
   RECIPIENT_IDENTITY_CHANGED: "El número de celular del cliente cambió.",
 
   REWARD_UNAVAILABLE: "La recompensa ya no está disponible.",
+
+  BIRTHDAY_FIRST_NAME_UNAVAILABLE:
+    "El perfil del cliente no tiene un nombre válido para el saludo.",
 
   REWARD_EXPIRATION_CHANGED: "La fecha de vencimiento de la recompensa cambió.",
 

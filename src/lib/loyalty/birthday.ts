@@ -7,6 +7,11 @@ export function isLoyaltyBirthdayCampaignEnabled(): boolean {
     (process.env.NODE_ENV !== "production" || isRewardsCampaignLegalCopyEffective());
 }
 
+export function isLoyaltyBirthdayWhatsAppEnabled(): boolean {
+  return process.env.TEFF_LOYALTY_BIRTHDAY_WHATSAPP_ENABLED === "true" &&
+    isLoyaltyBirthdayCampaignEnabled();
+}
+
 export function getBirthdayMonthLength(month: number): number {
   return daysPerMonth[month - 1] ?? 0;
 }

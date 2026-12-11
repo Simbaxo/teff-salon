@@ -17,7 +17,7 @@ type NotificationTemplateInput =
       stampsRequired: number;
     }
   | {
-      type: "REWARD_UNLOCKED";
+      type: "REWARD_UNLOCKED" | "BIRTHDAY_REWARD";
       reward: RewardDetails;
     }
   | {
@@ -137,6 +137,17 @@ export function buildLoyaltyNotificationTemplate(
         actionUrl: REWARDS_URL,
       };
     }
+
+    case "BIRTHDAY_REWARD":
+      return {
+        type: input.type,
+        title: "Tu regalo de cumpleaños en TEFF",
+        message:
+          `Celebra con ${input.reward.discountPercent}% de descuento, hasta ${money(input.reward.maximumDiscount)}, ` +
+          `en una compra elegible desde ${money(input.reward.minimumPurchase)} antes de descuentos. ` +
+          `Úsalo antes del ${formatDate(input.reward.expiresAt)}. No acumulable con otras promociones.`,
+        actionUrl: REWARDS_URL,
+      };
 
     case "REWARD_UNLOCKED": {
       return {
