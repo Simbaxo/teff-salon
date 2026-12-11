@@ -290,6 +290,9 @@ export default function RewardsAnalytics({ analytics }: Props) {
             data={utilization.milestone}
             color="#C8AA6E"
           />
+
+          <RewardProgress label="Cumpleaños" data={utilization.birthday} color="#254F3B" />
+          <RewardProgress label="Referidos" data={utilization.referral} color="#C8AA6E" />
         </div>
 
         <p className="mt-5 border-t border-neutral-200 pt-4 text-xs leading-relaxed text-neutral-500">

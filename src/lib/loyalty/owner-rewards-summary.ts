@@ -7,6 +7,7 @@ import { loadLoyaltyProgram } from "./program-repository";
 import type { RewardsReportingRange } from "./owner-reporting-period";
 
 import { loadOwnerRewardsAnalytics } from "./owner-rewards-analytics";
+import { loadOwnerRewardsCampaigns } from "./owner-rewards-campaigns";
 import { loadOwnerRewardsFinancials } from "./owner-rewards-financials";
 
 export async function loadOwnerRewardsSummary(
@@ -105,10 +106,17 @@ export async function loadOwnerRewardsSummary(
   // Only completed redemptions contribute
   // to the confirmed redemption summary.
 
+  const birthdayRewardsIssued =
+    issuedRewards.find((item) => item.type === "BIRTHDAY")?._count._all ?? 0;
+  const referralRewardsIssued =
+    issuedRewards.find((item) => item.type === "REFERRAL")?._count._all ?? 0;
+
   const redemptionSummary = await tx.loyaltyRedemption.aggregate({
     where: {
       redeemedAt: dateRange,
       status: "COMPLETED",
+      reversedAt: null,
+      sale: { refunds: { none: { refundedAt: { lte: now } } } },
     },
 
     _count: {
@@ -171,6 +179,8 @@ export async function loadOwnerRewardsSummary(
 
   const analytics = await loadOwnerRewardsAnalytics(tx, range, now);
 
+  const campaigns = await loadOwnerRewardsCampaigns(tx, range, now);
+
   const financials = await loadOwnerRewardsFinancials(tx, range, now);
 
   const pendingReviewCases = await tx.loyaltyReviewCase.count({
@@ -188,6 +198,7 @@ export async function loadOwnerRewardsSummary(
     },
 
     analytics,
+    campaigns,
     financials,
 
     program: {
@@ -216,7 +227,10 @@ export async function loadOwnerRewardsSummary(
       welcomeRewardsIssued,
       milestoneRewardsIssued,
 
-      totalRewardsIssued: welcomeRewardsIssued + milestoneRewardsIssued,
+      birthdayRewardsIssued,
+      referralRewardsIssued,
+
+      totalRewardsIssued: issuedRewards.reduce((total, row) => total + row._count._all, 0),
 
       rewardsRedeemed: redemptionSummary._count._all,
     },

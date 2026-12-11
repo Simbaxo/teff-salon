@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Prisma } from "@/generated/prisma/client";
+import type { LoyaltyRewardType, Prisma } from "@/generated/prisma/client";
 
 import { addTeffDays, getTeffDayOfWeek, getTeffDayStart } from "@/lib/datetime";
 
@@ -28,6 +28,7 @@ type ParticipationRow = {
 export type RewardUtilization = {
   issued: number;
   redeemed: number;
+  expired: number;
   percentage: number | null;
 };
 
@@ -51,6 +52,8 @@ export type OwnerRewardsAnalytics = {
   utilization: {
     welcome: RewardUtilization;
     milestone: RewardUtilization;
+    birthday: RewardUtilization;
+    referral: RewardUtilization;
   };
 };
 
@@ -355,7 +358,17 @@ export async function loadOwnerRewardsAnalytics(
     },
   });
 
-  function utilization(type: "WELCOME" | "VISIT_MILESTONE"): RewardUtilization {
+  const expiredRewards = await tx.loyaltyReward.groupBy({
+    by: ["type"],
+    where: {
+      issuedAt: issuanceRange,
+      expiresAt: { lte: now },
+      status: { in: ["AVAILABLE", "EXPIRED"] },
+    },
+    _count: { _all: true },
+  });
+
+  function utilization(type: LoyaltyRewardType): RewardUtilization {
     const issued =
       issuedRewards.find((item) => item.type === type)?._count._all ?? 0;
 
@@ -365,6 +378,7 @@ export async function loadOwnerRewardsAnalytics(
     return {
       issued,
       redeemed,
+      expired: expiredRewards.find((item) => item.type === type)?._count._all ?? 0,
       percentage: percentage(redeemed, issued),
     };
   }
@@ -397,6 +411,8 @@ export async function loadOwnerRewardsAnalytics(
       welcome: utilization("WELCOME"),
 
       milestone: utilization("VISIT_MILESTONE"),
+      birthday: utilization("BIRTHDAY"),
+      referral: utilization("REFERRAL"),
     },
   };
 }

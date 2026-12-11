@@ -3,6 +3,7 @@ import Image from "next/image";
 
 import { redirect } from "next/navigation";
 import RewardsAnalytics from "./RewardsAnalytics";
+import RewardsCampaigns from "./RewardsCampaigns";
 import RewardsFinancials from "./RewardsFinancials";
 import RewardsAdministration from "./RewardsAdministration";
 
@@ -301,7 +302,7 @@ export default async function OwnerRewardsPage({ searchParams }: Props) {
                   {
                     label: "Recompensas utilizadas",
                     value: summary.activity.rewardsRedeemed,
-                    note: "Redenciones completadas",
+                    note: "Redenciones completadas sin devolución",
                     Icon: CheckCircle,
                   },
                   {
@@ -340,6 +341,11 @@ export default async function OwnerRewardsPage({ searchParams }: Props) {
               </div>
             </section>
 
+            <RewardsCampaigns
+              campaigns={summary.campaigns}
+              birthday={summary.analytics.utilization.birthday}
+            />
+
             <RewardsAnalytics analytics={summary.analytics} />
 
             {/* Reward issuance breakdown */}
@@ -349,26 +355,18 @@ export default async function OwnerRewardsPage({ searchParams }: Props) {
                 Recompensas emitidas
               </h2>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl bg-[#F0F2E9] p-4">
-                  <Gift size={22} className="text-[#254F3B]" />
-
-                  <p className="mt-3 text-sm text-[#254F3B]">Bienvenida</p>
-
-                  <p className="mt-1 text-3xl font-semibold text-[#254F3B]">
-                    {summary.activity.welcomeRewardsIssued}
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-[#F3EBDD] p-4">
-                  <Gift size={22} className="text-[#806330]" />
-
-                  <p className="mt-3 text-sm text-[#806330]">Fidelidad</p>
-
-                  <p className="mt-1 text-3xl font-semibold text-[#806330]">
-                    {summary.activity.milestoneRewardsIssued}
-                  </p>
-                </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {[
+                  ["Bienvenida", summary.activity.welcomeRewardsIssued],
+                  ["Fidelidad", summary.activity.milestoneRewardsIssued],
+                  ["Cumpleaños", summary.activity.birthdayRewardsIssued],
+                  ["Referidos", summary.activity.referralRewardsIssued],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-xl bg-[#F0F2E9] p-4 text-[#254F3B]">
+                    <p className="text-sm">{label}</p>
+                    <p className="mt-1 text-2xl font-semibold">{value.toLocaleString("es-CO")}</p>
+                  </div>
+                ))}
               </div>
             </section>
 
