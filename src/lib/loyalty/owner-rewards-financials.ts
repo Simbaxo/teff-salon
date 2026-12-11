@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Prisma } from "@/generated/prisma/client";
+import type { LoyaltyRewardType, Prisma } from "@/generated/prisma/client";
 
 import { calculateLoyaltyDiscount } from "./discounts";
 
@@ -20,6 +20,12 @@ const redemptionSelect = {
   discountAmount: true,
   finalEligibleAmount: true,
   protectedCommissionBaseAmount: true,
+
+  reviewCases: {
+    where: { status: "PENDING" },
+    select: { id: true },
+    take: 1,
+  },
 
   reward: {
     select: {
@@ -56,7 +62,13 @@ const redemptionSelect = {
         },
       },
 
-      loyaltyReviewCases: {
+      refunds: {
+      select: { refundedAt: true },
+      orderBy: { refundedAt: "asc" },
+      take: 1,
+    },
+
+    loyaltyReviewCases: {
         where: {
           status: "PENDING",
         },
@@ -369,10 +381,12 @@ export async function loadOwnerRewardsFinancials(
   const totals = emptyTotals();
 
   const byType = {
-    welcome: emptyTotals(),
-    milestone: emptyTotals(),
-    other: emptyTotals(),
-  };
+    WELCOME: emptyTotals(),
+    VISIT_MILESTONE: emptyTotals(),
+    BIRTHDAY: emptyTotals(),
+    REFERRAL: emptyTotals(),
+    MANUAL: emptyTotals(),
+  } satisfies Record<LoyaltyRewardType, FinancialTotals>;
 
   const exceptions: {
     saleId: number;
@@ -383,6 +397,8 @@ export async function loadOwnerRewardsFinancials(
 
   let reversedRedemptions = 0;
   let reversedDiscounts = 0;
+  let refundedRedemptions = 0;
+  let refundedDiscounts = 0;
 
   let unquantifiedProtectedRedemptions = 0;
 
@@ -418,12 +434,7 @@ export async function loadOwnerRewardsFinancials(
     for (const redemption of redemptions) {
       const discount = redemption.discountAmount;
 
-      const category =
-        redemption.reward.type === "WELCOME"
-          ? byType.welcome
-          : redemption.reward.type === "VISIT_MILESTONE"
-            ? byType.milestone
-            : byType.other;
+      const category = byType[redemption.reward.type];
 
       if (redemption.status === "REVERSED") {
         reversedRedemptions++;
@@ -435,6 +446,7 @@ export async function loadOwnerRewardsFinancials(
 
       if (
         redemption.status === "REQUIRES_REVIEW" ||
+        redemption.reviewCases.length > 0 ||
         redemption.sale.loyaltyReviewCases.length > 0
       ) {
         for (const target of targets) {
@@ -451,6 +463,13 @@ export async function loadOwnerRewardsFinancials(
           });
         }
 
+        continue;
+      }
+
+      const originalRefund = redemption.sale.refunds[0];
+      if (originalRefund && originalRefund.refundedAt <= now) {
+        refundedRedemptions++;
+        refundedDiscounts += discount;
         continue;
       }
 
@@ -515,6 +534,8 @@ export async function loadOwnerRewardsFinancials(
     exceptions,
     reversedRedemptions,
     reversedDiscounts,
+    refundedRedemptions,
+    refundedDiscounts,
     unquantifiedProtectedRedemptions,
     reconciliationRate,
     averageDiscount,

@@ -64,6 +64,8 @@ export default function RewardsFinancials({ financials, recorded }: Props) {
     averageDiscount,
     reversedRedemptions,
     reversedDiscounts,
+    refundedRedemptions,
+    refundedDiscounts,
     unquantifiedProtectedRedemptions,
   } = financials;
 
@@ -113,7 +115,7 @@ export default function RewardsFinancials({ financials, recorded }: Props) {
       label: "Descuentos otorgados",
       amount: recorded.discountsGranted,
       Icon: Wallet,
-      note: "Redenciones completadas",
+      note: "Redenciones completadas sin devolución",
     },
     {
       label: "Importe después de descuentos",
@@ -130,21 +132,12 @@ export default function RewardsFinancials({ financials, recorded }: Props) {
   ];
 
   const rewardTypes = [
-    {
-      label: "Bienvenida",
-      data: byType.welcome,
-    },
-    {
-      label: "Fidelidad",
-      data: byType.milestone,
-    },
-    ...(byType.other.redemptions > 0 || byType.other.reviewRedemptions > 0
-      ? [
-          {
-            label: "Otras",
-            data: byType.other,
-          },
-        ]
+    { label: "Bienvenida", data: byType.WELCOME },
+    { label: "Fidelidad", data: byType.VISIT_MILESTONE },
+    { label: "Cumpleaños", data: byType.BIRTHDAY },
+    { label: "Referidos", data: byType.REFERRAL },
+    ...(byType.MANUAL.redemptions
+      ? [{ label: "Manuales", data: byType.MANUAL }]
       : []),
   ];
 
@@ -187,7 +180,7 @@ export default function RewardsFinancials({ financials, recorded }: Props) {
         </div>
 
         <p className="mt-4 text-xs leading-relaxed text-neutral-500">
-          Los importes elegibles corresponden a redenciones completadas. Los
+          Los importes elegibles corresponden a redenciones completadas sin devolución. Los
           costos asignados incluyen únicamente operaciones financieramente
           conciliadas.
         </p>
@@ -358,8 +351,8 @@ export default function RewardsFinancials({ financials, recorded }: Props) {
 
         <p className="mt-4 text-xs leading-relaxed text-neutral-500">
           Bienvenida comparte el descuento según las tasas de comisión
-          registradas. Fidelidad protege la comisión de las técnicas y TEFF
-          asume el descuento.
+          registradas. En fidelidad, cumpleaños y referidos, TEFF asume el
+          descuento y protege la comisión de las técnicas.
         </p>
       </section>
 
@@ -479,6 +472,12 @@ export default function RewardsFinancials({ financials, recorded }: Props) {
             label={`Redenciones revertidas (${reversedRedemptions})`}
             value={reversedDiscounts}
           />
+          {refundedRedemptions > 0 && (
+            <FinancialRow
+              label={`Descuentos originales en ventas con devolución (${refundedRedemptions})`}
+              value={refundedDiscounts}
+            />
+          )}
         </div>
 
         {exceptions.length > 0 && (
@@ -517,9 +516,8 @@ export default function RewardsFinancials({ financials, recorded }: Props) {
         )}
 
         <p className="mt-5 text-xs leading-relaxed text-neutral-500">
-          Las redenciones en revisión y las revertidas se presentan por separado
-          y no forman parte del costo conciliado. Este reporte no modifica
-          ventas, comisiones ni nómina.
+          El costo conciliado excluye las ventas con devolución, las
+          redenciones en revisión y las revertidas.
         </p>
       </section>
     </div>
