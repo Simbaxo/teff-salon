@@ -1,32 +1,20 @@
 import type { Prisma } from "@/generated/prisma/client";
-
 import type { LoyaltyProgramConfig } from "./types";
-
 import { validateLoyaltyConfig } from "./validate-config";
-
 import { loadLoyaltyReversalState } from "./reversal-repository";
-
 import { planLoyaltySaleCorrection } from "./reversals";
-
 import {
   loadLoyaltyReviewRestrictions,
   isLoyaltyRewardRestricted,
 } from "./review-restrictions";
-
 import { reverseLoyaltyQualifyingVisit } from "./qualifying-visit-reversal";
-
 import { reverseLoyaltyStamp } from "./stamp-reversal";
-
 import { revokeLoyaltyEarnedReward } from "./reward-revocation";
-
 import { recoverLoyaltyRewardStamps } from "./stamp-recovery";
-
 import { reverseLoyaltyRedemption } from "./redemption-reversal";
-
 import { restoreLoyaltyRedeemedReward } from "./reward-restoration";
-
 import { reconcileLoyaltyMemberActivity } from "./member-activity-reconciliation";
-
+import { scheduleOptionalLoyaltyWalletSync } from "./wallet-sync-safety";
 import type { LoyaltyReviewCaseInput } from "./review-case-validation";
 
 export type LoyaltySaleCorrectionTransactionInput = {
@@ -232,9 +220,7 @@ export async function applyLoyaltySaleCorrection(
     memberId,
     saleId,
     reconcilingRefundSaleId:
-      input.reconcilingRefundSaleId === saleId
-        ? saleId
-        : undefined,
+      input.reconcilingRefundSaleId === saleId ? saleId : undefined,
   });
 
   if (
@@ -501,6 +487,15 @@ export async function applyLoyaltySaleCorrection(
     result.activityUpdated;
 
   result.status = changed ? "CORRECTED" : "UNCHANGED";
+
+  // Synchronize Wallet passes after all loyalty corrections
+  // and membership activity adjustments are complete.
+  if (changed) {
+    await scheduleOptionalLoyaltyWalletSync(tx, {
+      memberId,
+      now,
+    });
+  }
 
   return result;
 }

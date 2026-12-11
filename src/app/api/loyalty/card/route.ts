@@ -1,13 +1,13 @@
 import { cookies } from "next/headers";
-
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
-
 import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
-
 import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
-
 import { loadLoyaltyCustomerCard } from "@/lib/loyalty/customer-card";
+import {
+  isLoyaltyWalletProviderEnabled,
+  isLoyaltyWalletSyncEnabled,
+} from "@/lib/loyalty/wallet-config";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +76,13 @@ export async function GET() {
     return Response.json(
       {
         success: true,
-        card,
+        card: {
+          ...card,
+          appleWalletAvailable: isLoyaltyWalletProviderEnabled("APPLE"),
+          googleWalletAvailable:
+            isLoyaltyWalletProviderEnabled("GOOGLE") &&
+            isLoyaltyWalletSyncEnabled(),
+        },
       },
       { headers },
     );

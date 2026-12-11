@@ -1,14 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
-
 import type { Prisma, LoyaltyReviewCase } from "@/generated/prisma/client";
-
 import {
   prepareLoyaltyReviewCase,
   type LoyaltyReviewCaseInput,
   type PreparedLoyaltyReviewCase,
 } from "./review-case-validation";
-
 import { appendLoyaltyAudit } from "./audit-repository";
+import { scheduleOptionalLoyaltyWalletSync } from "./wallet-sync-safety";
 
 export type LoyaltyReviewCaseWriteResult = {
   record: LoyaltyReviewCase;
@@ -44,8 +42,7 @@ export async function verifyExistingReviewAudit(
   record: LoyaltyReviewCase,
   prepared: PreparedLoyaltyReviewCase,
 ): Promise<void> {
-  const idempotencyKey =
-    `loyalty-audit:review-required:${record.id}`;
+  const idempotencyKey = `loyalty-audit:review-required:${record.id}`;
 
   const audit = await tx.loyaltyAuditLog.findUnique({
     where: {
@@ -54,9 +51,7 @@ export async function verifyExistingReviewAudit(
   });
 
   if (!audit) {
-    throw new Error(
-      "LOYALTY_REVIEW_CASE_AUDIT_NOT_FOUND",
-    );
+    throw new Error("LOYALTY_REVIEW_CASE_AUDIT_NOT_FOUND");
   }
 
   if (
@@ -81,15 +76,11 @@ export async function verifyExistingReviewAudit(
       rewardId: record.rewardId,
       stampId: record.stampId,
       redemptionId: record.redemptionId,
-      correctedEligibleAmount:
-        prepared.metadata.correctedEligibleAmount,
-      fullyRefunded:
-        prepared.metadata.fullyRefunded,
+      correctedEligibleAmount: prepared.metadata.correctedEligibleAmount,
+      fullyRefunded: prepared.metadata.fullyRefunded,
     })
   ) {
-    throw new Error(
-      "LOYALTY_REVIEW_CASE_AUDIT_MISMATCH",
-    );
+    throw new Error("LOYALTY_REVIEW_CASE_AUDIT_MISMATCH");
   }
 }
 
@@ -97,14 +88,7 @@ async function validateReviewReferences(
   tx: Prisma.TransactionClient,
   prepared: PreparedLoyaltyReviewCase,
 ): Promise<void> {
-  const {
-    memberId,
-    saleId,
-    rewardId,
-    stampId,
-    redemptionId,
-    type,
-  } = prepared;
+  const { memberId, saleId, rewardId, stampId, redemptionId, type } = prepared;
 
   const program = await tx.loyaltyProgram.findUnique({
     where: {
@@ -377,11 +361,7 @@ export async function recordLoyaltyReviewCase(
     // original explanation, actor and resolution.
     // Never reopen a closed case during a retry.
 
-    await verifyExistingReviewAudit(
-      tx,
-      existing,
-      prepared,
-    );
+    await verifyExistingReviewAudit(tx, existing, prepared);
 
     return {
       record: existing,
@@ -445,6 +425,15 @@ export async function recordLoyaltyReviewCase(
 
   if (audit.duplicate) {
     throw new Error("LOYALTY_REVIEW_CASE_AUDIT_CONFLICT");
+  }
+
+  // A new administrative review may restrict available benefits.
+  // Only synchronize passes belonging to an attributed member.
+  if (record.memberId !== null) {
+    await scheduleOptionalLoyaltyWalletSync(tx, {
+      memberId: record.memberId,
+      now: record.createdAt,
+    });
   }
 
   return {

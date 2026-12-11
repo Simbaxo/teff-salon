@@ -2,12 +2,10 @@ import type {
   Prisma,
   SaleRefundPaymentMethod,
 } from "@/generated/prisma/client";
-
 import { lockCashbox } from "@/lib/cashbox/lock";
 import { isCashboxWriteEnabled } from "@/lib/cashbox/is-write-enabled";
-
 import { lockSaleRefund } from "./lock";
-
+import { scheduleRefundWalletSync } from "./wallet-sync";
 import { isLoyaltyEligibleItem } from "@/lib/loyalty/purchase-eligibility";
 
 type RefundPaymentInput = {
@@ -392,6 +390,13 @@ export async function registerCompletedRefund(
     data: {
       status: "COMPLETED",
     },
+  });
+
+  // Pending refund reconciliation may temporarily
+  // restrict the affected members' Rewards benefits.
+  await scheduleRefundWalletSync(tx, {
+    saleId: sale.id,
+    now,
   });
 
   return tx.saleRefund.findUniqueOrThrow({

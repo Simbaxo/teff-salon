@@ -1,25 +1,18 @@
 import { isDeepStrictEqual } from "node:util";
-
 import type {
   Prisma,
   LoyaltyReviewCase,
   LoyaltyAuditLog,
 } from "@/generated/prisma/client";
-
 import {
   prepareLoyaltyReviewResolution,
   type LoyaltyReviewResolutionInput,
 } from "./review-resolution-validation";
-
 import { prepareLoyaltyReviewCase } from "./review-case-validation";
-
 import { verifyExistingReviewAudit } from "./review-case-repository";
-
 import { appendLoyaltyAudit } from "./audit-repository";
-
-import {
-  assertLoyaltyReviewClosureVerified,
-} from "./review-closure-verification";
+import { scheduleOptionalLoyaltyWalletSync } from "./wallet-sync-safety";
+import { assertLoyaltyReviewClosureVerified } from "./review-closure-verification";
 
 export type LoyaltyReviewResolutionResult = {
   record: LoyaltyReviewCase;
@@ -420,6 +413,15 @@ export async function resolveLoyaltyReviewCase(
 
   if (audit.duplicate) {
     throw new Error("LOYALTY_REVIEW_RESOLUTION_AUDIT_CONFLICT");
+  }
+
+  // Closing a review may remove membership restrictions.
+  // Cases without an attributed member have no pass to update.
+  if (record.memberId !== null) {
+    await scheduleOptionalLoyaltyWalletSync(tx, {
+      memberId: record.memberId,
+      now: prepared.resolvedAt,
+    });
   }
 
   return {

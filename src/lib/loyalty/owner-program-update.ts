@@ -1,21 +1,15 @@
 import "server-only";
-
 import type { Prisma } from "@/generated/prisma/client";
-
 import { loadLoyaltyProgram } from "./program-repository";
-
 import { validateLoyaltyConfig } from "./validate-config";
-
 import { appendLoyaltyAudit } from "./audit-repository";
-
+import { prioritizeLoyaltyWalletProgramReconciliation } from "./wallet-program-reconciliation";
 import { assertLocalLegalVersionDatabase } from "./legal-local-database";
-
 import {
   parseEditableRewardsSettings,
   pickEditableRewardsSettings,
   getChangedRewardsFields,
 } from "./owner-program-settings";
-
 import { validateCompleteRewardsTermsConsistency } from "./published-terms";
 
 type UpdateInput = {
@@ -240,6 +234,9 @@ export async function updateOwnerRewardsProgram(
   if (audit.duplicate) {
     throw new Error("LOYALTY_PROGRAM_UPDATE_AUDIT_CONFLICT");
   }
+
+  // Reconcile existing Wallet passes against the new settings.
+  await prioritizeLoyaltyWalletProgramReconciliation(tx, new Date());
 
   return {
     success: true as const,

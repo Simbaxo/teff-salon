@@ -19,6 +19,14 @@
     {
       "path": "/api/cron/loyalty-notifications",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/loyalty-wallet-sync",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/loyalty-wallet-reconciliation",
+      "schedule": "*/15 * * * *"
     }
   ],
   "redirects": [

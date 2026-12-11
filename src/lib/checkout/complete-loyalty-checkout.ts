@@ -1,23 +1,14 @@
 import type { Prisma } from "@/generated/prisma/client";
-
 import { redeemLoyaltyReward } from "@/lib/loyalty/redeem-reward";
-
 import { accumulateLoyaltyStamp } from "@/lib/loyalty/stamp-accumulation";
-
 import { issueAvailableLoyaltyMilestones } from "@/lib/loyalty/milestone-issuance";
-
 import { canPerformLoyaltyOperation } from "@/lib/loyalty/program-permissions";
-
 import { getLoyaltyLocalDate } from "@/lib/loyalty/dates";
-
 import type { LoyaltyFailureReason } from "@/lib/loyalty/types";
-
 import { createLoyaltyNotifications } from "@/lib/loyalty/notification-repository";
-
 import { buildLoyaltyNotificationTemplate } from "@/lib/loyalty/notification-templates";
-
 import { runOptionalLoyaltyNotification } from "@/lib/loyalty/notification-safety";
-
+import { scheduleOptionalLoyaltyWalletSync } from "@/lib/loyalty/wallet-sync-safety";
 import {
   LoyaltyCheckoutRejected,
   type PreparedLoyaltyCheckout,
@@ -236,6 +227,13 @@ export async function completeLoyaltyCheckout(
   // do not generate new stamps or milestones.
 
   if (!canPerformLoyaltyOperation(program.status, "EARN_STAMP")) {
+    if (result.redeemedRewardId !== null) {
+      await scheduleOptionalLoyaltyWalletSync(tx, {
+        memberId: member.id,
+        now,
+      });
+    }
+
     return result;
   }
 
@@ -354,6 +352,20 @@ export async function completeLoyaltyCheckout(
         }),
       );
     }
+  }
+
+  // Synchronize Wallet passes only when Rewards activity changed.
+  // Qualifying visits may also extend stamp expiration.
+  if (
+    result.redeemedRewardId !== null ||
+    result.stampAwarded ||
+    result.qualifyingVisitRecorded ||
+    result.issuedRewardCount > 0
+  ) {
+    await scheduleOptionalLoyaltyWalletSync(tx, {
+      memberId: member.id,
+      now,
+    });
   }
 
   return result;

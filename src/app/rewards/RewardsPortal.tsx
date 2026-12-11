@@ -1,11 +1,10 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
-
 import RewardsAuthForm from "./RewardsAuthForm";
 import RewardsDigitalCard, { type DigitalCard } from "./RewardsDigitalCard";
-
 import type { PublicRewardsProgram } from "@/lib/loyalty/public-program-config";
 
 type Props = {
@@ -25,6 +24,7 @@ export default function RewardsPortal({
 }: Props) {
   const { language } = useLanguage();
   const es = language === "es";
+  const walletStatus = useSearchParams().get("wallet");
 
   const [card, setCard] = useState<DigitalCard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,23 +130,48 @@ export default function RewardsPortal({
     );
   }
 
-  if (card) {
-    return (
-      <RewardsDigitalCard
-        card={card}
-        onRefresh={refreshCard}
-        onLogout={logout}
-      />
-    );
+  let walletMessage: string | null = null;
+
+  if (walletStatus === "sign-in" && !card) {
+    walletMessage = es
+      ? "Ingresa nuevamente a TEFF Rewards para agregar tu tarjeta."
+      : "Sign in to TEFF Rewards again to add your card.";
+  } else if (walletStatus === "rate-limited" && card) {
+    walletMessage = es
+      ? "Has realizado demasiados intentos. Inténtalo más tarde."
+      : "Too many attempts. Please try again later.";
+  } else if (walletStatus === "download-error" && card) {
+    walletMessage = es
+      ? "No pudimos descargar tu tarjeta. Inténtalo de nuevo."
+      : "We couldn't download your card. Please try again.";
   }
 
   return (
-    <RewardsAuthForm
-      key={`${program.version}:${enrollmentAvailable}`}
-      program={program}
-      enrollmentAvailable={enrollmentAvailable}
-      termsVersion={termsVersion}
-      privacyPolicyVersion={privacyPolicyVersion}
-    />
+    <>
+      {walletMessage && (
+        <p
+          role="alert"
+          className="mb-6 mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          {walletMessage}
+        </p>
+      )}
+
+      {card ? (
+        <RewardsDigitalCard
+          card={card}
+          onRefresh={refreshCard}
+          onLogout={logout}
+        />
+      ) : (
+        <RewardsAuthForm
+          key={`${program.version}:${enrollmentAvailable}`}
+          program={program}
+          enrollmentAvailable={enrollmentAvailable}
+          termsVersion={termsVersion}
+          privacyPolicyVersion={privacyPolicyVersion}
+        />
+      )}
+    </>
   );
 }

@@ -60,3 +60,29 @@ export function getLoyaltyRequestIpHash(request: Request): string {
     .update(`teff-loyalty-request-ip-v1:${ip}`)
     .digest("hex");
 }
+
+export function isAllowedLoyaltyWalletIssuanceOrigin(
+  request: Request,
+): boolean {
+  const origin = request.headers.get("origin");
+
+  if (!origin) {
+    return false;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    return origin === "https://teffbeauty.com";
+  }
+
+  try {
+    const url = new URL(origin);
+
+    return (
+      url.protocol === "http:" &&
+      (url.hostname === "localhost" || url.hostname === "127.0.0.1") &&
+      origin === new URL(request.url).origin
+    );
+  } catch {
+    return false;
+  }
+}
