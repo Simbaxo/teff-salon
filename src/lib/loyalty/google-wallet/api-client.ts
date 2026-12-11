@@ -6,12 +6,16 @@ const API_ROOT = "https://walletobjects.googleapis.com/walletobjects/v1";
 type LoyaltyClass = ReturnType<typeof buildLoyaltyGoogleWalletClass>;
 type LoyaltyObject = ReturnType<typeof buildLoyaltyGoogleWalletObject>;
 
-type GoogleWalletApiResult =
+export type GoogleWalletApiResult =
   | {
       status: "OK";
       id: string;
       classId: string | null;
       reviewStatus: string | null;
+      objectSummary: {
+        state: string;
+        hasMemberFields: boolean;
+      } | null;
     }
   | {
       status:
@@ -81,6 +85,25 @@ export function createLoyaltyGoogleWalletApiClient(accessToken: string) {
       classId: typeof data.classId === "string" ? data.classId : null,
       reviewStatus:
         typeof data.reviewStatus === "string" ? data.reviewStatus : null,
+      objectSummary:
+        resource === "loyaltyObject"
+          ? {
+              state:
+                typeof data.state === "string" &&
+                ["ACTIVE", "INACTIVE", "EXPIRED", "COMPLETED"].includes(
+                  data.state.toUpperCase(),
+                )
+                  ? data.state.toUpperCase()
+                  : "UNKNOWN",
+              hasMemberFields: [
+                data.accountName,
+                data.accountId,
+                data.loyaltyPoints,
+                data.secondaryLoyaltyPoints,
+                data.barcode,
+              ].some((field) => field != null),
+            }
+          : null,
     };
   }
 

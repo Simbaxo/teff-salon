@@ -684,6 +684,12 @@ minute. Authenticated pass signing also has a separate quota of 12 requests
 per minute per pass. Local tests verified both `429` responses and their
 `Retry-After` headers. Customer issuance uses separate counters.
 
+Google Wallet recovery was verified against the live provider using synthetic
+cards and isolated local PostgreSQL. The inspection command is read-only by
+default. `--confirm-redacted` closes a failed job after Google confirms
+redaction. `--repair-redaction` sends a redacted replacement for a permanently
+revoked pass and checks the result before closing the job.
+
 #### Remaining implementation and verification
 
 - Apple certificate registration and genuine pass signing verification.
@@ -692,7 +698,7 @@ per minute per pass. Local tests verified both `429` responses and their
 - Genuine APNs delivery verification.
 - Verify the Apple Wallet button and signed pass download on an iPhone.
 - Verify Google pass saving, updates and revocation in the native Android app.
-- Provider-specific uncertain-outcome recovery.
+- Prepare production operator access for the Google Wallet recovery command.
 - Protection against stale external provider writes.
 - Controlled security secret rotation.
 - Active-program benefit rendering and authenticated issuance tests.
