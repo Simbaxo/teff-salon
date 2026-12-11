@@ -4,6 +4,7 @@ import type {
 } from "@/generated/prisma/client";
 import { lockCashbox } from "@/lib/cashbox/lock";
 import { isCashboxWriteEnabled } from "@/lib/cashbox/is-write-enabled";
+import { invalidateRefundedReferralReward } from "./referral-reward";
 import { lockSaleRefund } from "./lock";
 import { scheduleRefundWalletSync } from "./wallet-sync";
 import { isLoyaltyEligibleItem } from "@/lib/loyalty/purchase-eligibility";
@@ -390,6 +391,10 @@ export async function registerCompletedRefund(
     data: {
       status: "COMPLETED",
     },
+  });
+
+  await invalidateRefundedReferralReward(tx, {
+    saleId: sale.id, actorUserId: input.actorUserId, now,
   });
 
   // Pending refund reconciliation may temporarily

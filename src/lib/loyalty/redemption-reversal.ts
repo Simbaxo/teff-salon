@@ -198,9 +198,12 @@ export async function reverseLoyaltyRedemption(
     throw new Error("LOYALTY_REDEMPTION_REVERSAL_REWARD_NOT_FOUND");
   }
 
-  // Automatic correction currently supports
-  // welcome and milestone rewards only.
-  if (reward.type !== "WELCOME" && reward.type !== "VISIT_MILESTONE") {
+  if (
+    reward.type !== "WELCOME" &&
+    reward.type !== "VISIT_MILESTONE" &&
+    reward.type !== "BIRTHDAY" &&
+    reward.type !== "REFERRAL"
+  ) {
     throw new Error("LOYALTY_INVALID_REDEMPTION_REVERSAL_REWARD_TYPE");
   }
 

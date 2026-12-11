@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { useLanguage } from "@/context/LanguageContext";
+import { getBirthdayMonthLength, isValidBirthdayMonthDay } from "@/lib/loyalty/birthday";
 
 type Props = {
   whatsappConsent: boolean;
   appointmentWhatsappConsent: boolean;
+  birthdayMonthDay?: string | null;
   onRefresh: () => Promise<void>;
 };
 
@@ -16,6 +18,7 @@ type Feedback = "saved" | "refresh-required" | "error" | null;
 export default function RewardsPreferences({
   whatsappConsent,
   appointmentWhatsappConsent,
+  birthdayMonthDay,
   onRefresh,
 }: Props) {
   const { language } = useLanguage();
@@ -31,6 +34,10 @@ export default function RewardsPreferences({
   const [appointmentConsent, setAppointmentConsent] = useState(
     appointmentWhatsappConsent,
   );
+
+  const [savedBirthday, setSavedBirthday] = useState(birthdayMonthDay ?? null);
+  const [birthdayMonth, setBirthdayMonth] = useState(birthdayMonthDay?.slice(0, 2) ?? "");
+  const [birthdayDay, setBirthdayDay] = useState(birthdayMonthDay?.slice(3) ?? "");
 
   const [saving, setSaving] = useState(false);
 
@@ -48,14 +55,33 @@ export default function RewardsPreferences({
 
   const appointmentConsentChanged =
     appointmentConsent !== currentAppointmentConsent;
-  const changed = consent !== currentConsent || appointmentConsentChanged;
+  useEffect(() => {
+    setSavedBirthday(birthdayMonthDay ?? null);
+    setBirthdayMonth(birthdayMonthDay?.slice(0, 2) ?? "");
+    setBirthdayDay(birthdayMonthDay?.slice(3) ?? "");
+  }, [birthdayMonthDay]);
+
+  const birthdayAvailable = birthdayMonthDay !== undefined;
+  const birthday = birthdayMonth || birthdayDay
+    ? `${birthdayMonth}-${birthdayDay}`
+    : null;
+  const birthdayValid =
+    !birthdayAvailable || birthday === null || isValidBirthdayMonthDay(birthday);
+  const birthdayChanged = birthdayAvailable && birthday !== savedBirthday;
+  const changed =
+    consent !== currentConsent || appointmentConsentChanged || birthdayChanged;
+
+  const monthFormatter = new Intl.DateTimeFormat(es ? "es-CO" : "en", {
+    month: "long",
+    timeZone: "UTC",
+  });
 
   function t(spanish: string, english: string) {
     return es ? spanish : english;
   }
 
   async function savePreferences() {
-    if (saving || !changed) return;
+    if (saving || !changed || !birthdayValid) return;
 
     setSaving(true);
     setFeedback(null);
@@ -76,6 +102,7 @@ export default function RewardsPreferences({
           appointmentWhatsappConsent: appointmentConsentChanged
             ? appointmentConsent
             : undefined,
+          birthdayMonthDay: birthdayChanged ? birthday : undefined,
         }),
       });
 
@@ -90,7 +117,8 @@ export default function RewardsPreferences({
         !response.ok ||
         !result.success ||
         typeof result.preferences?.whatsappConsent !== "boolean" ||
-        typeof result.preferences?.appointmentWhatsappConsent !== "boolean"
+        typeof result.preferences?.appointmentWhatsappConsent !== "boolean" ||
+        (birthdayChanged && result.preferences.birthdayMonthDay !== birthday)
       ) {
         throw new Error("PREFERENCES_UPDATE_FAILED");
       }
@@ -104,6 +132,7 @@ export default function RewardsPreferences({
       );
       setAppointmentConsent(result.preferences.appointmentWhatsappConsent);
 
+      if (birthdayChanged) setSavedBirthday(birthday);
       setFeedback("saved");
 
       try {
@@ -198,6 +227,85 @@ export default function RewardsPreferences({
         )}
       </p>
 
+      {birthdayAvailable && (
+        <fieldset className="mt-5 border-t border-[#D6DDCF] pt-5">
+          <legend className="sr-only">{t("Cumpleaños", "Birthday")}</legend>
+          <p className="text-sm font-medium text-[#254F3B]">
+            {t("Cumpleaños (opcional)", "Birthday (optional)")}
+          </p>
+          <p id="rewards-birthday-help" className="mt-2 text-sm text-neutral-600">
+            {t(
+              "Es opcional. Guardamos solo el día y el mes para gestionar tu recompensa de cumpleaños. Puedes cambiarlo o eliminarlo aquí.",
+              "This is optional. We store only the day and month to administer your birthday reward. You can change or remove it here.",
+            )}
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <label className="text-sm font-medium text-[#254F3B]">
+              {t("Día", "Day")}
+              <select
+                value={birthdayDay}
+                disabled={saving}
+                aria-describedby="rewards-birthday-help"
+                onChange={(event) => {
+                  setBirthdayDay(event.target.value);
+                  setFeedback(null);
+                }}
+                className="mt-1 block min-h-11 w-full rounded-lg border border-[#D6DDCF] bg-white px-3"
+              >
+                <option value="">{t("Selecciona el día", "Select day")}</option>
+                {Array.from({ length: getBirthdayMonthLength(Number(birthdayMonth)) || 31 }, (_, index) => {
+                  const day = String(index + 1).padStart(2, "0");
+                  return <option key={day} value={day}>{index + 1}</option>;
+                })}
+              </select>
+            </label>
+            <label className="text-sm font-medium text-[#254F3B]">
+              {t("Mes", "Month")}
+              <select
+                value={birthdayMonth}
+                disabled={saving}
+                aria-describedby="rewards-birthday-help"
+                onChange={(event) => {
+                  const month = event.target.value;
+                  setBirthdayMonth(month);
+                  if (month && Number(birthdayDay) > getBirthdayMonthLength(Number(month))) {
+                    setBirthdayDay("");
+                  }
+                  setFeedback(null);
+                }}
+                className="mt-1 block min-h-11 w-full rounded-lg border border-[#D6DDCF] bg-white px-3"
+              >
+                <option value="">{t("Selecciona el mes", "Select month")}</option>
+                {Array.from({ length: 12 }, (_, index) => {
+                  const month = String(index + 1).padStart(2, "0");
+                  const label = monthFormatter.format(new Date(Date.UTC(2000, index, 1)));
+                  return <option key={month} value={month}>{label}</option>;
+                })}
+              </select>
+            </label>
+          </div>
+          {!birthdayValid && (
+            <p className="mt-2 text-sm text-neutral-600" role="status">
+              {t("Selecciona un día y un mes válidos.", "Select a valid day and month.")}
+            </p>
+          )}
+          {birthday !== null && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                setBirthdayMonth("");
+                setBirthdayDay("");
+                setFeedback(null);
+              }}
+              className="mt-3 text-sm font-medium text-[#254F3B] underline disabled:opacity-50"
+            >
+              {t("Quitar mi cumpleaños", "Remove my birthday")}
+            </button>
+          )}
+        </fieldset>
+      )}
+
       <Link
         href="/privacidad"
         className="mt-3 inline-block text-xs font-medium text-[#254F3B] underline"
@@ -210,7 +318,7 @@ export default function RewardsPreferences({
 
       <button
         type="button"
-        disabled={saving || !changed}
+        disabled={saving || !changed || !birthdayValid}
         onClick={() => void savePreferences()}
         className="mt-5 min-h-12 w-full rounded-xl bg-[#254F3B] px-4 py-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:bg-[#E8EDE3] disabled:text-[#52685A]"
       >

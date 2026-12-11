@@ -8,5 +8,9 @@
   "rewards-v1.0-published/Document.tsx": "99c4cc354bf857a7758261306d2d5ad65480fc387922902dc34d79c8e37c95e5",
   "rewards-v1.0-published/EnglishRewardsTerms.tsx": "8081098da2fffca6d2d0ace8db01af5143e12851dcf835f6764d27ec7129729c",
   "privacy-v1.1-published/Document.tsx": "51dd78d0406b4339f7ce3092256adf62348102766559d4135ec6aa652ce39f9d",
-  "privacy-v1.1-published/EnglishPrivacyPolicy.tsx": "1f9a4d1b3798a2d1ae43de0e0331d70a318c45c4ea590773c704c490b01520f2"
+  "privacy-v1.1-published/EnglishPrivacyPolicy.tsx": "1f9a4d1b3798a2d1ae43de0e0331d70a318c45c4ea590773c704c490b01520f2",
+  "rewards-v1.1-published/Document.tsx": "0db084ac66c88366e0220e7301521d86a2862f921d0e463be7776b93e31db4bd",
+  "rewards-v1.1-published/EnglishRewardsTerms.tsx": "e9aa9af7307370fc4ad7f802f9532d600b6c7b7063e4f311910fdbfd554100cf",
+  "privacy-v1.2-published/Document.tsx": "da6f340c6e23390636d3a71c61c54377e70e85fbfe8112fdee08729c00a26272",
+  "privacy-v1.2-published/EnglishPrivacyPolicy.tsx": "de09aa8bff6f5db6836e10d2d6be21ad6f43b668103e86a766fbb862ec9b37e1"
 }

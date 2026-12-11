@@ -3,6 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 
 import { runLoyaltyReminderMaintenance } from "@/lib/loyalty/notification-reminder-runner";
+import { isLoyaltyBirthdayCampaignEnabled } from "@/lib/loyalty/birthday";
+import { runLoyaltyBirthdayRewards } from "@/lib/loyalty/birthday-reward-runner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,9 +51,10 @@ export async function GET(request: Request) {
   // Reminder maintenance is independently
   // controlled and disabled by default.
 
-  const enabled = process.env.TEFF_LOYALTY_REMINDERS_ENABLED === "true";
+  const remindersEnabled = process.env.TEFF_LOYALTY_REMINDERS_ENABLED === "true";
+  const birthdaysEnabled = isLoyaltyBirthdayCampaignEnabled();
 
-  if (!enabled) {
+  if (!remindersEnabled && !birthdaysEnabled) {
     return Response.json(
       {
         status: "disabled",
@@ -118,13 +121,19 @@ export async function GET(request: Request) {
       }
     }
 
-    const result = await runLoyaltyReminderMaintenance(prisma);
+    const birthdays = birthdaysEnabled ? await runLoyaltyBirthdayRewards(prisma) : undefined;
+    const result = remindersEnabled ? await runLoyaltyReminderMaintenance(prisma) : undefined;
+    const successful =
+      (!result || result.successful) &&
+      (!birthdays || (birthdays.completed && birthdays.failed === 0));
 
     return Response.json(
       {
-        status: result.successful ? "completed" : "incomplete",
+        status: successful ? "completed" : "incomplete",
 
         ...result,
+        successful,
+        birthdays,
 
         // Maintenance creates notification
         // records but never sends messages.
@@ -132,7 +141,7 @@ export async function GET(request: Request) {
         sent: 0,
       },
       {
-        status: result.successful ? 200 : 503,
+        status: successful ? 200 : 503,
         headers,
       },
     );

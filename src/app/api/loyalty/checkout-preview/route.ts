@@ -260,6 +260,7 @@ export async function POST(request: Request) {
           reward: reward
             ? {
                 rewardId: reward.rewardId,
+                rewardType: reward.rewardType,
                 discountPercent: reward.discountPercent,
                 maximumDiscount: reward.maximumDiscount,
                 minimumPurchase: reward.minimumPurchase,

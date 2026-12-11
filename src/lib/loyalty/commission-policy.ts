@@ -1,7 +1,7 @@
 import type { LoyaltyRewardType } from "@/generated/prisma/client";
 
 // Welcome discounts follow the normal commission split.
-// Milestone discounts are funded entirely by TEFF.
+// Milestone, birthday and referral discounts are funded entirely by TEFF.
 //
 // Manual rewards are not automatically redeemable until
 // their administrative commission policy is implemented.
@@ -14,6 +14,8 @@ export function isValidLoyaltyCommissionPolicy(
       return protectTechnicianCommissions === false;
 
     case "VISIT_MILESTONE":
+    case "BIRTHDAY":
+    case "REFERRAL":
       return protectTechnicianCommissions === true;
 
     case "MANUAL":

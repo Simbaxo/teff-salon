@@ -1,3 +1,4 @@
+import { loadReferralRefundImpact } from "@/lib/refunds/loyalty-evidence";
 import type {
   Prisma,
   LoyaltyReward,
@@ -193,7 +194,12 @@ export async function restoreLoyaltyRedeemedReward(
     throw new Error("LOYALTY_REWARD_RESTORATION_REWARD_NOT_FOUND");
   }
 
-  if (reward.type !== "WELCOME" && reward.type !== "VISIT_MILESTONE") {
+  if (
+    reward.type !== "WELCOME" &&
+    reward.type !== "VISIT_MILESTONE" &&
+    reward.type !== "BIRTHDAY" &&
+    reward.type !== "REFERRAL"
+  ) {
     throw new Error("LOYALTY_INVALID_RESTORATION_REWARD_TYPE");
   }
 
@@ -384,6 +390,19 @@ export async function restoreLoyaltyRedeemedReward(
     return requireOwnerReview(
       "PENDING_ADMINISTRATIVE_REVIEW",
     );
+  }
+
+  if (reward.type === "REFERRAL") {
+    const referral = await tx.loyaltyReferral.findUnique({
+      where: { rewardId: reward.id },
+      select: { qualifyingSaleId: true, referredMemberId: true },
+    });
+    if (!referral?.qualifyingSaleId) {
+      return requireOwnerReview("REFERRAL_QUALIFYING_SALE_REQUIRED");
+    }
+    if (await loadReferralRefundImpact(tx, referral.qualifyingSaleId, referral.referredMemberId)) {
+      return requireOwnerReview("REFERRAL_QUALIFYING_PURCHASE_REFUNDED");
+    }
   }
 
   const expired = now >= reward.expiresAt;

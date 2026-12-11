@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { loadLoyaltyProgram } from "@/lib/loyalty/program-repository";
 
 import { loadLoyaltyMemberByCustomerId } from "@/lib/loyalty/member-repository";
+import { lockPendingReferralForCheckout, type PendingLoyaltyReferral } from "@/lib/loyalty/referral-issuance";
 
 import { loadLoyaltyRedemptionEligibility } from "@/lib/loyalty/redemption-eligibility";
 
@@ -50,6 +51,7 @@ export type PreparedLoyaltyCheckout = {
   purchase: LoyaltyPurchaseSummary;
 
   financials: LoyaltyCheckoutFinancialSummary;
+  pendingReferral?: PendingLoyaltyReferral | null;
 };
 
 function isValidId(value: number): boolean {
@@ -210,6 +212,10 @@ export async function prepareLoyaltyCheckout(
     return null;
   }
 
+  const pendingReferral = program.status === "ACTIVE"
+    ? await lockPendingReferralForCheckout(tx, customerId)
+    : null;
+
   // Acquire the membership lock and verify
   // the customer's registered phone and consent.
 
@@ -310,5 +316,6 @@ export async function prepareLoyaltyCheckout(
     requestedRewardId,
     purchase: purchaseResult.data,
     financials: financialResult.data,
+    ...(pendingReferral ? { pendingReferral } : {}),
   };
 }

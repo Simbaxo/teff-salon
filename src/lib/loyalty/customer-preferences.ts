@@ -4,6 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 
 import { loadLoyaltyCustomerSession } from "./session-service";
 import { appendLoyaltyAudit } from "./audit-repository";
+import { isLoyaltyBirthdayCampaignEnabled } from "./birthday";
 import {
   getAppointmentWhatsappPreference,
   saveAppointmentWhatsappPreference,
@@ -15,10 +16,17 @@ export async function updateLoyaltyCustomerPreferences(
     token: string | null | undefined;
     whatsappConsent: boolean;
     appointmentWhatsappConsent?: boolean;
+    birthdayMonthDay?: string | null;
     now: Date;
   },
 ) {
-  const { token, whatsappConsent, appointmentWhatsappConsent, now } = input;
+  const {
+    token,
+    whatsappConsent,
+    appointmentWhatsappConsent,
+    birthdayMonthDay,
+    now,
+  } = input;
 
   if (
     typeof whatsappConsent !== "boolean" ||
@@ -95,6 +103,31 @@ export async function updateLoyaltyCustomerPreferences(
     });
   }
 
+  let savedBirthdayMonthDay: string | null | undefined;
+  let birthdayChanged = false;
+  if (isLoyaltyBirthdayCampaignEnabled()) {
+    const where = { memberId: member.id };
+    const birthday = await tx.loyaltyMemberBirthday.findUnique({
+      where,
+      select: { monthDay: true },
+    });
+    savedBirthdayMonthDay = birthday?.monthDay ?? null;
+
+    if (birthdayMonthDay !== undefined && birthdayMonthDay !== savedBirthdayMonthDay) {
+      if (birthdayMonthDay === null) {
+        await tx.loyaltyMemberBirthday.delete({ where });
+      } else {
+        await tx.loyaltyMemberBirthday.upsert({
+          where,
+          create: { ...where, monthDay: birthdayMonthDay },
+          update: { monthDay: birthdayMonthDay },
+        });
+      }
+      savedBirthdayMonthDay = birthdayMonthDay;
+      birthdayChanged = true;
+    }
+  }
+
   // Cancel pending Rewards WhatsApp messages.
   // This does not affect appointment notifications
   // or digital card notifications.
@@ -141,7 +174,8 @@ export async function updateLoyaltyCustomerPreferences(
       whatsappConsent,
       appointmentWhatsappConsent:
         (appointmentWhatsappConsent ?? previousAppointmentConsent) === true,
-      changed: rewardsConsentChanged || appointmentConsentChanged,
+      birthdayMonthDay: savedBirthdayMonthDay,
+      changed: rewardsConsentChanged || appointmentConsentChanged || birthdayChanged,
       cancelledNotifications,
     },
   };

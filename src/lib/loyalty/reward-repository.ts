@@ -4,7 +4,9 @@ import type { LoyaltyRewardIssue } from "./reward-issuance";
 
 import { validateLoyaltyDiscountTerms } from "./discounts";
 
-import { calculateRewardExpiration } from "./dates";
+import { calculateRewardExpiration, getLoyaltyLocalDate } from "./dates";
+import { BIRTHDAY_REWARD_TERMS } from "./birthday-reward-dates";
+import { REFERRAL_REWARD_TERMS } from "./referral-code";
 
 import { isValidLoyaltyCommissionPolicy } from "./commission-policy";
 
@@ -38,7 +40,12 @@ export function validatePreparedLoyaltyReward(issue: LoyaltyRewardIssue): void {
     throw new Error("LOYALTY_INVALID_PROGRAM_VERSION");
   }
 
-  if (issue.type !== "WELCOME" && issue.type !== "VISIT_MILESTONE") {
+  if (
+    issue.type !== "WELCOME" &&
+    issue.type !== "VISIT_MILESTONE" &&
+    issue.type !== "BIRTHDAY" &&
+    issue.type !== "REFERRAL"
+  ) {
     throw new Error("LOYALTY_INVALID_REWARD_TYPE");
   }
 
@@ -84,6 +91,32 @@ export function validatePreparedLoyaltyReward(issue: LoyaltyRewardIssue): void {
   }
 
   if (
+    issue.type === "BIRTHDAY" &&
+    (issue.requiredStamps !== 0 ||
+      issue.stampIds.length !== 0 ||
+      issue.discountPercent !== BIRTHDAY_REWARD_TERMS.discountPercent ||
+      issue.maximumDiscount !== BIRTHDAY_REWARD_TERMS.maximumDiscount ||
+      issue.minimumPurchase !== BIRTHDAY_REWARD_TERMS.minimumPurchase ||
+      issue.validityDays !== BIRTHDAY_REWARD_TERMS.validityDays)
+  ) {
+    throw new Error("LOYALTY_INVALID_BIRTHDAY_REWARD_TERMS");
+  }
+
+  if (
+    issue.type === "REFERRAL" &&
+    (!isValidId(issue.referredMemberId) ||
+      issue.memberId === issue.referredMemberId ||
+      issue.requiredStamps !== 0 ||
+      issue.stampIds.length !== 0 ||
+      issue.discountPercent !== REFERRAL_REWARD_TERMS.discountPercent ||
+      issue.maximumDiscount !== REFERRAL_REWARD_TERMS.maximumDiscount ||
+      issue.minimumPurchase !== REFERRAL_REWARD_TERMS.minimumPurchase ||
+      issue.validityDays !== REFERRAL_REWARD_TERMS.validityDays)
+  ) {
+    throw new Error("LOYALTY_INVALID_REFERRAL_REWARD_TERMS");
+  }
+
+  if (
     issue.type === "VISIT_MILESTONE" &&
     (issue.requiredStamps === 0 ||
       issue.stampIds.length !== issue.requiredStamps)
@@ -116,12 +149,21 @@ export function validatePreparedLoyaltyReward(issue: LoyaltyRewardIssue): void {
 
   // Reconstruct the deterministic identifier rather
   // than trusting a caller-supplied arbitrary key.
-  const expectedKey =
-    issue.type === "WELCOME"
-      ? `loyalty-welcome:${issue.memberId}`
-      : `loyalty-milestone:${issue.memberId}:${[...issue.stampIds]
-          .sort((a, b) => a - b)
-          .join("-")}`;
+  let expectedKey: string;
+  switch (issue.type) {
+    case "WELCOME":
+      expectedKey = `loyalty-welcome:${issue.memberId}`;
+      break;
+    case "BIRTHDAY":
+      expectedKey = `loyalty-birthday:${issue.memberId}:${getLoyaltyLocalDate(issue.earnedAt).slice(0, 4)}`;
+      break;
+    case "REFERRAL":
+      expectedKey = `loyalty-referral:${issue.memberId}:${issue.referredMemberId}`;
+      break;
+    case "VISIT_MILESTONE":
+      expectedKey = `loyalty-milestone:${issue.memberId}:${[...issue.stampIds].sort((a, b) => a - b).join("-")}`;
+      break;
+  }
 
   if (issue.idempotencyKey !== expectedKey) {
     throw new Error("LOYALTY_INVALID_REWARD_IDEMPOTENCY_KEY");

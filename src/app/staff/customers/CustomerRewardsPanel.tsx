@@ -425,7 +425,13 @@ export default function CustomerRewardsPanel({
                   >
                     <div className="flex items-center justify-between gap-2 text-[#806330]">
                       <p className="text-xs font-medium">
-                        {reward.type === "WELCOME" ? "BIENVENIDA" : "FIDELIDAD"}
+                        {reward.type === "WELCOME"
+                          ? "BIENVENIDA"
+                          : reward.type === "BIRTHDAY"
+                            ? "CUMPLEAÑOS"
+                            : reward.type === "REFERRAL"
+                              ? "INVITACIÓN"
+                              : "FIDELIDAD"}
                       </p>
 
                       <Gift size={23} />

@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 
+import { REFERRAL_QUALIFYING_PURCHASE } from "@/lib/loyalty/referral-code";
 import { isLoyaltyEligibleItem } from "@/lib/loyalty/purchase-eligibility";
 
 export async function loadRefundLoyaltyEvidence(
@@ -183,4 +184,27 @@ export async function loadRefundLoyaltyEvidence(
 
     automaticReconciliationAllowed,
   };
+}
+
+export async function loadReferralRefundImpact(
+  tx: Prisma.TransactionClient,
+  saleId: number,
+  referredMemberId: number,
+) {
+  const evidence = await loadRefundLoyaltyEvidence(tx, saleId);
+  if (evidence.sale.refunds.length === 0) return null;
+
+  const visit = evidence.sale.loyaltyQualifyingVisits.find(
+    (row) => row.memberId === referredMemberId && row.source === "CHECKOUT",
+  );
+  if (!visit || visit.qualifyingAmount !== evidence.sale.finalTotal) {
+    throw new Error("REFUND_REFERRAL_VISIT_MISMATCH");
+  }
+
+  const correctedEligibleAmount = evidence.fullyRefunded
+    ? 0
+    : visit.qualifyingAmount - evidence.cumulativeEligibleRefundAmount;
+  return correctedEligibleAmount < REFERRAL_QUALIFYING_PURCHASE
+    ? { correctedEligibleAmount, fullyRefunded: evidence.fullyRefunded }
+    : null;
 }

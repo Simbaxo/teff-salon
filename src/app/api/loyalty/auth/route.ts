@@ -14,6 +14,15 @@ import {
 } from "@/lib/loyalty/session-service";
 import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
 import { updateLoyaltyCustomerPreferences } from "@/lib/loyalty/customer-preferences";
+import { loadOrCreateLoyaltyReferralCode } from "@/lib/loyalty/referral-repository";
+import {
+  isLoyaltyReferralCampaignEnabled,
+  isValidLoyaltyReferralCode,
+} from "@/lib/loyalty/referral-code";
+import {
+  isLoyaltyBirthdayCampaignEnabled,
+  isValidBirthdayMonthDay,
+} from "@/lib/loyalty/birthday";
 
 const transactionOptions = {
   isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
@@ -308,6 +317,9 @@ export async function POST(request: Request) {
               acceptedTerms: body.acceptedTerms === true,
               acceptedPrivacyPolicy: body.acceptedPrivacyPolicy === true,
               whatsappConsent: body.whatsappConsent,
+              referralCode: isValidLoyaltyReferralCode(body.referralCode)
+                ? body.referralCode
+                : undefined,
               ...versions,
               now,
             }),
@@ -353,7 +365,37 @@ export async function POST(request: Request) {
         });
       }
 
+      case "CREATE_REFERRAL_LINK": {
+        if (!isLoyaltyReferralCampaignEnabled()) {
+          return failure("REFERRAL_UNAVAILABLE", "Las invitaciones no están disponibles.", 409);
+        }
+
+        const cookieStore = await cookies();
+        const token = cookieStore.get(LOYALTY_SESSION_COOKIE_NAME)?.value;
+        const result = await prisma.$transaction(
+          (tx) => loadOrCreateLoyaltyReferralCode(tx, token, now),
+          transactionOptions,
+        );
+        if (!result.success) {
+          const status = result.reason === "AUTHENTICATION_REQUIRED" ? 401 : 409;
+          return failure(result.reason, "No se pudo generar tu enlace de invitación.", status);
+        }
+
+        return json({ success: true, code: result.code });
+      }
+
       case "UPDATE_PREFERENCES": {
+        const birthdayMonthDay: unknown = body.birthdayMonthDay;
+        if (birthdayMonthDay !== undefined) {
+          if (!isLoyaltyBirthdayCampaignEnabled()) {
+            return failure("BIRTHDAY_UNAVAILABLE", "La opción de cumpleaños no está disponible.", 409);
+          }
+
+          if (birthdayMonthDay !== null && !isValidBirthdayMonthDay(birthdayMonthDay)) {
+            return failure("INVALID_BIRTHDAY", "Selecciona un día y un mes válidos.");
+          }
+        }
+
         if (
           typeof body.whatsappConsent !== "boolean" ||
           (body.appointmentWhatsappConsent !== undefined &&
@@ -375,6 +417,7 @@ export async function POST(request: Request) {
               token,
               whatsappConsent: body.whatsappConsent,
               appointmentWhatsappConsent: body.appointmentWhatsappConsent,
+              birthdayMonthDay,
               now,
             }),
           transactionOptions,
@@ -389,6 +432,7 @@ export async function POST(request: Request) {
           preferences: {
             whatsappConsent: result.data.whatsappConsent,
             appointmentWhatsappConsent: result.data.appointmentWhatsappConsent,
+            birthdayMonthDay: result.data.birthdayMonthDay,
           },
           message: "Tus preferencias se actualizaron correctamente.",
         });

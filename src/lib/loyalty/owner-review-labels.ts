@@ -4,6 +4,7 @@ import type {
 } from "@/generated/prisma/client";
 
 export const reviewTypeLabels: Record<LoyaltyReviewCaseType, string> = {
+  REDEEMED_REFERRAL_INVALIDATED: "Recompensa por invitación utilizada afectada",
   REDEEMED_REWARD_INVALIDATED: "Recompensa utilizada afectada",
 
   PARTIAL_REFUND: "Reembolso parcial",
