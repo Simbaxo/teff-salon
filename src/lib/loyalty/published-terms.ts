@@ -5,6 +5,7 @@ import type { LoyaltyProgramConfig } from "./types";
 
 import {
   REWARDS_LEGAL_DOCUMENTS,
+  REWARDS_CAMPAIGN_LEGAL_DOCUMENTS,
   LOCAL_REWARDS_LEGAL_VERSIONS,
   resolveApprovedLoyaltyLegalVersions,
 } from "./legal-documents";
@@ -96,7 +97,9 @@ export function validateRewardsTermsConsistency(
       ? REWARDS_TERMS_DRAFT
       : approvedVersions.termsVersion === REWARDS_PRODUCTION_TERMS.version
         ? REWARDS_PRODUCTION_TERMS
-        : null;
+        : approvedVersions.termsVersion === REWARDS_CAMPAIGN_LEGAL_DOCUMENTS.terms.version
+          ? { settings: REWARDS_INITIAL_TERMS_SETTINGS }
+          : null;
 
   if (!registeredTerms) {
     return {

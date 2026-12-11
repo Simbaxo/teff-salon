@@ -235,8 +235,8 @@ export default function RewardsPreferences({
           </p>
           <p id="rewards-birthday-help" className="mt-2 text-sm text-neutral-600">
             {t(
-              "Guarda solo el día y el mes para recibir un beneficio de cumpleaños cuando esté disponible.",
-              "Save just the day and month to receive a birthday reward when available.",
+              "Es opcional. Guardamos solo el día y el mes para gestionar tu recompensa de cumpleaños. Puedes cambiarlo o eliminarlo aquí.",
+              "This is optional. We store only the day and month to administer your birthday reward. You can change or remove it here.",
             )}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3">

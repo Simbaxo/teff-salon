@@ -34,6 +34,25 @@ export const REWARDS_LEGAL_DOCUMENTS = Object.freeze({
   } satisfies LoyaltyLegalDocument),
 });
 
+export const REWARDS_CAMPAIGN_LEGAL_DOCUMENTS = Object.freeze({
+  terms: Object.freeze({
+    ...REWARDS_LEGAL_DOCUMENTS.terms,
+    version: "rewards-v1.1",
+  }),
+  privacy: Object.freeze({
+    ...REWARDS_LEGAL_DOCUMENTS.privacy,
+    version: "privacy-v1.2",
+  }),
+});
+
+export function usesRewardsCampaignLegalDocuments(
+  termsVersion: string | undefined,
+  privacyVersion: string | undefined,
+): boolean {
+  return termsVersion === REWARDS_CAMPAIGN_LEGAL_DOCUMENTS.terms.version &&
+    privacyVersion === REWARDS_CAMPAIGN_LEGAL_DOCUMENTS.privacy.version;
+}
+
 export const LOCAL_REWARDS_LEGAL_VERSIONS = Object.freeze({
   termsVersion: "local-test-v1",
 
@@ -85,7 +104,9 @@ export function resolveApprovedLoyaltyLegalVersions(input: {
     };
   }
 
-  const { terms, privacy } = REWARDS_LEGAL_DOCUMENTS;
+  const { terms, privacy } = usesRewardsCampaignLegalDocuments(termsVersion, privacyPolicyVersion)
+    ? REWARDS_CAMPAIGN_LEGAL_DOCUMENTS
+    : REWARDS_LEGAL_DOCUMENTS;
 
   // Environment configuration cannot independently
   // authorize an unpublished legal document.
@@ -116,4 +137,9 @@ export function getConfiguredLoyaltyLegalVersions(
 
     now,
   });
+}
+
+export function isRewardsCampaignLegalCopyEffective(now = new Date()): boolean {
+  return getConfiguredLoyaltyLegalVersions(now)?.termsVersion ===
+    REWARDS_CAMPAIGN_LEGAL_DOCUMENTS.terms.version;
 }

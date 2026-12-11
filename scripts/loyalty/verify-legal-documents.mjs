@@ -16,6 +16,8 @@ const documents = {
   "rewards-v1.0-published": ["Document.tsx", "EnglishRewardsTerms.tsx"],
 
   "privacy-v1.1-published": ["Document.tsx", "EnglishPrivacyPolicy.tsx"],
+  "rewards-v1.1-published": ["Document.tsx", "EnglishRewardsTerms.tsx"],
+  "privacy-v1.2-published": ["Document.tsx", "EnglishPrivacyPolicy.tsx"],
 };
 
 const actual = {};

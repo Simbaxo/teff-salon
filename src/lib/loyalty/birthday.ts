@@ -1,7 +1,10 @@
+import { isRewardsCampaignLegalCopyEffective } from "./legal-documents";
+
 const daysPerMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export function isLoyaltyBirthdayCampaignEnabled(): boolean {
-  return process.env.TEFF_LOYALTY_BIRTHDAY_CAMPAIGN_ENABLED === "true";
+  return process.env.TEFF_LOYALTY_BIRTHDAY_CAMPAIGN_ENABLED === "true" &&
+    (process.env.NODE_ENV !== "production" || isRewardsCampaignLegalCopyEffective());
 }
 
 export function getBirthdayMonthLength(month: number): number {

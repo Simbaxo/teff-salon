@@ -1,5 +1,8 @@
+import { isRewardsCampaignLegalCopyEffective } from "./legal-documents";
+
 export function isLoyaltyReferralCampaignEnabled(): boolean {
-  return process.env.TEFF_LOYALTY_REFERRAL_CAMPAIGN_ENABLED === "true";
+  return process.env.TEFF_LOYALTY_REFERRAL_CAMPAIGN_ENABLED === "true" &&
+    (process.env.NODE_ENV !== "production" || isRewardsCampaignLegalCopyEffective());
 }
 
 export function isValidLoyaltyReferralCode(value: unknown): value is string {
