@@ -159,7 +159,7 @@ export function evaluateLoyaltyRedemption(
     );
   }
 
-  if (!["WELCOME", "VISIT_MILESTONE", "BIRTHDAY", "MANUAL"].includes(reward.type)) {
+  if (!["WELCOME", "VISIT_MILESTONE", "BIRTHDAY", "REFERRAL", "MANUAL"].includes(reward.type)) {
     return reject(
       "INVALID_REWARD_TERMS",
       "El tipo de recompensa no es válido.",

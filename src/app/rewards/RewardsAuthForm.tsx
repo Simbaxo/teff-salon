@@ -13,6 +13,7 @@ type Props =
       enrollmentAvailable: boolean;
       termsVersion: string;
       privacyPolicyVersion: string;
+      referralCode?: string;
       onAuthenticated?: never;
     }
   | {
@@ -21,6 +22,7 @@ type Props =
       enrollmentAvailable?: never;
       termsVersion?: never;
       privacyPolicyVersion?: never;
+      referralCode?: never;
     };
 
 type AuthMode = "enroll" | "login";
@@ -144,6 +146,7 @@ export default function RewardsAuthForm({
   enrollmentAvailable = false,
   termsVersion,
   privacyPolicyVersion,
+  referralCode,
   onAuthenticated,
 }: Props) {
   const { language } = useLanguage();
@@ -314,6 +317,7 @@ export default function RewardsAuthForm({
               whatsappConsent,
               termsVersion,
               privacyPolicyVersion,
+              referralCode,
             }
           : {}),
       });

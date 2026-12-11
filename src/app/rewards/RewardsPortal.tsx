@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import RewardsAuthForm from "./RewardsAuthForm";
 import RewardsDigitalCard, { type DigitalCard } from "./RewardsDigitalCard";
 import type { PublicRewardsProgram } from "@/lib/loyalty/public-program-config";
+import { isValidLoyaltyReferralCode } from "@/lib/loyalty/referral-code";
 
 type Props = {
   program: PublicRewardsProgram;
@@ -24,7 +25,9 @@ export default function RewardsPortal({
 }: Props) {
   const { language } = useLanguage();
   const es = language === "es";
-  const walletStatus = useSearchParams().get("wallet");
+  const searchParams = useSearchParams();
+  const walletStatus = searchParams.get("wallet");
+  const referralCode = searchParams.get("ref");
 
   const [card, setCard] = useState<DigitalCard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -170,6 +173,7 @@ export default function RewardsPortal({
           enrollmentAvailable={enrollmentAvailable}
           termsVersion={termsVersion}
           privacyPolicyVersion={privacyPolicyVersion}
+          referralCode={isValidLoyaltyReferralCode(referralCode) ? referralCode : undefined}
         />
       )}
     </>

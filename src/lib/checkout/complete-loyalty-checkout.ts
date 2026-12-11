@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { redeemLoyaltyReward } from "@/lib/loyalty/redeem-reward";
+import { issueReferralRewardForCheckout } from "@/lib/loyalty/referral-issuance";
 import { accumulateLoyaltyStamp } from "@/lib/loyalty/stamp-accumulation";
 import { issueAvailableLoyaltyMilestones } from "@/lib/loyalty/milestone-issuance";
 import { canPerformLoyaltyOperation } from "@/lib/loyalty/program-permissions";
@@ -269,6 +270,16 @@ export async function completeLoyaltyCheckout(
   result.stampReason = accumulation.reason;
 
   result.qualifyingVisitRecorded = accumulation.qualifyingVisit !== null;
+
+  if (prepared.pendingReferral && accumulation.qualifyingVisit) {
+    await issueReferralRewardForCheckout(tx, {
+      referral: prepared.pendingReferral,
+      program,
+      visit: accumulation.qualifyingVisit,
+      actorUserId,
+      now,
+    });
+  }
 
   // A new reward must be issued using the updated
   // membership activity, not the original snapshot.

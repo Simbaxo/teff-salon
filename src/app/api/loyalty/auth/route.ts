@@ -14,6 +14,11 @@ import {
 } from "@/lib/loyalty/session-service";
 import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
 import { updateLoyaltyCustomerPreferences } from "@/lib/loyalty/customer-preferences";
+import { loadOrCreateLoyaltyReferralCode } from "@/lib/loyalty/referral-repository";
+import {
+  isLoyaltyReferralCampaignEnabled,
+  isValidLoyaltyReferralCode,
+} from "@/lib/loyalty/referral-code";
 import {
   isLoyaltyBirthdayCampaignEnabled,
   isValidBirthdayMonthDay,
@@ -312,6 +317,9 @@ export async function POST(request: Request) {
               acceptedTerms: body.acceptedTerms === true,
               acceptedPrivacyPolicy: body.acceptedPrivacyPolicy === true,
               whatsappConsent: body.whatsappConsent,
+              referralCode: isValidLoyaltyReferralCode(body.referralCode)
+                ? body.referralCode
+                : undefined,
               ...versions,
               now,
             }),
@@ -355,6 +363,25 @@ export async function POST(request: Request) {
         return authenticatedResponse(result.data, {
           message: "Sesión iniciada correctamente.",
         });
+      }
+
+      case "CREATE_REFERRAL_LINK": {
+        if (!isLoyaltyReferralCampaignEnabled()) {
+          return failure("REFERRAL_UNAVAILABLE", "Las invitaciones no están disponibles.", 409);
+        }
+
+        const cookieStore = await cookies();
+        const token = cookieStore.get(LOYALTY_SESSION_COOKIE_NAME)?.value;
+        const result = await prisma.$transaction(
+          (tx) => loadOrCreateLoyaltyReferralCode(tx, token, now),
+          transactionOptions,
+        );
+        if (!result.success) {
+          const status = result.reason === "AUTHENTICATION_REQUIRED" ? 401 : 409;
+          return failure(result.reason, "No se pudo generar tu enlace de invitación.", status);
+        }
+
+        return json({ success: true, code: result.code });
       }
 
       case "UPDATE_PREFERENCES": {

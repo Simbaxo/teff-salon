@@ -147,30 +147,27 @@ async function validateReviewReferences(
   // This establishes association, not final
   // financial attribution in shared checkouts.
 
+  const referralInvalidation = type === "REDEEMED_REFERRAL_INVALIDATED";
   const associatedSale = await tx.sale.findFirst({
     where: {
       id: saleId,
 
-      OR: [
-        {
-          saleAppointments: {
-            some: {
-              appointment: {
-                customerId: member.customerId,
+      ...(referralInvalidation
+        ? { qualifyingReferral: { referrerMemberId: memberId, rewardId } }
+        : {
+            OR: [
+              {
+                saleAppointments: {
+                  some: { appointment: { customerId: member.customerId } },
+                },
               },
-            },
-          },
-        },
-        {
-          lineItems: {
-            some: {
-              appointment: {
-                customerId: member.customerId,
+              {
+                lineItems: {
+                  some: { appointment: { customerId: member.customerId } },
+                },
               },
-            },
-          },
-        },
-      ],
+            ],
+          }),
     },
     select: {
       id: true,
@@ -199,6 +196,10 @@ async function validateReviewReferences(
 
     if (!reward || reward.id !== rewardId || reward.memberId !== memberId) {
       throw new Error("LOYALTY_REVIEW_REWARD_MISMATCH");
+    }
+
+    if (referralInvalidation && (reward.type !== "REFERRAL" || reward.status !== "REDEEMED")) {
+      throw new Error("LOYALTY_REVIEW_EXPECTED_REDEEMED_REFERRAL");
     }
 
     if (type === "WELCOME_REFUND_VERIFICATION" && reward.type !== "WELCOME") {
@@ -283,14 +284,14 @@ async function validateReviewReferences(
     }
 
     if (
-      type !== "REDEEMED_REWARD_INVALIDATED" &&
+      !referralInvalidation && type !== "REDEEMED_REWARD_INVALIDATED" &&
       redemption.saleId !== saleId
     ) {
       throw new Error("LOYALTY_REVIEW_REDEMPTION_SALE_MISMATCH");
     }
 
     if (
-      type === "REDEEMED_REWARD_INVALIDATED" &&
+      (referralInvalidation || type === "REDEEMED_REWARD_INVALIDATED") &&
       redemption.status !== "COMPLETED" &&
       redemption.status !== "REQUIRES_REVIEW"
     ) {

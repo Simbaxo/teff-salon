@@ -12,6 +12,7 @@ import { loadLoyaltyProgram } from "./program-repository";
 import { loadLoyaltyCustomerPurchaseHistory } from "./customer-purchase-history";
 
 import { issueLoyaltyWelcomeReward } from "./welcome-issuance";
+import { recordLoyaltyReferral } from "./referral-repository";
 
 import { appendLoyaltyAudit, type LoyaltyAuditInput } from "./audit-repository";
 
@@ -44,6 +45,7 @@ export type LoyaltyEnrollmentInput = {
   acceptedTerms: boolean;
   acceptedPrivacyPolicy: boolean;
   whatsappConsent: boolean;
+  referralCode?: string;
 
   // These versions must originate from trusted
   // server-side policy configuration.
@@ -386,6 +388,13 @@ export async function enrollLoyaltyCustomer(
     if (welcome.status === "ISSUED" && welcome.reward) {
       welcomeRewardId = welcome.reward.id;
       welcomeRewardIssued = true;
+    }
+
+    if (input.referralCode) {
+      await recordLoyaltyReferral(tx, {
+        code: input.referralCode,
+        referredMember: member,
+      });
     }
   }
 

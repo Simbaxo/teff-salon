@@ -128,10 +128,10 @@ test("uses a fixed non-sensitive metadata structure", () => {
 
 // Supported review categories.
 
-test("defines all seven supported review categories", () => {
-  assert.equal(LOYALTY_REVIEW_CASE_TYPES.length, 7);
+test("defines all eight supported review categories", () => {
+  assert.equal(LOYALTY_REVIEW_CASE_TYPES.length, 8);
 
-  assert.equal(new Set(LOYALTY_REVIEW_CASE_TYPES).size, 7);
+  assert.equal(new Set(LOYALTY_REVIEW_CASE_TYPES).size, 8);
 });
 
 test("supports invalidated redeemed reward reviews", () => {

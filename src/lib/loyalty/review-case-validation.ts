@@ -4,6 +4,7 @@ const MAX_DATABASE_INTEGER = 2_147_483_647;
 
 export const LOYALTY_REVIEW_CASE_TYPES = [
   "REDEEMED_REWARD_INVALIDATED",
+  "REDEEMED_REFERRAL_INVALIDATED",
   "PARTIAL_REFUND",
   "WELCOME_REFUND_VERIFICATION",
   "REWARD_RESTORATION_BLOCKED",
@@ -168,6 +169,14 @@ export function prepareLoyaltyReviewCase(
     case "REDEEMED_REWARD_INVALIDATED": {
       if (rewardId === null || stampId === null || redemptionId === null) {
         throw new Error("LOYALTY_REVIEW_REWARD_REFERENCES_REQUIRED");
+      }
+
+      break;
+    }
+
+    case "REDEEMED_REFERRAL_INVALIDATED": {
+      if (rewardId === null || stampId !== null || redemptionId === null) {
+        throw new Error("LOYALTY_REVIEW_REFERRAL_REFERENCES_REQUIRED");
       }
 
       break;

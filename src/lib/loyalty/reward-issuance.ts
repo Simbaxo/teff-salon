@@ -6,6 +6,7 @@ import { validateLoyaltyConfig } from "./validate-config";
 
 import { validateLoyaltyDiscountTerms } from "./discounts";
 import { BIRTHDAY_REWARD_TERMS, getBirthdayRewardWindow } from "./birthday-reward-dates";
+import { REFERRAL_REWARD_TERMS } from "./referral-code";
 
 import type {
   LoyaltyProgramConfig,
@@ -18,7 +19,6 @@ import type {
 
 export type LoyaltyRewardIssue = LoyaltyDiscountTerms & {
   memberId: number;
-  type: "WELCOME" | "VISIT_MILESTONE" | "BIRTHDAY";
   status: "AVAILABLE";
   programVersion: number;
   requiredStamps: number;
@@ -28,7 +28,10 @@ export type LoyaltyRewardIssue = LoyaltyDiscountTerms & {
   validityDays: number;
   stampIds: number[];
   idempotencyKey: string;
-};
+} & (
+  | { type: "WELCOME" | "VISIT_MILESTONE" | "BIRTHDAY" }
+  | { type: "REFERRAL"; referredMemberId: number }
+);
 
 export type LoyaltyMilestoneInput = {
   program: LoyaltyProgramConfig;
@@ -466,6 +469,49 @@ export function prepareLoyaltyBirthdayReward(input: {
       expiresAt: window.expiresAt,
       stampIds: [],
       idempotencyKey: `loyalty-birthday:${member.id}:${window.year}`,
+    },
+  };
+}
+
+export function prepareLoyaltyReferralReward(input: {
+  program: LoyaltyProgramConfig;
+  member: LoyaltyMemberRecord;
+  referredMemberId: number;
+  now: Date;
+}): LoyaltyResult<LoyaltyRewardIssue> {
+  const { program, member, referredMemberId, now } = input;
+  const permission = evaluateLoyaltyOperation(program.status, "ISSUE_REWARD");
+  if (!permission.success) return permission;
+
+  if (!validateLoyaltyConfig(program).valid) {
+    return reject("PROGRAM_NOT_CONFIGURED", "La configuración del programa no es válida.");
+  }
+  if (!isValidDate(now) || !isValidDate(program.launchedAt) || program.launchedAt > now) {
+    return reject("PROGRAM_INACTIVE", "El programa de recompensas no está activo.");
+  }
+
+  const memberValidation = validateMember(member, now);
+  if (!memberValidation.success) return memberValidation;
+
+  if (!Number.isSafeInteger(referredMemberId) || referredMemberId <= 0 || referredMemberId === member.id) {
+    return reject("CUSTOMER_NOT_ELIGIBLE", "La invitación no cumple las condiciones.");
+  }
+
+  return {
+    success: true,
+    data: {
+      ...REFERRAL_REWARD_TERMS,
+      memberId: member.id,
+      referredMemberId,
+      type: "REFERRAL",
+      status: "AVAILABLE",
+      programVersion: program.version,
+      requiredStamps: 0,
+      earnedAt: now,
+      issuedAt: now,
+      expiresAt: calculateRewardExpiration(now, REFERRAL_REWARD_TERMS.validityDays),
+      stampIds: [],
+      idempotencyKey: `loyalty-referral:${member.id}:${referredMemberId}`,
     },
   };
 }

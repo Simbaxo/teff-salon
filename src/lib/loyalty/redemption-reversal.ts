@@ -201,7 +201,8 @@ export async function reverseLoyaltyRedemption(
   if (
     reward.type !== "WELCOME" &&
     reward.type !== "VISIT_MILESTONE" &&
-    reward.type !== "BIRTHDAY"
+    reward.type !== "BIRTHDAY" &&
+    reward.type !== "REFERRAL"
   ) {
     throw new Error("LOYALTY_INVALID_REDEMPTION_REVERSAL_REWARD_TYPE");
   }

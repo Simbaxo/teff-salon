@@ -25,6 +25,12 @@ const CLOSURE_POLICIES = {
     automaticClosureAllowed: false,
   },
 
+  REDEEMED_REFERRAL_INVALIDATED: {
+    requirement: "INVALIDATED_REWARD_RECONCILIATION",
+    message: "Se debe reconciliar la recompensa por invitación afectada antes de cerrar el caso.",
+    automaticClosureAllowed: false,
+  },
+
   PARTIAL_REFUND: {
     requirement: "PARTIAL_REFUND_RECONCILIATION",
 

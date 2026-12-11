@@ -449,8 +449,8 @@ test("rejects unsupported automatic reward types", () => {
     () =>
       validatePreparedLoyaltyReward({
         ...milestone,
-        type: "MANUAL" as LoyaltyRewardIssue["type"],
-      }),
+        type: "MANUAL",
+      } as unknown as LoyaltyRewardIssue),
     /LOYALTY_INVALID_REWARD_TYPE/,
   );
 });

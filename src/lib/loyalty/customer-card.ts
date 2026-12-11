@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { loadLoyaltyMemberActivity } from "./member-activity";
 import { isLoyaltyBirthdayCampaignEnabled } from "./birthday";
+import { isLoyaltyReferralCampaignEnabled } from "./referral-code";
 
 import { getAppointmentWhatsappPreference } from "./appointment-whatsapp-preference";
 import { loadLoyaltyCustomerSession } from "./session-service";
@@ -73,6 +74,7 @@ export async function loadLoyaltyCustomerCard(
   // Never return complete database records.
 
   return {
+    referralsAvailable: program.status === "ACTIVE" && isLoyaltyReferralCampaignEnabled(),
     customer: {
       firstName: customer.name.trim().split(/\s+/)[0] || "Cliente",
 

@@ -7,10 +7,12 @@ import { useLanguage } from "@/context/LanguageContext";
 import RewardsPreferences from "./RewardsPreferences";
 import RewardsNotifications from "./RewardsNotifications";
 import RewardsGoogleWalletButton from "./RewardsGoogleWalletButton";
+import RewardsReferralLink from "./RewardsReferralLink";
 
 type DigitalCard = {
   appleWalletAvailable: boolean;
   googleWalletAvailable: boolean;
+  referralsAvailable?: boolean;
   customer: {
     firstName: string;
     enrolledAt: string;
@@ -534,7 +536,9 @@ export default function RewardsDigitalCard({
                     ? t("REGALO DE BIENVENIDA", "WELCOME REWARD")
                     : reward.type === "BIRTHDAY"
                       ? t("REGALO DE CUMPLEAÑOS", "BIRTHDAY REWARD")
-                      : t("RECOMPENSA DE FIDELIDAD", "LOYALTY REWARD")}
+                      : reward.type === "REFERRAL"
+                        ? t("RECOMPENSA POR INVITACIÓN", "REFERRAL REWARD")
+                        : t("RECOMPENSA DE FIDELIDAD", "LOYALTY REWARD")}
                 </p>
 
                 <div className="shrink-0">
@@ -677,6 +681,8 @@ export default function RewardsDigitalCard({
         birthdayMonthDay={preferences.birthdayMonthDay}
         onRefresh={onRefresh}
       />
+
+      {card.referralsAvailable && <RewardsReferralLink />}
 
       {/* Account controls */}
       <section className="space-y-3">

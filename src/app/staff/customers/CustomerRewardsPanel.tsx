@@ -429,7 +429,9 @@ export default function CustomerRewardsPanel({
                           ? "BIENVENIDA"
                           : reward.type === "BIRTHDAY"
                             ? "CUMPLEAÑOS"
-                            : "FIDELIDAD"}
+                            : reward.type === "REFERRAL"
+                              ? "INVITACIÓN"
+                              : "FIDELIDAD"}
                       </p>
 
                       <Gift size={23} />

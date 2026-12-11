@@ -339,8 +339,10 @@ export default function LoyaltyCheckoutPanel({
                   <Gift size={23} />
                 </div>
 
-                {reward.rewardType === "BIRTHDAY" && (
-                  <p className="mt-2 text-sm font-semibold text-[#806330]">Cumpleaños</p>
+                {(reward.rewardType === "BIRTHDAY" || reward.rewardType === "REFERRAL") && (
+                  <p className="mt-2 text-sm font-semibold text-[#806330]">
+                    {reward.rewardType === "BIRTHDAY" ? "Cumpleaños" : "Invitación"}
+                  </p>
                 )}
                 <p className="mt-3 text-3xl font-semibold text-[#254F3B]">
                   {reward.discountPercent}%

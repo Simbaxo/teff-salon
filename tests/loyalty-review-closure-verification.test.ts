@@ -12,6 +12,7 @@ import {
 const expectedRequirements = {
   REDEEMED_REWARD_INVALIDATED: "INVALIDATED_REWARD_RECONCILIATION",
 
+  REDEEMED_REFERRAL_INVALIDATED: "INVALIDATED_REWARD_RECONCILIATION",
   PARTIAL_REFUND: "PARTIAL_REFUND_RECONCILIATION",
 
   WELCOME_REFUND_VERIFICATION: "FINANCIAL_REFUND_VERIFICATION",
@@ -57,8 +58,8 @@ for (const type of reviewTypes) {
   });
 }
 
-test("defines verification requirements for all seven review categories", () => {
-  assert.equal(reviewTypes.length, 7);
+test("defines verification requirements for all eight review categories", () => {
+  assert.equal(reviewTypes.length, 8);
 });
 
 test("rejects unsupported administrative review categories", () => {

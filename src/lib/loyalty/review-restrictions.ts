@@ -114,7 +114,7 @@ export function evaluateLoyaltyReviewRestrictions(
     // current sale prevents additional
     // loyalty changes for that sale.
 
-    if (belongsToSale) {
+    if (belongsToSale && (review.type !== "REDEEMED_REFERRAL_INVALIDATED" || belongsToMember)) {
       saleRequiresReview = true;
     }
 
@@ -138,6 +138,7 @@ export function evaluateLoyaltyReviewRestrictions(
     }
 
     switch (review.type) {
+      case "REDEEMED_REFERRAL_INVALIDATED":
       case "REDEEMED_REWARD_INVALIDATED":
       case "PARTIAL_REFUND":
       case "REWARD_RESTORATION_BLOCKED": {
