@@ -131,9 +131,11 @@ export async function POST(request: Request) {
     );
   }
 
-  // Initial activation is not supported.
-
-  if (input.action !== "PAUSE" && input.action !== "RESUME") {
+  if (
+    input.action !== "LAUNCH" &&
+    input.action !== "PAUSE" &&
+    input.action !== "RESUME"
+  ) {
     return failure("INVALID_ACTION", "La acción solicitada no está permitida.");
   }
 

@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import InternalHeader from "@/components/InternalHeader";
 import AdminNav from "@/components/AdminNav";
 
+import { getRewardsLaunchBlockers } from "@/lib/loyalty/owner-program-launch";
 import { loadLoyaltyProgram } from "@/lib/loyalty/program-repository";
 
 import RewardsSettingsForm from "./RewardsSettingsForm";
@@ -136,6 +137,9 @@ export default async function RewardsSettingsPage() {
                   key={program.version}
                   status={program.status}
                   version={program.version}
+                  launchBlockers={
+                    program.status === "DRAFT" ? getRewardsLaunchBlockers(program) : []
+                  }
                 />
               </div>
               <p className="mt-4 text-sm leading-relaxed text-neutral-600">
