@@ -1224,6 +1224,7 @@ enum LoyaltyRewardType {
   WELCOME
   VISIT_MILESTONE
   MANUAL
+  BIRTHDAY
 }
 
 enum LoyaltyRewardStatus {
@@ -1395,10 +1396,22 @@ model LoyaltyMember {
 
   reviewCases  LoyaltyReviewCase[]
   walletPasses LoyaltyWalletPass[]
+  birthday     LoyaltyMemberBirthday?
 
   @@index([status])
   @@index([lastQualifyingVisitAt])
   @@index([enrolledAt])
+}
+
+// Optional month and day supplied by the Rewards member.
+model LoyaltyMemberBirthday {
+  memberId  Int      @id
+  monthDay  String   @db.VarChar(5)
+  updatedAt DateTime @updatedAt
+
+  member LoyaltyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([monthDay])
 }
 
 enum LoyaltyWalletProvider {

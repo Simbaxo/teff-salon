@@ -97,6 +97,7 @@ const valueLabels: Record<string, string> = {
 
   WELCOME: "Bienvenida",
   VISIT_MILESTONE: "Fidelidad",
+  BIRTHDAY: "Cumpleaños",
 
   PAUSE: "Pausa",
   RESUME: "Reanudación",

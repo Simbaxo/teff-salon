@@ -5,6 +5,7 @@ import { calculateRewardExpiration, areLoyaltyStampsExpired } from "./dates";
 import { validateLoyaltyConfig } from "./validate-config";
 
 import { validateLoyaltyDiscountTerms } from "./discounts";
+import { BIRTHDAY_REWARD_TERMS, getBirthdayRewardWindow } from "./birthday-reward-dates";
 
 import type {
   LoyaltyProgramConfig,
@@ -17,7 +18,7 @@ import type {
 
 export type LoyaltyRewardIssue = LoyaltyDiscountTerms & {
   memberId: number;
-  type: "WELCOME" | "VISIT_MILESTONE";
+  type: "WELCOME" | "VISIT_MILESTONE" | "BIRTHDAY";
   status: "AVAILABLE";
   programVersion: number;
   requiredStamps: number;
@@ -413,6 +414,58 @@ export function prepareLoyaltyWelcomeReward(
       validityDays: program.welcomeValidityDays,
       stampIds: [],
       idempotencyKey: `loyalty-welcome:${member.id}`,
+    },
+  };
+}
+
+export function prepareLoyaltyBirthdayReward(input: {
+  program: LoyaltyProgramConfig;
+  member: LoyaltyMemberRecord;
+  birthday: { monthDay: string; updatedAt: Date };
+  now: Date;
+}): LoyaltyResult<LoyaltyRewardIssue> {
+  const { program, member, birthday, now } = input;
+  const permission = evaluateLoyaltyOperation(program.status, "ISSUE_REWARD");
+  if (!permission.success) return permission;
+
+  if (!validateLoyaltyConfig(program).valid) {
+    return reject("PROGRAM_NOT_CONFIGURED", "La configuración del programa no es válida.");
+  }
+  if (!isValidDate(now)) {
+    return reject("INVALID_REWARD_TERMS", "La fecha de emisión no es válida.");
+  }
+
+  const memberValidation = validateMember(member, now);
+  if (!memberValidation.success) return memberValidation;
+
+  const window = getBirthdayRewardWindow(birthday.monthDay, now);
+  if (
+    !window ||
+    !isValidDate(program.launchedAt) ||
+    program.launchedAt > now ||
+    program.launchedAt >= window.nextDay ||
+    member.enrolledAt >= window.nextDay ||
+    !isValidDate(birthday.updatedAt) ||
+    birthday.updatedAt > now ||
+    birthday.updatedAt >= window.nextDay
+  ) {
+    return reject("CUSTOMER_NOT_ELIGIBLE", "La recompensa de cumpleaños no está disponible.");
+  }
+
+  return {
+    success: true,
+    data: {
+      ...BIRTHDAY_REWARD_TERMS,
+      memberId: member.id,
+      type: "BIRTHDAY",
+      status: "AVAILABLE",
+      programVersion: program.version,
+      requiredStamps: 0,
+      earnedAt: window.startsAt,
+      issuedAt: now,
+      expiresAt: window.expiresAt,
+      stampIds: [],
+      idempotencyKey: `loyalty-birthday:${member.id}:${window.year}`,
     },
   };
 }

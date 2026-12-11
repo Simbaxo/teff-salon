@@ -193,7 +193,11 @@ export async function restoreLoyaltyRedeemedReward(
     throw new Error("LOYALTY_REWARD_RESTORATION_REWARD_NOT_FOUND");
   }
 
-  if (reward.type !== "WELCOME" && reward.type !== "VISIT_MILESTONE") {
+  if (
+    reward.type !== "WELCOME" &&
+    reward.type !== "VISIT_MILESTONE" &&
+    reward.type !== "BIRTHDAY"
+  ) {
     throw new Error("LOYALTY_INVALID_RESTORATION_REWARD_TYPE");
   }
 

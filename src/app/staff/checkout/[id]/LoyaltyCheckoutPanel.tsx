@@ -16,6 +16,7 @@ import {
 
 export type CheckoutLoyaltyReward = {
   rewardId: number;
+  rewardType: string;
   discountPercent: number;
   maximumDiscount: number;
   minimumPurchase: number;
@@ -338,6 +339,9 @@ export default function LoyaltyCheckoutPanel({
                   <Gift size={23} />
                 </div>
 
+                {reward.rewardType === "BIRTHDAY" && (
+                  <p className="mt-2 text-sm font-semibold text-[#806330]">Cumpleaños</p>
+                )}
                 <p className="mt-3 text-3xl font-semibold text-[#254F3B]">
                   {reward.discountPercent}%
                   <span className="ml-2 text-base font-medium">

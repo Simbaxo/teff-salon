@@ -14,6 +14,10 @@ import {
 } from "@/lib/loyalty/session-service";
 import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
 import { updateLoyaltyCustomerPreferences } from "@/lib/loyalty/customer-preferences";
+import {
+  isLoyaltyBirthdayCampaignEnabled,
+  isValidBirthdayMonthDay,
+} from "@/lib/loyalty/birthday";
 
 const transactionOptions = {
   isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
@@ -354,6 +358,17 @@ export async function POST(request: Request) {
       }
 
       case "UPDATE_PREFERENCES": {
+        const birthdayMonthDay: unknown = body.birthdayMonthDay;
+        if (birthdayMonthDay !== undefined) {
+          if (!isLoyaltyBirthdayCampaignEnabled()) {
+            return failure("BIRTHDAY_UNAVAILABLE", "La opción de cumpleaños no está disponible.", 409);
+          }
+
+          if (birthdayMonthDay !== null && !isValidBirthdayMonthDay(birthdayMonthDay)) {
+            return failure("INVALID_BIRTHDAY", "Selecciona un día y un mes válidos.");
+          }
+        }
+
         if (
           typeof body.whatsappConsent !== "boolean" ||
           (body.appointmentWhatsappConsent !== undefined &&
@@ -375,6 +390,7 @@ export async function POST(request: Request) {
               token,
               whatsappConsent: body.whatsappConsent,
               appointmentWhatsappConsent: body.appointmentWhatsappConsent,
+              birthdayMonthDay,
               now,
             }),
           transactionOptions,
@@ -389,6 +405,7 @@ export async function POST(request: Request) {
           preferences: {
             whatsappConsent: result.data.whatsappConsent,
             appointmentWhatsappConsent: result.data.appointmentWhatsappConsent,
+            birthdayMonthDay: result.data.birthdayMonthDay,
           },
           message: "Tus preferencias se actualizaron correctamente.",
         });

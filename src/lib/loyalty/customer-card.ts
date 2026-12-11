@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { loadLoyaltyMemberActivity } from "./member-activity";
+import { isLoyaltyBirthdayCampaignEnabled } from "./birthday";
 
 import { getAppointmentWhatsappPreference } from "./appointment-whatsapp-preference";
 import { loadLoyaltyCustomerSession } from "./session-service";
@@ -60,6 +61,13 @@ export async function loadLoyaltyCustomerCard(
     member.id,
     now,
   );
+
+  const birthday = isLoyaltyBirthdayCampaignEnabled()
+    ? await tx.loyaltyMemberBirthday.findUnique({
+        where: { memberId: member.id },
+        select: { monthDay: true },
+      })
+    : undefined;
 
   // Explicitly construct the public card response.
   // Never return complete database records.
@@ -134,6 +142,7 @@ export async function loadLoyaltyCustomerCard(
 
     preferences: {
       whatsappConsent: member.whatsappConsent,
+      birthdayMonthDay: birthday === undefined ? undefined : birthday?.monthDay ?? null,
       appointmentWhatsappConsent:
         getAppointmentWhatsappPreference(member) === true,
     },

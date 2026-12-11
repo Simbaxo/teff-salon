@@ -55,6 +55,7 @@ type DigitalCard = {
   preferences: {
     whatsappConsent: boolean;
     appointmentWhatsappConsent: boolean;
+    birthdayMonthDay?: string | null;
   };
 
   activity: {
@@ -531,7 +532,9 @@ export default function RewardsDigitalCard({
                 <p className="text-xs font-medium tracking-wide">
                   {reward.type === "WELCOME"
                     ? t("REGALO DE BIENVENIDA", "WELCOME REWARD")
-                    : t("RECOMPENSA DE FIDELIDAD", "LOYALTY REWARD")}
+                    : reward.type === "BIRTHDAY"
+                      ? t("REGALO DE CUMPLEAÑOS", "BIRTHDAY REWARD")
+                      : t("RECOMPENSA DE FIDELIDAD", "LOYALTY REWARD")}
                 </p>
 
                 <div className="shrink-0">
@@ -671,6 +674,7 @@ export default function RewardsDigitalCard({
       <RewardsPreferences
         whatsappConsent={preferences.whatsappConsent}
         appointmentWhatsappConsent={preferences.appointmentWhatsappConsent}
+        birthdayMonthDay={preferences.birthdayMonthDay}
         onRefresh={onRefresh}
       />
 
