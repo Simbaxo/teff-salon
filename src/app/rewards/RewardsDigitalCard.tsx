@@ -10,6 +10,7 @@ import RewardsPreferences from "./RewardsPreferences";
 import RewardsNotifications from "./RewardsNotifications";
 
 type DigitalCard = {
+  appleWalletAvailable: boolean;
   customer: {
     firstName: string;
     enrolledAt: string;
@@ -407,6 +408,28 @@ export default function RewardsDigitalCard({
           </p>
         )}
       </section>
+
+      {card.appleWalletAvailable && (
+        <form
+          action="/api/wallet/apple/download"
+          method="post"
+          className="flex justify-center"
+        >
+          <button
+            type="submit"
+            className="rounded-lg p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#254F3B]"
+          >
+            <Image
+              src={`/images/wallet/add-to-apple-wallet-${es ? "es" : "en"}.svg`}
+              alt={t("Agregar a Apple Wallet", "Add to Apple Wallet")}
+              width={111}
+              height={35}
+              className="h-10 w-auto"
+              unoptimized
+            />
+          </button>
+        </form>
+      )}
 
       {notificationsOpen && (
         <RewardsNotifications

@@ -63,8 +63,7 @@ export function buildAppleWalletPassMetadata(input: AppleWalletMetadataInput) {
     throw new Error("LOYALTY_APPLE_WALLET_INCONSISTENT_PASS_STATE");
   }
 
-  // The barcode is an identifier, not authorization.
-  // The future lookup endpoint must independently authorize access.
+  // The barcode opens Rewards, where customers authenticate separately.
   const barcodeUrl = new URL(
     `/rewards/card/${data.pass.id}`,
     config.websiteUrl,

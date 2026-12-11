@@ -664,19 +664,23 @@ route passed local authorization and disabled-state checks. Vercel is
 configured to run sync every five minutes and reconciliation every fifteen
 minutes. Genuine APNs delivery still needs verification.
 
+The Rewards card displays the official Spanish or English Apple Wallet badge
+when Apple Wallet is enabled. Local checks verified the form error redirect,
+the JSON API error, cross-origin rejection, and the QR redirect to Rewards.
+Successful download and installation still need verification on an iPhone.
+
 #### Remaining implementation and verification
 
 - Apple certificate registration and genuine pass signing verification.
 - Independent Apple root certificate trust verification.
 - Runtime verification of signed pass retrieval and diagnostic callbacks.
 - Genuine APNs delivery verification.
-- Secure QR destination and customer-facing Wallet controls.
+- Verify the Apple Wallet button and signed pass download on an iPhone.
 - Google Wallet loyalty class and loyalty object integration.
 - Provider-specific uncertain-outcome recovery.
 - Protection against stale external provider writes.
 - Controlled security secret rotation.
 - Active-program benefit rendering and authenticated issuance tests.
-- HTTP download endpoint runtime verification.
 - Deployed Next.js Wallet asset tracing verification.
 - Additional lifecycle and synchronization concurrency testing.
 - Direct runtime testing of the partial unique index.

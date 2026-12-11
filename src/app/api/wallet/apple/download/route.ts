@@ -97,7 +97,7 @@ function isAllowedRequestOrigin(request: Request): boolean {
   }
 }
 
-export async function POST(request: Request) {
+async function issueAppleWalletPass(request: Request) {
   // Disabled integrations must not access the database.
   if (!isLoyaltyAuthEnabled() || !isLoyaltyWalletProviderEnabled("APPLE")) {
     return reject(
@@ -257,4 +257,33 @@ export async function POST(request: Request) {
       503,
     );
   }
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const response = await issueAppleWalletPass(request);
+
+  // Return browser form failures to Rewards. API callers receive JSON errors.
+  const acceptsHtml = request.headers
+    .get("accept")
+    ?.split(",")
+    .some((entry) => entry.split(";")[0]?.trim() === "text/html");
+
+  if (response.ok || !acceptsHtml || !isAllowedRequestOrigin(request)) {
+    return response;
+  }
+
+  const status =
+    response.status === 401
+      ? "sign-in"
+      : response.status === 429
+        ? "rate-limited"
+        : "download-error";
+
+  return new Response(null, {
+    status: 303,
+    headers: {
+      ...headers,
+      Location: `/rewards?wallet=${status}`,
+    },
+  });
 }
