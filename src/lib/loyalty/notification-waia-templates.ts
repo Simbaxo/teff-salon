@@ -1,3 +1,4 @@
+import { BIRTHDAY_REWARD_TERMS } from "./birthday-reward-dates";
 import type { WaiaTemplateComponent } from "@/lib/whatsapp/waia-client";
 
 type RewardTerms = {
@@ -16,6 +17,11 @@ export type LoyaltyWaiaTemplateInput =
       reward: RewardTerms & {
         requiredStamps: number;
       };
+    }
+  | {
+      type: "BIRTHDAY_REWARD";
+      firstName: string;
+      reward: RewardTerms;
     }
   | {
       type: "REWARD_EXPIRING_7_DAYS";
@@ -111,6 +117,22 @@ export function buildLoyaltyWaiaTemplate(
       }
 
       return buildTemplate("teff_rewards_recompensa_disponible", [
+        formatDate(reward.expiresAt),
+      ]);
+    }
+
+    case "BIRTHDAY_REWARD": {
+      const { reward } = input;
+      if (
+        reward.discountPercent !== BIRTHDAY_REWARD_TERMS.discountPercent ||
+        reward.maximumDiscount !== BIRTHDAY_REWARD_TERMS.maximumDiscount ||
+        reward.minimumPurchase !== BIRTHDAY_REWARD_TERMS.minimumPurchase
+      ) {
+        throw new Error("LOYALTY_WAIA_TEMPLATE_TERMS_MISMATCH");
+      }
+
+      return buildTemplate("teff_rewards_cumpleanos", [
+        input.firstName,
         formatDate(reward.expiresAt),
       ]);
     }

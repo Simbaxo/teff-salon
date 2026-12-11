@@ -5,6 +5,7 @@ import type {
 
 import type { LoyaltyProgramConfig, LoyaltyMemberRecord } from "./types";
 
+import { isLoyaltyBirthdayWhatsAppEnabled } from "./birthday";
 import { normalizeLoyaltyPhone } from "./identity-lock";
 
 import { canPerformLoyaltyOperation } from "./program-permissions";
@@ -23,6 +24,11 @@ export const LOYALTY_NOTIFICATION_POLICIES = {
   STAMP_EARNED: {
     digitalCard: true,
     whatsapp: false,
+  },
+
+  BIRTHDAY_REWARD: {
+    digitalCard: false,
+    whatsapp: true,
   },
 
   REWARD_UNLOCKED: {
@@ -122,6 +128,7 @@ export function resolveLoyaltyNotificationChannels(
 
   if (
     policy.whatsapp &&
+    (type !== "BIRTHDAY_REWARD" || isLoyaltyBirthdayWhatsAppEnabled()) &&
     program.whatsappNotificationsEnabled &&
     member.whatsappConsent === true &&
     member.whatsappConsentUpdatedAt !== null &&

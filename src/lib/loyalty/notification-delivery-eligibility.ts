@@ -155,7 +155,8 @@ export async function verifyLoyaltyNotificationDelivery(
 
   if (
     notification.type === "REWARD_UNLOCKED" ||
-    notification.type === "REWARD_EXPIRING_7_DAYS"
+    notification.type === "REWARD_EXPIRING_7_DAYS" ||
+    notification.type === "BIRTHDAY_REWARD"
   ) {
     const reward = balance.rewards.find(
       (item) => item.id === notification.rewardId,
@@ -192,6 +193,10 @@ export async function verifyLoyaltyNotificationDelivery(
       }
     }
 
+    if (notification.type === "BIRTHDAY_REWARD" && reward.type !== "BIRTHDAY") {
+      return reject("REWARD_UNAVAILABLE");
+    }
+
     // Use the immutable terms of the issued reward.
     const rewardTerms = {
       discountPercent: reward.discountPercent,
@@ -199,6 +204,28 @@ export async function verifyLoyaltyNotificationDelivery(
       minimumPurchase: reward.minimumPurchase,
       expiresAt: reward.expiresAt,
     };
+
+    if (notification.type === "BIRTHDAY_REWARD") {
+      const customer = await tx.customer.findUnique({
+        where: { id: member.customerId },
+        select: { name: true },
+      });
+      const firstName = customer?.name.trim().split(/\s+/)[0];
+
+      if (!firstName || !/^\p{L}[\p{L}\p{M}'’-]{0,59}$/u.test(firstName)) {
+        return reject("BIRTHDAY_FIRST_NAME_UNAVAILABLE");
+      }
+
+      return {
+        eligible: true,
+        recipientPhone: customerPhone,
+        templateInput: {
+          type: "BIRTHDAY_REWARD",
+          firstName,
+          reward: rewardTerms,
+        },
+      };
+    }
 
     return {
       eligible: true,

@@ -3,6 +3,7 @@ import type { LoyaltyNotificationType } from "@/generated/prisma/client";
 export const LOYALTY_WHATSAPP_TEMPLATE_TYPES = [
   "WELCOME",
   "REWARD_UNLOCKED",
+  "BIRTHDAY_REWARD",
   "REWARD_EXPIRING_7_DAYS",
   "STAMPS_EXPIRING_30_DAYS",
 ] as const satisfies readonly LoyaltyNotificationType[];

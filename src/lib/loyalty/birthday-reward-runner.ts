@@ -1,10 +1,13 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 
 import { appendLoyaltyAudit } from "./audit-repository";
-import { isLoyaltyBirthdayCampaignEnabled } from "./birthday";
+import { isLoyaltyBirthdayCampaignEnabled, isLoyaltyBirthdayWhatsAppEnabled } from "./birthday";
 import { getBirthdayRewardCandidateDates } from "./birthday-reward-dates";
 import { loadLoyaltyMemberByCustomerId } from "./member-repository";
 import { loadLoyaltyProgram } from "./program-repository";
+import { createLoyaltyNotifications } from "./notification-repository";
+import { runOptionalLoyaltyNotification } from "./notification-safety";
+import { buildLoyaltyNotificationTemplate } from "./notification-templates";
 import { prepareLoyaltyBirthdayReward } from "./reward-issuance";
 import { persistLoyaltyReward } from "./reward-repository";
 import { scheduleLoyaltyWalletSync } from "./wallet-sync-scheduler";
@@ -53,6 +56,19 @@ async function issueBirthdayReward(
     idempotencyKey: `loyalty-audit:${prepared.data.idempotencyKey}`,
   });
   if (audit.duplicate) throw new Error("LOYALTY_BIRTHDAY_REWARD_AUDIT_CONFLICT");
+
+  if (isLoyaltyBirthdayWhatsAppEnabled()) {
+    await runOptionalLoyaltyNotification(tx, () =>
+      createLoyaltyNotifications(tx, {
+        program: configuration.data,
+        member: membership.data.member,
+        template: buildLoyaltyNotificationTemplate({ type: "BIRTHDAY_REWARD", reward: record }),
+        rewardId: record.id,
+        eventKey: `reward:${record.id}`,
+        now,
+      }),
+    );
+  }
 
   await scheduleLoyaltyWalletSync(tx, { memberId, now });
   return true;
