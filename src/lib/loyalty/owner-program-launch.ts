@@ -2,10 +2,11 @@ import "server-only";
 
 import { getWaiaAuthenticationConfig } from "@/lib/whatsapp/waia-config";
 import { isLoyaltyAuthEnabled } from "./auth-enabled";
+import { REWARDS_LAUNCH_AT } from "./legal-documents";
 import { validateCompleteRewardsTermsConsistency } from "./published-terms";
 import type { LoyaltyProgramConfig } from "./types";
 
-const earliestProductionLaunch = Date.parse("2027-01-02T00:00:00-05:00");
+const earliestProductionLaunch = Date.parse(REWARDS_LAUNCH_AT);
 
 export function getRewardsLaunchBlockers(
   program: LoyaltyProgramConfig,

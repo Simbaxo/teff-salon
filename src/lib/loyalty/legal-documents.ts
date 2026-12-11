@@ -8,18 +8,17 @@ export type LoyaltyLegalDocument = Readonly<{
   path: string;
 }>;
 
-// Proposed production documents.
-//
-// These documents must remain in DRAFT
-// until explicitly approved for publication.
+export const REWARDS_LAUNCH_AT = "2027-01-02T00:00:00-05:00";
+
+// Approved production versions become public on the launch date.
 
 export const REWARDS_LEGAL_DOCUMENTS = Object.freeze({
   terms: Object.freeze({
     version: "rewards-v1.0",
 
-    status: "DRAFT",
+    status: "PUBLISHED",
 
-    effectiveAt: null,
+    effectiveAt: REWARDS_LAUNCH_AT,
 
     path: "/rewards/terminos",
   } satisfies LoyaltyLegalDocument),
@@ -27,9 +26,9 @@ export const REWARDS_LEGAL_DOCUMENTS = Object.freeze({
   privacy: Object.freeze({
     version: "privacy-v1.1",
 
-    status: "DRAFT",
+    status: "PUBLISHED",
 
-    effectiveAt: null,
+    effectiveAt: REWARDS_LAUNCH_AT,
 
     path: "/privacidad",
   } satisfies LoyaltyLegalDocument),
@@ -47,9 +46,9 @@ export type LoyaltyLegalVersions = {
   privacyPolicyVersion: string;
 };
 
-function isPublishedAndEffective(
+export function isLoyaltyLegalDocumentEffective(
   document: LoyaltyLegalDocument,
-  now: Date,
+  now = new Date(),
 ): boolean {
   if (document.status !== "PUBLISHED" || document.effectiveAt === null) {
     return false;
@@ -94,8 +93,8 @@ export function resolveApprovedLoyaltyLegalVersions(input: {
   if (
     termsVersion !== terms.version ||
     privacyPolicyVersion !== privacy.version ||
-    !isPublishedAndEffective(terms, now) ||
-    !isPublishedAndEffective(privacy, now)
+    !isLoyaltyLegalDocumentEffective(terms, now) ||
+    !isLoyaltyLegalDocumentEffective(privacy, now)
   ) {
     return null;
   }
