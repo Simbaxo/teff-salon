@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import RewardsTermsDocument from "@/lib/loyalty/legal-archive/rewards-v1.0/Document";
+import DraftRewardsTermsDocument from "@/lib/loyalty/legal-archive/rewards-v1.0/Document";
+import PublishedRewardsTermsDocument from "@/lib/loyalty/legal-archive/rewards-v1.0-published/Document";
 import {
+  isLoyaltyLegalDocumentEffective,
   REWARDS_LEGAL_DOCUMENTS,
-  type LoyaltyLegalDocument,
 } from "@/lib/loyalty/legal-documents";
 import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
 
@@ -15,23 +16,18 @@ export const metadata: Metadata = {
 };
 
 export default function RewardsTermsPage() {
-  const document: LoyaltyLegalDocument = REWARDS_LEGAL_DOCUMENTS.terms;
+  if (isLoyaltyLegalDocumentEffective(REWARDS_LEGAL_DOCUMENTS.terms)) {
+    return <PublishedRewardsTermsDocument />;
+  }
 
-  const isPublished =
-    document.status === "PUBLISHED" &&
-    document.effectiveAt !== null &&
-    new Date(document.effectiveAt).getTime() <= Date.now();
-
-  // Unpublished terms are accessible only during
-  // explicitly enabled, isolated local development.
   const isLocalPreview =
     (process.env.NODE_ENV === "development" ||
       process.env.NODE_ENV === "test") &&
     isLoyaltyAuthEnabled();
 
-  if (!isPublished && !isLocalPreview) {
-    notFound();
+  if (isLocalPreview) {
+    return <DraftRewardsTermsDocument />;
   }
 
-  return <RewardsTermsDocument />;
+  notFound();
 }

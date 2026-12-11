@@ -14,9 +14,14 @@ import {
 type Props = {
   status: "ACTIVE" | "PAUSED" | "DRAFT";
   version: number;
+  launchBlockers: string[];
 };
 
-export default function RewardsLifecycleControls({ status, version }: Props) {
+export default function RewardsLifecycleControls({
+  status,
+  version,
+  launchBlockers,
+}: Props) {
   const router = useRouter();
 
   const [confirming, setConfirming] = useState(false);
@@ -32,13 +37,17 @@ export default function RewardsLifecycleControls({ status, version }: Props) {
   const isPausing = status === "ACTIVE";
   const isDraft = status === "DRAFT";
 
-  const action = isPausing ? "PAUSE" : "RESUME";
+  const launchBlocked = isDraft && launchBlockers.length > 0;
+  const action = isDraft ? "LAUNCH" : isPausing ? "PAUSE" : "RESUME";
+  const changeReason = isDraft
+    ? "Lanzamiento inicial del programa."
+    : reason.trim();
 
   const canSubmit =
-    !isDraft &&
+    !launchBlocked &&
     confirming &&
-    reason.trim().length > 0 &&
-    reason.trim().length <= 1000 &&
+    changeReason.length > 0 &&
+    changeReason.length <= 1000 &&
     !saving &&
     !completed &&
     !versionConflict;
@@ -72,7 +81,7 @@ export default function RewardsLifecycleControls({ status, version }: Props) {
         body: JSON.stringify({
           expectedVersion: version,
           action,
-          reason: reason.trim(),
+          reason: changeReason,
         }),
       });
 
@@ -119,7 +128,7 @@ export default function RewardsLifecycleControls({ status, version }: Props) {
       <button
         type="button"
         disabled={
-          isDraft || confirming || saving || completed || versionConflict
+          launchBlocked || confirming || saving || completed || versionConflict
         }
         onClick={() => {
           setError("");
@@ -132,7 +141,7 @@ export default function RewardsLifecycleControls({ status, version }: Props) {
             : "border-[#254F3B] bg-[#254F3B] text-white"
         }`}
       >
-        {isDraft ? (
+        {launchBlocked ? (
           <LockKeyhole size={17} />
         ) : isPausing ? (
           <Pause size={17} />
@@ -141,17 +150,18 @@ export default function RewardsLifecycleControls({ status, version }: Props) {
         )}
 
         {isDraft
-          ? "Activación protegida"
+          ? "Lanzar TEFF Rewards"
           : isPausing
             ? "Pausar programa"
             : "Reanudar programa"}
       </button>
 
-      {isDraft && (
-        <p className="text-xs leading-relaxed text-neutral-500">
-          La activación inicial requiere completar las verificaciones de
-          lanzamiento del programa.
-        </p>
+      {launchBlocked && (
+        <ul className="list-disc space-y-1 pl-5 text-sm text-neutral-600">
+          {launchBlockers.map((blocker) => (
+            <li key={blocker}>{blocker}</li>
+          ))}
+        </ul>
       )}
 
       {confirming && (
@@ -168,89 +178,99 @@ export default function RewardsLifecycleControls({ status, version }: Props) {
             </div>
 
             <h3 className="text-lg font-semibold text-[#254F3B]">
-              {isPausing ? "Pausar TEFF Rewards" : "Reanudar TEFF Rewards"}
+              {isDraft
+                ? "Lanzar TEFF Rewards"
+                : isPausing
+                  ? "Pausar TEFF Rewards"
+                  : "Reanudar TEFF Rewards"}
             </h3>
           </div>
 
           <p className="text-sm leading-relaxed text-neutral-600">
-            {isPausing
-              ? "¿Estás seguro de que deseas pausar el programa?"
-              : "¿Estás seguro de que deseas reanudar el programa?"}
+            {isDraft
+              ? "Los clientes podrán inscribirse y acumular sellos en compras elegibles."
+              : isPausing
+                ? "¿Estás seguro de que deseas pausar el programa?"
+                : "¿Estás seguro de que deseas reanudar el programa?"}
           </p>
 
-          <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4">
-            {[
-              "Nuevas inscripciones",
-              "Acumulación de sellos",
-              "Emisión de recompensas",
-              "Notificaciones del programa",
-            ].map((label) => (
-              <div
-                key={label}
-                className="flex items-center justify-between gap-3 text-sm"
-              >
-                <span className="text-neutral-600">{label}</span>
+          {!isDraft && (
+            <>
+              <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4">
+                {[
+                  "Nuevas inscripciones",
+                  "Acumulación de sellos",
+                  "Emisión de recompensas",
+                  "Notificaciones del programa",
+                ].map((label) => (
+                  <div
+                    key={label}
+                    className="flex items-center justify-between gap-3 text-sm"
+                  >
+                    <span className="text-neutral-600">{label}</span>
 
-                <span
-                  className={`text-right text-xs font-semibold ${
-                    isPausing ? "text-[#806330]" : "text-[#254F3B]"
-                  }`}
-                >
-                  {isPausing ? "Suspendidas" : "Habilitadas*"}
-                </span>
+                    <span
+                      className={`text-right text-xs font-semibold ${
+                        isPausing ? "text-[#806330]" : "text-[#254F3B]"
+                      }`}
+                    >
+                      {isPausing ? "Suspendidas" : "Habilitadas*"}
+                    </span>
+                  </div>
+                ))}
+
+                {!isPausing && (
+                  <p className="text-xs leading-relaxed text-neutral-500">
+                    *Sujetas a la configuración y elegibilidad de cada operación.
+                  </p>
+                )}
               </div>
-            ))}
 
-            {!isPausing && (
-              <p className="text-xs leading-relaxed text-neutral-500">
-                *Sujetas a la configuración y elegibilidad de cada operación.
-              </p>
-            )}
-          </div>
+              <div className="flex items-start gap-3 rounded-xl bg-[#E8EDE3] p-4 text-[#254F3B]">
+                <ShieldCheck size={23} className="shrink-0" />
 
-          <div className="flex items-start gap-3 rounded-xl bg-[#E8EDE3] p-4 text-[#254F3B]">
-            <ShieldCheck size={23} className="shrink-0" />
+                <div>
+                  <p className="text-sm font-semibold">Beneficios protegidos</p>
 
-            <div>
-              <p className="text-sm font-semibold">Beneficios protegidos</p>
+                  <p className="mt-2 text-xs leading-relaxed">
+                    Las recompensas existentes conservan sus condiciones y fechas de
+                    vencimiento. Los miembros pueden utilizar sus beneficios
+                    vigentes y elegibles.
+                  </p>
+                </div>
+              </div>
 
-              <p className="mt-2 text-xs leading-relaxed">
-                Las recompensas existentes conservan sus condiciones y fechas de
-                vencimiento. Los miembros pueden utilizar sus beneficios
-                vigentes y elegibles.
-              </p>
-            </div>
-          </div>
+              <div className="flex items-start gap-3 rounded-xl bg-[#FAF6EC] p-4 text-[#806330]">
+                <AlertTriangle size={20} className="shrink-0" />
 
-          <div className="flex items-start gap-3 rounded-xl bg-[#FAF6EC] p-4 text-[#806330]">
-            <AlertTriangle size={20} className="shrink-0" />
+                <p className="text-xs leading-relaxed">
+                  Este cambio generará una nueva versión del programa. Guarda o
+                  descarta cualquier modificación pendiente de configuración antes
+                  de continuar.
+                </p>
+              </div>
 
-            <p className="text-xs leading-relaxed">
-              Este cambio generará una nueva versión del programa. Guarda o
-              descarta cualquier modificación pendiente de configuración antes
-              de continuar.
-            </p>
-          </div>
+              <label className="block space-y-2">
+                <span className="text-sm font-medium text-neutral-700">
+                  {isPausing ? "Motivo de la pausa" : "Motivo de la reanudación"} *
+                </span>
 
-          <label className="block space-y-2">
-            <span className="text-sm font-medium text-neutral-700">
-              {isPausing ? "Motivo de la pausa" : "Motivo de la reanudación"} *
-            </span>
+                <textarea
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  disabled={saving}
+                  maxLength={1000}
+                  rows={3}
+                  placeholder="Describe el motivo..."
+                  className="w-full resize-y rounded-xl border border-neutral-300 bg-white p-3 text-sm text-neutral-900 outline-none focus:border-[#254F3B]"
+                />
 
-            <textarea
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              disabled={saving}
-              maxLength={1000}
-              rows={3}
-              placeholder="Describe el motivo..."
-              className="w-full resize-y rounded-xl border border-neutral-300 bg-white p-3 text-sm text-neutral-900 outline-none focus:border-[#254F3B]"
-            />
-
-            <span className="block text-right text-xs text-neutral-500">
-              {reason.length}/1000
-            </span>
-          </label>
+                <span className="block text-right text-xs text-neutral-500">
+                  {reason.length}/1000
+                </span>
+              </label>
+            </>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <button
@@ -270,9 +290,11 @@ export default function RewardsLifecycleControls({ status, version }: Props) {
             >
               {saving
                 ? "Actualizando..."
-                : isPausing
-                  ? "Confirmar pausa"
-                  : "Confirmar reanudación"}
+                : isDraft
+                  ? "Confirmar lanzamiento"
+                  : isPausing
+                    ? "Confirmar pausa"
+                    : "Confirmar reanudación"}
             </button>
           </div>
         </section>

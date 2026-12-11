@@ -1,5 +1,6 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
+import { getRewardsLaunchBlockers } from "./owner-program-launch";
 import { loadLoyaltyProgram } from "./program-repository";
 import { validateLoyaltyConfig } from "./validate-config";
 import { appendLoyaltyAudit } from "./audit-repository";
@@ -53,10 +54,11 @@ export async function updateOwnerRewardsLifecycle(
     );
   }
 
-  // Only pause and resume are supported.
-  // Initial activation is deliberately excluded.
-
-  if (input.action !== "PAUSE" && input.action !== "RESUME") {
+  if (
+    input.action !== "LAUNCH" &&
+    input.action !== "PAUSE" &&
+    input.action !== "RESUME"
+  ) {
     return reject("INVALID_ACTION", "La acción solicitada no está permitida.");
   }
 
@@ -98,21 +100,13 @@ export async function updateOwnerRewardsLifecycle(
     );
   }
 
-  // Never activate a draft program through
-  // the pause and resume endpoint.
-
-  if (current.status === "DRAFT") {
-    return reject(
-      "ACTIVATION_PROTECTED",
-      "La activación inicial requiere completar las verificaciones de lanzamiento.",
-    );
-  }
-
+  const isLaunching = input.action === "LAUNCH";
   const isPausing = input.action === "PAUSE";
 
   if (
+    (isLaunching && current.status !== "DRAFT") ||
     (isPausing && current.status !== "ACTIVE") ||
-    (!isPausing && current.status !== "PAUSED")
+    (input.action === "RESUME" && current.status !== "PAUSED")
   ) {
     return reject(
       "INVALID_TRANSITION",
@@ -122,44 +116,40 @@ export async function updateOwnerRewardsLifecycle(
 
   const now = new Date();
 
-  // Preserve the original launch date.
+  if (isLaunching) {
+    if (current.launchedAt !== null || current.pausedAt !== null) {
+      return reject(
+        "INVALID_LIFECYCLE",
+        "El borrador ya tiene fechas de lanzamiento o pausa.",
+      );
+    }
 
-  if (
+    const [blocker] = getRewardsLaunchBlockers(current, now);
+    if (blocker) {
+      return reject("ACTIVATION_PROTECTED", blocker);
+    }
+  } else if (
     !current.launchedAt ||
     !Number.isFinite(current.launchedAt.getTime()) ||
-    current.launchedAt > now
+    current.launchedAt > now ||
+    (current.status === "PAUSED" &&
+      (!current.pausedAt ||
+        !Number.isFinite(current.pausedAt.getTime()) ||
+        current.pausedAt < current.launchedAt ||
+        current.pausedAt > now))
   ) {
-    return reject(
-      "INVALID_LIFECYCLE",
-      "La fecha de lanzamiento del programa no es válida.",
-    );
-  }
-
-  if (
-    current.status === "PAUSED" &&
-    (!current.pausedAt ||
-      !Number.isFinite(current.pausedAt.getTime()) ||
-      current.pausedAt < current.launchedAt ||
-      current.pausedAt > now)
-  ) {
-    return reject(
-      "INVALID_LIFECYCLE",
-      "La información de la pausa no es válida.",
-    );
+    return reject("INVALID_LIFECYCLE", "Las fechas del programa no son válidas.");
   }
 
   const nextStatus = isPausing ? ("PAUSED" as const) : ("ACTIVE" as const);
-
   const nextVersion = current.version + 1;
-
-  // Keep the most recent pause timestamp
-  // for administrative reference after resuming.
-
+  const nextLaunchedAt = isLaunching ? now : current.launchedAt;
   const nextPausedAt = isPausing ? now : current.pausedAt;
 
   const proposed = {
     ...current,
     status: nextStatus,
+    launchedAt: nextLaunchedAt,
     pausedAt: nextPausedAt,
     version: nextVersion,
   };
@@ -183,6 +173,7 @@ export async function updateOwnerRewardsLifecycle(
 
     data: {
       status: nextStatus,
+      launchedAt: nextLaunchedAt,
       pausedAt: nextPausedAt,
       version: nextVersion,
     },
@@ -203,15 +194,11 @@ export async function updateOwnerRewardsLifecycle(
   if (
     persisted.status !== nextStatus ||
     persisted.version !== nextVersion ||
-    persisted.launchedAt?.getTime() !== current.launchedAt.getTime() ||
+    persisted.launchedAt?.getTime() !== nextLaunchedAt?.getTime() ||
     persisted.pausedAt?.getTime() !== nextPausedAt?.getTime()
   ) {
     throw new Error("LOYALTY_LIFECYCLE_UPDATE_MISMATCH");
   }
-
-  // PROGRAM_ACTIVATED is reused for resuming.
-  // Metadata distinguishes resumption from
-  // initial program activation.
 
   const audit = await appendLoyaltyAudit(tx, {
     action: isPausing ? "PROGRAM_PAUSED" : "PROGRAM_ACTIVATED",
@@ -223,7 +210,9 @@ export async function updateOwnerRewardsLifecycle(
 
     description: isPausing
       ? "Pausa administrativa del programa TEFF Rewards."
-      : "Reanudación administrativa del programa TEFF Rewards.",
+      : isLaunching
+        ? "Lanzamiento inicial del programa TEFF Rewards."
+        : "Reanudación administrativa del programa TEFF Rewards.",
 
     reason,
 
@@ -231,7 +220,7 @@ export async function updateOwnerRewardsLifecycle(
       status: current.status,
       version: current.version,
 
-      launchedAt: current.launchedAt.toISOString(),
+      launchedAt: current.launchedAt?.toISOString() ?? null,
 
       pausedAt: current.pausedAt?.toISOString() ?? null,
     },
@@ -246,9 +235,9 @@ export async function updateOwnerRewardsLifecycle(
     },
 
     metadata: {
-      operation: isPausing ? "PAUSE" : "RESUME",
+      operation: input.action,
 
-      initialActivation: false,
+      initialActivation: isLaunching,
 
       existingRewardsModified: false,
 
@@ -280,6 +269,8 @@ export async function updateOwnerRewardsLifecycle(
 
     message: isPausing
       ? "TEFF Rewards ha sido pausado correctamente."
-      : "TEFF Rewards ha sido reanudado correctamente.",
+      : isLaunching
+        ? "TEFF Rewards se lanzó correctamente."
+        : "TEFF Rewards ha sido reanudado correctamente.",
   };
 }
