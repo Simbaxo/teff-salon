@@ -4,7 +4,10 @@ import { Prisma } from "@/generated/prisma/client";
 import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
 import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
 import { loadLoyaltyCustomerCard } from "@/lib/loyalty/customer-card";
-import { isLoyaltyWalletProviderEnabled } from "@/lib/loyalty/wallet-config";
+import {
+  isLoyaltyWalletProviderEnabled,
+  isLoyaltyWalletSyncEnabled,
+} from "@/lib/loyalty/wallet-config";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +79,9 @@ export async function GET() {
         card: {
           ...card,
           appleWalletAvailable: isLoyaltyWalletProviderEnabled("APPLE"),
+          googleWalletAvailable:
+            isLoyaltyWalletProviderEnabled("GOOGLE") &&
+            isLoyaltyWalletSyncEnabled(),
         },
       },
       { headers },

@@ -409,10 +409,10 @@ Shared infrastructure implemented December 7, 2026.
 Apple Wallet issuance infrastructure implemented December 10, 2026.
 
 **Status:** Under development on `feature/teff-rewards-wallet`.
-Apple pass generation, authenticated issuance and the Apple Wallet
-Web Service endpoints are implemented. Genuine signing verification,
-APNs delivery, Google Wallet integration and production activation
-remain pending.
+Apple and Google Wallet issuance, synchronization and customer controls
+are implemented. Local tests use simulated provider responses. Genuine
+Apple signing, APNs delivery, Google issuer setup, device verification
+and production activation remain pending.
 
 Customers will be able to save their TEFF Rewards membership
 card to Apple Wallet or Google Wallet without installing a
@@ -580,6 +580,15 @@ Apple Wallet signing configuration:
 - `TEFF_LOYALTY_APPLE_WWDR_CERT_BASE64`
 - `TEFF_LOYALTY_APPLE_SIGNER_KEY_PASSPHRASE` (optional)
 
+Google Wallet configuration:
+
+- `TEFF_LOYALTY_GOOGLE_WALLET_ISSUER_ID`
+- `TEFF_LOYALTY_GOOGLE_WALLET_SERVICE_ACCOUNT_BASE64`
+
+Use `scripts/loyalty/setup-google-wallet-class.ts` to check for the issuer's
+`teff_rewards` class. Its `--create` option submits a missing class after
+the logo is publicly accessible.
+
 Wallet rate-limit identifiers reuse the existing
 `TEFF_LOYALTY_AUTH_SECRET` with an independent HMAC namespace.
 
@@ -681,7 +690,8 @@ per minute per pass. Local tests verified both `429` responses and their
 - Runtime verification of signed pass retrieval and diagnostic callbacks.
 - Genuine APNs delivery verification.
 - Verify the Apple Wallet button and signed pass download on an iPhone.
-- Google Wallet loyalty class and loyalty object integration.
+- Configure the Google issuer and submit the TEFF loyalty class.
+- Verify Google pass saving, updates and redaction on Android.
 - Provider-specific uncertain-outcome recovery.
 - Protection against stale external provider writes.
 - Controlled security secret rotation.

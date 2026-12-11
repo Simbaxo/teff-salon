@@ -3,14 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-
 import { useLanguage } from "@/context/LanguageContext";
-
 import RewardsPreferences from "./RewardsPreferences";
 import RewardsNotifications from "./RewardsNotifications";
+import RewardsGoogleWalletButton from "./RewardsGoogleWalletButton";
 
 type DigitalCard = {
   appleWalletAvailable: boolean;
+  googleWalletAvailable: boolean;
   customer: {
     firstName: string;
     enrolledAt: string;
@@ -430,6 +430,8 @@ export default function RewardsDigitalCard({
           </button>
         </form>
       )}
+
+      {card.googleWalletAvailable && <RewardsGoogleWalletButton es={es} />}
 
       {notificationsOpen && (
         <RewardsNotifications

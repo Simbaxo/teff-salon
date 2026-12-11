@@ -1,4 +1,5 @@
 import { createLoyaltyAppleWalletSyncAdapter } from "@/lib/loyalty/apple-wallet/sync-adapter";
+import { createLoyaltyGoogleWalletSyncAdapter } from "@/lib/loyalty/google-wallet/sync-adapter";
 import { isLoyaltyWalletSyncEnabled } from "@/lib/loyalty/wallet-config";
 import { runLoyaltyWalletSyncWorker } from "@/lib/loyalty/wallet-sync-worker";
 import { prisma } from "@/lib/prisma";
@@ -24,6 +25,7 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const result = await runLoyaltyWalletSyncWorker(prisma, {
       APPLE: createLoyaltyAppleWalletSyncAdapter(prisma),
+      GOOGLE: createLoyaltyGoogleWalletSyncAdapter(prisma),
     });
 
     return Response.json(result, {

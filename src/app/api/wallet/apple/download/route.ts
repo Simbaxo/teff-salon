@@ -3,7 +3,10 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { LOYALTY_SESSION_COOKIE_NAME } from "@/lib/loyalty/constants";
 import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
-import { getLoyaltyRequestIpHash } from "@/lib/loyalty/request-identity";
+import {
+  getLoyaltyRequestIpHash,
+  isAllowedLoyaltyWalletIssuanceOrigin as isAllowedRequestOrigin,
+} from "@/lib/loyalty/request-identity";
 import { loadLoyaltyCustomerSession } from "@/lib/loyalty/session-service";
 import {
   consumeLoyaltyWalletIpRateLimit,
@@ -69,32 +72,6 @@ function rateLimited(retryAfterSeconds: number) {
       },
     },
   );
-}
-
-// Protect state-changing issuance against cross-origin requests.
-// Do not trust forwarded host headers supplied by the browser.
-function isAllowedRequestOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-
-  if (!origin) {
-    return false;
-  }
-
-  if (process.env.NODE_ENV === "production") {
-    return origin === "https://teffbeauty.com";
-  }
-
-  try {
-    const url = new URL(origin);
-
-    return (
-      url.protocol === "http:" &&
-      (url.hostname === "localhost" || url.hostname === "127.0.0.1") &&
-      origin === new URL(request.url).origin
-    );
-  } catch {
-    return false;
-  }
 }
 
 async function issueAppleWalletPass(request: Request) {
