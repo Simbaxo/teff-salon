@@ -5,11 +5,19 @@ import { buildLoyaltyGoogleWalletClass } from "../../src/lib/loyalty/google-wall
 import { loadLoyaltyGoogleWalletServiceAccount } from "../../src/lib/loyalty/google-wallet/service-account";
 
 function reportClass(classId: string, reviewStatus: string | null) {
-  const knownStatuses = ["DRAFT", "UNDER_REVIEW", "APPROVED", "REJECTED"];
+  const knownStatuses = [
+    "DRAFT",
+    "UNDER_REVIEW",
+    "APPROVED",
+    "REJECTED",
+    "REVIEW_STATUS_UNSPECIFIED",
+  ];
+  const normalized =
+    reviewStatus === "underReview"
+      ? "UNDER_REVIEW"
+      : reviewStatus?.toUpperCase();
   const status =
-    reviewStatus && knownStatuses.includes(reviewStatus)
-      ? reviewStatus
-      : "UNKNOWN";
+    normalized && knownStatuses.includes(normalized) ? normalized : "UNKNOWN";
 
   console.log(`Google Wallet class ${classId}: ${status}`);
 }

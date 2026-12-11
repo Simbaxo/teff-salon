@@ -13,7 +13,7 @@ export function buildLoyaltyGoogleWalletClass(
     multipleDevicesAndHoldersAllowedStatus: "ONE_USER_ALL_DEVICES" as const,
     programLogo: {
       sourceUri: {
-        uri: "https://teffbeauty.com/images/wallet/google-wallet-logo.png",
+        uri: "https://cyzf15heko8thkgl.public.blob.vercel-storage.com/google-wallet-logo.png",
       },
       contentDescription: {
         defaultValue: {

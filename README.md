@@ -410,9 +410,10 @@ Apple Wallet issuance infrastructure implemented December 10, 2026.
 
 **Status:** Under development on `feature/teff-rewards-wallet`.
 Apple and Google Wallet issuance, synchronization and customer controls
-are implemented. Local tests use simulated provider responses. Genuine
-Apple signing, APNs delivery, Google issuer setup, device verification
-and production activation remain pending.
+are implemented. Google approved the TEFF loyalty class. A synthetic pass
+was saved and updated in Google Wallet on the web, and API readback
+verified redaction after revocation. Native Android verification, genuine
+Apple signing, APNs delivery and production activation remain pending.
 
 Customers will be able to save their TEFF Rewards membership
 card to Apple Wallet or Google Wallet without installing a
@@ -690,8 +691,7 @@ per minute per pass. Local tests verified both `429` responses and their
 - Runtime verification of signed pass retrieval and diagnostic callbacks.
 - Genuine APNs delivery verification.
 - Verify the Apple Wallet button and signed pass download on an iPhone.
-- Configure the Google issuer and submit the TEFF loyalty class.
-- Verify Google pass saving, updates and redaction on Android.
+- Verify Google pass saving, updates and revocation in the native Android app.
 - Provider-specific uncertain-outcome recovery.
 - Protection against stale external provider writes.
 - Controlled security secret rotation.
@@ -701,7 +701,6 @@ per minute per pass. Local tests verified both `429` responses and their
 - Direct runtime testing of the partial unique index.
 - Verify scheduled Wallet cron invocations after production deployment.
 - Native iPhone installation and automatic pass update testing.
-- End-to-end Google Wallet device testing.
 - Production migrations, deployment and explicit activation.
 
 Shared integration tests used simulated provider outcomes and

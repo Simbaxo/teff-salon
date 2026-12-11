@@ -75,6 +75,7 @@ export function buildLoyaltyGoogleWalletObject(
     barcode: {
       type: "QR_CODE" as const,
       value: `https://teffbeauty.com/rewards/card/${content.passId}`,
+      alternateText: "teffbeauty.com/rewards",
     },
     textModulesData: [
       {
