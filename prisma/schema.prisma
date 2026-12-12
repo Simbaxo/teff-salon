@@ -1329,6 +1329,10 @@ model LoyaltyProgram {
   earnStampsOnRedemption       Boolean @default(true)
   allowRewardAccumulation      Boolean @default(true)
 
+  // Owner controls for new campaign activity.
+  birthdayCampaignPaused Boolean @default(false)
+  referralCampaignPaused Boolean @default(false)
+
   // Notification preferences.
   digitalNotificationsEnabled  Boolean @default(true)
   whatsappNotificationsEnabled Boolean @default(true)

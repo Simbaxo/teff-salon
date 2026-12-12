@@ -31,6 +31,8 @@ const fieldLabels: Record<string, string> = {
   type: "Tipo",
   version: "Versión",
   programVersion: "Versión del programa",
+  birthdayCampaignPaused: "Campaña de cumpleaños pausada",
+  referralCampaignPaused: "Campaña de referidos pausada",
 
   launchedAt: "Fecha de lanzamiento",
   pausedAt: "Fecha de pausa",

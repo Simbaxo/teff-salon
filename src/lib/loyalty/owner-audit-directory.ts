@@ -47,9 +47,10 @@ const allowedSnapshotFields = new Set([
   "earnStampsOnRedemption",
   "allowRewardAccumulation",
 
-
   "digitalNotificationsEnabled",
   "whatsappNotificationsEnabled",
+  "birthdayCampaignPaused",
+  "referralCampaignPaused",
   "whatsappConsent",
 
   "launchedAt",

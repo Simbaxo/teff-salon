@@ -719,6 +719,17 @@ source for reward eligibility and redemption.
 
 The planned TEFF Rewards customer launch remains January 2, 2027.
 
+### TEFF Rewards campaign controls
+
+The Owner can pause or resume birthdays and referrals independently under
+Admin → Rewards → Configuración → Campañas. The audit log records each change.
+
+- Pausing birthdays stops new reward issuance. After resuming, birthdays
+  still inside their original reward window can qualify.
+- Pausing referrals stops new referral links and new referral credits.
+  Referrals already recorded can still qualify.
+- Issued rewards retain their original terms and expiration dates.
+
 ## Branding and User Experience
 
 TEFF uses a premium green brand palette:

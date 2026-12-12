@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
 import type { LoyaltyMember, Prisma } from "@/generated/prisma/client";
 
-import { isLoyaltyReferralCampaignEnabled, isValidLoyaltyReferralCode } from "./referral-code";
+import {
+  isLoyaltyReferralCampaignEnabled,
+  isValidLoyaltyReferralCode,
+} from "./referral-code";
 import { loadLoyaltyCustomerSession } from "./session-service";
 
 export async function loadOrCreateLoyaltyReferralCode(
@@ -14,8 +17,12 @@ export async function loadOrCreateLoyaltyReferralCode(
   }
 
   const session = await loadLoyaltyCustomerSession(tx, token, now);
-  if (!session) return { success: false, reason: "AUTHENTICATION_REQUIRED" } as const;
-  if (session.program.status !== "ACTIVE") {
+  if (!session)
+    return { success: false, reason: "AUTHENTICATION_REQUIRED" } as const;
+  if (
+    session.program.status !== "ACTIVE" ||
+    session.program.referralCampaignPaused
+  ) {
     return { success: false, reason: "REFERRAL_UNAVAILABLE" } as const;
   }
 
@@ -43,13 +50,19 @@ export async function recordLoyaltyReferral(
   },
 ) {
   const { code, referredMember } = input;
-  if (!isLoyaltyReferralCampaignEnabled() || !isValidLoyaltyReferralCode(code)) return;
+  if (!isLoyaltyReferralCampaignEnabled() || !isValidLoyaltyReferralCode(code))
+    return;
 
   const link = await tx.loyaltyReferralCode.findUnique({
     where: { code },
     select: {
       member: {
-        select: { id: true, customerId: true, status: true, verifiedPhone: true },
+        select: {
+          id: true,
+          customerId: true,
+          status: true,
+          verifiedPhone: true,
+        },
       },
     },
   });
@@ -66,6 +79,9 @@ export async function recordLoyaltyReferral(
   }
 
   await tx.loyaltyReferral.create({
-    data: { referredMemberId: referredMember.id, referrerMemberId: referrer.id },
+    data: {
+      referredMemberId: referredMember.id,
+      referrerMemberId: referrer.id,
+    },
   });
 }

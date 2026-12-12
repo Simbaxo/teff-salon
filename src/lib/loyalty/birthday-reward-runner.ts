@@ -1,7 +1,9 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-
 import { appendLoyaltyAudit } from "./audit-repository";
-import { isLoyaltyBirthdayCampaignEnabled, isLoyaltyBirthdayWhatsAppEnabled } from "./birthday";
+import {
+  isLoyaltyBirthdayCampaignEnabled,
+  isLoyaltyBirthdayWhatsAppEnabled,
+} from "./birthday";
 import { getBirthdayRewardCandidateDates } from "./birthday-reward-dates";
 import { loadLoyaltyMemberByCustomerId } from "./member-repository";
 import { loadLoyaltyProgram } from "./program-repository";
@@ -21,13 +23,23 @@ async function issueBirthdayReward(
 ) {
   const { memberId, customerId } = candidate;
   const configuration = await loadLoyaltyProgram(tx, "SHARED");
-  if (!configuration.success || configuration.data.status !== "ACTIVE") return false;
+  // Recheck under the shared lock in case the Owner paused during the scan.
+  if (
+    !configuration.success ||
+    configuration.data.status !== "ACTIVE" ||
+    configuration.data.birthdayCampaignPaused
+  ) {
+    return false;
+  }
 
   const membership = await loadLoyaltyMemberByCustomerId(tx, customerId, now);
-  if (!membership.success || membership.data.member.id !== memberId) return false;
+  if (!membership.success || membership.data.member.id !== memberId)
+    return false;
 
   // Read the date after acquiring the member lock used by preference edits.
-  const birthday = await tx.loyaltyMemberBirthday.findUnique({ where: { memberId } });
+  const birthday = await tx.loyaltyMemberBirthday.findUnique({
+    where: { memberId },
+  });
   if (!birthday) return false;
 
   const prepared = prepareLoyaltyBirthdayReward({
@@ -51,18 +63,25 @@ async function issueBirthdayReward(
     entityType: "LoyaltyReward",
     entityId: record.id,
     description: "Recompensa de cumpleaños emitida.",
-    newState: { rewardType: "BIRTHDAY", expiresAt: record.expiresAt.toISOString() },
+    newState: {
+      rewardType: "BIRTHDAY",
+      expiresAt: record.expiresAt.toISOString(),
+    },
     programVersion: record.programVersion,
     idempotencyKey: `loyalty-audit:${prepared.data.idempotencyKey}`,
   });
-  if (audit.duplicate) throw new Error("LOYALTY_BIRTHDAY_REWARD_AUDIT_CONFLICT");
+  if (audit.duplicate)
+    throw new Error("LOYALTY_BIRTHDAY_REWARD_AUDIT_CONFLICT");
 
   if (isLoyaltyBirthdayWhatsAppEnabled()) {
     await runOptionalLoyaltyNotification(tx, () =>
       createLoyaltyNotifications(tx, {
         program: configuration.data,
         member: membership.data.member,
-        template: buildLoyaltyNotificationTemplate({ type: "BIRTHDAY_REWARD", reward: record }),
+        template: buildLoyaltyNotificationTemplate({
+          type: "BIRTHDAY_REWARD",
+          reward: record,
+        }),
         rewardId: record.id,
         eventKey: `reward:${record.id}`,
         now,
@@ -74,12 +93,23 @@ async function issueBirthdayReward(
   return true;
 }
 
-export async function runLoyaltyBirthdayRewards(prisma: PrismaClient, now = new Date()) {
+export async function runLoyaltyBirthdayRewards(
+  prisma: PrismaClient,
+  now = new Date(),
+) {
   const statistics = { issued: 0, failed: 0, completed: true };
   if (!isLoyaltyBirthdayCampaignEnabled()) return statistics;
 
-  const program = await prisma.$transaction((tx) => loadLoyaltyProgram(tx, "SHARED"));
-  if (!program.success || program.data.status !== "ACTIVE") return statistics;
+  const program = await prisma.$transaction((tx) =>
+    loadLoyaltyProgram(tx, "SHARED"),
+  );
+  if (
+    !program.success ||
+    program.data.status !== "ACTIVE" ||
+    program.data.birthdayCampaignPaused
+  ) {
+    return statistics;
+  }
 
   // Leave execution time for the separate reminder maintenance in this cron route.
   const monthDays = getBirthdayRewardCandidateDates(now);
@@ -102,8 +132,17 @@ export async function runLoyaltyBirthdayRewards(prisma: PrismaClient, now = new 
       afterId = memberId;
       try {
         const issued = await prisma.$transaction(
-          (tx) => issueBirthdayReward(tx, { memberId, customerId: member.customerId }, now),
-          { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, maxWait: 2000, timeout: 6000 },
+          (tx) =>
+            issueBirthdayReward(
+              tx,
+              { memberId, customerId: member.customerId },
+              now,
+            ),
+          {
+            isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+            maxWait: 2000,
+            timeout: 6000,
+          },
         );
         if (issued) statistics.issued++;
       } catch {

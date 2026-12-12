@@ -41,6 +41,10 @@ export const LOYALTY_DEFAULTS = Object.freeze({
 
   // Historical visits.
 
+  // Campaigns start unpaused so existing behavior is preserved.
+  birthdayCampaignPaused: false,
+  referralCampaignPaused: false,
+
   // Notifications.
   digitalNotificationsEnabled: true,
   whatsappNotificationsEnabled: true,
