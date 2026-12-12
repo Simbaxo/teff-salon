@@ -1,39 +1,25 @@
 import type { Prisma } from "@/generated/prisma/client";
-
 import {
   normalizeLoyaltyPhone,
   lockLoyaltyPhoneIdentity,
 } from "./identity-lock";
-
 import { lockLoyaltyMember } from "./locks";
-
 import { loadLoyaltyProgram } from "./program-repository";
-
 import { loadLoyaltyCustomerPurchaseHistory } from "./customer-purchase-history";
-
 import { issueLoyaltyWelcomeReward } from "./welcome-issuance";
 import { recordLoyaltyReferral } from "./referral-repository";
-
 import { appendLoyaltyAudit, type LoyaltyAuditInput } from "./audit-repository";
-
 import { verifyLoyaltyVerification } from "./verification-service";
-
 import { createLoyaltyNotifications } from "./notification-repository";
-
 import { buildLoyaltyNotificationTemplate } from "./notification-templates";
-
 import { runOptionalLoyaltyNotification } from "./notification-safety";
-
 import { validateCompleteRewardsTermsConsistency } from "./published-terms";
-
 import {
   generateLoyaltySessionToken,
   hashLoyaltySessionToken,
   getLoyaltySessionExpiration,
 } from "./auth-security";
-
 import { resolveApprovedLoyaltyLegalVersions } from "./legal-documents";
-
 import { assertLocalLegalVersionDatabase } from "./legal-local-database";
 
 export type LoyaltyEnrollmentInput = {
@@ -390,7 +376,8 @@ export async function enrollLoyaltyCustomer(
       welcomeRewardIssued = true;
     }
 
-    if (input.referralCode) {
+    // Allow normal enrollment while new referral credits are paused.
+    if (input.referralCode && !program.referralCampaignPaused) {
       await recordLoyaltyReferral(tx, {
         code: input.referralCode,
         referredMember: member,

@@ -1,0 +1,3 @@
+ALTER TABLE "LoyaltyProgram"
+  ADD COLUMN "birthdayCampaignPaused" BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN "referralCampaignPaused" BOOLEAN NOT NULL DEFAULT FALSE;

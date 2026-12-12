@@ -74,7 +74,10 @@ export async function loadLoyaltyCustomerCard(
   // Never return complete database records.
 
   return {
-    referralsAvailable: program.status === "ACTIVE" && isLoyaltyReferralCampaignEnabled(),
+    referralsAvailable:
+      program.status === "ACTIVE" &&
+      !program.referralCampaignPaused &&
+      isLoyaltyReferralCampaignEnabled(),
     customer: {
       firstName: customer.name.trim().split(/\s+/)[0] || "Cliente",
 
@@ -144,7 +147,8 @@ export async function loadLoyaltyCustomerCard(
 
     preferences: {
       whatsappConsent: member.whatsappConsent,
-      birthdayMonthDay: birthday === undefined ? undefined : birthday?.monthDay ?? null,
+      birthdayMonthDay:
+        birthday === undefined ? undefined : (birthday?.monthDay ?? null),
       appointmentWhatsappConsent:
         getAppointmentWhatsappPreference(member) === true,
     },

@@ -1,21 +1,16 @@
 import Link from "next/link";
 import Image from "next/image";
-
 import { redirect } from "next/navigation";
-
 import { ArrowLeft, LockKeyhole, CalendarDays } from "lucide-react";
-
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-
 import InternalHeader from "@/components/InternalHeader";
 import AdminNav from "@/components/AdminNav";
-
 import { getRewardsLaunchBlockers } from "@/lib/loyalty/owner-program-launch";
 import { loadLoyaltyProgram } from "@/lib/loyalty/program-repository";
-
 import RewardsSettingsForm from "./RewardsSettingsForm";
 import RewardsLifecycleControls from "./RewardsLifecycleControls";
+import RewardsCampaignControls from "./RewardsCampaignControls";
 
 export const dynamic = "force-dynamic";
 
@@ -138,7 +133,9 @@ export default async function RewardsSettingsPage() {
                   status={program.status}
                   version={program.version}
                   launchBlockers={
-                    program.status === "DRAFT" ? getRewardsLaunchBlockers(program) : []
+                    program.status === "DRAFT"
+                      ? getRewardsLaunchBlockers(program)
+                      : []
                   }
                 />
               </div>
@@ -174,6 +171,13 @@ export default async function RewardsSettingsPage() {
                 )}
               </div>
             </section>
+
+            <RewardsCampaignControls
+              key={program.version}
+              version={program.version}
+              birthdayPaused={program.birthdayCampaignPaused}
+              referralPaused={program.referralCampaignPaused}
+            />
 
             {/* Configuration safeguard */}
 
