@@ -172,8 +172,20 @@ export default function StaffPage({
   useEffect(() => {
     const url = new URL(window.location.href);
 
-    if (url.searchParams.has("bookCustomerId")) {
+    // Open quick booking when arriving from Próximas citas.
+    const openNewBooking = url.searchParams.get("newBooking") === "true";
+
+    if (
+      openNewBooking &&
+      (userRole === "OWNER" || userRole === "RECEPTIONIST")
+    ) {
+      setShowQuickBooking(true);
+    }
+
+    // Remove booking parameters so refreshing does not reopen the modal.
+    if (url.searchParams.has("bookCustomerId") || openNewBooking) {
       url.searchParams.delete("bookCustomerId");
+      url.searchParams.delete("newBooking");
 
       window.history.replaceState(
         window.history.state,
@@ -181,7 +193,7 @@ export default function StaffPage({
         url.pathname + url.search + url.hash,
       );
     }
-  }, []);
+  }, [userRole]);
 
   async function confirmQuickBooking() {
     if (quickBookingSavingRef.current) return;

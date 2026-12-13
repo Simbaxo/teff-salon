@@ -27,41 +27,29 @@ export async function GET(request: Request) {
         },
 
         orderBy: {
-          date: "asc"
+          date: "asc",
         },
       });
 
-      return Response.json(appointments)
+      return Response.json(appointments);
     }
 
     // Detailed appointment data is only available to TEFF staff
     const session = await auth();
 
     if (!session?.user) {
-      return Response.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     if (!canManageStaff(session.user.role)) {
-      return Response.json(
-        { error: "Forbidden" },
-        { status: 403 }
-      );
+      return Response.json({ error: "Forbidden" }, { status: 403 });
     }
 
     // Staff appointment data
     const appointments = await prisma.appointment.findMany({
       where: {
         status: {
-          in: [
-            "BOOKED",
-            "REQUESTED",
-            "CHECKED_IN",
-            "IN_PROGRESS",
-            "COMPLETED",
-          ],
+          in: ["BOOKED", "REQUESTED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED"],
         },
       },
 
@@ -102,6 +90,7 @@ export async function GET(request: Request) {
                 id: true,
                 nameEs: true,
                 nameEn: true,
+                category: true,
               },
             },
           },
@@ -176,7 +165,7 @@ export async function GET(request: Request) {
 
     return Response.json(
       { error: "Unable to load appointments" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

@@ -4,383 +4,805 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import BookingDetailsBadge from "../BookingDetailsBadge";
 import {
-    getTeffCurrentMinutes,
-    getTeffToday,
+  Search,
+  X,
+  SlidersHorizontal,
+  ChevronDown,
+  RotateCcw,
+} from "lucide-react";
+import { STAFF_SERVICE_CATEGORIES } from "@/lib/services/staff-category-style";
+import {
+  addTeffDays,
+  getTeffCurrentMinutes,
+  getTeffToday,
 } from "@/lib/datetime";
 
 type Appointment = {
+  id: number;
+  bookingId: number | null;
+  bookingDetailsCount: number;
+  employeeId: number;
+  date: string;
+  startTime: string;
+  duration: number;
+  status: string;
+  notes: string | null;
+
+  customer: {
     id: number;
-    bookingId: number | null;
-    bookingDetailsCount: number;
-    employeeId: number;
-    date: string;
-    startTime: string;
-    duration: number;
-    status: string;
-    notes: string | null;
+    name: string;
+    phone: string;
+    email: string | null;
+  };
 
-    customer: {
-        id: number;
-        name: string;
-        phone: string;
-        email: string | null;
+  employee: {
+    id: number;
+    name: string;
+  };
+
+  appointmentServices: {
+    bookedPrice: number;
+    bookedDuration: number;
+
+    service: {
+      id: number;
+      nameEs: string;
+      nameEn: string;
+      category: string;
     };
+  }[];
 
-    employee: {
-        id: number;
-        name: string;
+  appointmentAddons: {
+    bookedPrice: number;
+    bookedDuration: number;
+
+    addon: {
+      id: number;
+      nameEs: string;
+      nameEn: string;
     };
-
-    appointmentServices: {
-        bookedPrice: number;
-        bookedDuration: number;
-
-        service: {
-            id: number;
-            nameEs: string;
-            nameEn: string;
-        };
-    }[];
-
-    appointmentAddons: {
-        bookedPrice: number;
-        bookedDuration: number;
-
-        addon: {
-            id: number;
-            nameEs: string;
-            nameEn: string;
-        };
-    }[];
+  }[];
 };
 
 function timeToMinutes(time: string) {
-    const [hours, minutes] = time
-        .slice(0, 5)
-        .split(":")
-        .map(Number);
+  const [hours, minutes] = time.slice(0, 5).split(":").map(Number);
 
-    return hours * 60 + minutes;
+  return hours * 60 + minutes;
 }
 
 function formatTime(time: string) {
-    const [hours, minutes] = time
-        .slice(0, 5)
-        .split(":")
-        .map(Number);
+  const [hours, minutes] = time.slice(0, 5).split(":").map(Number);
 
-    const suffix = hours >= 12 ? "PM" : "AM";
-    const displayHour = hours % 12 || 12;
+  const suffix = hours >= 12 ? "PM" : "AM";
+  const displayHour = hours % 12 || 12;
 
-    return `${displayHour}:${minutes
-        .toString()
-        .padStart(2, "0")} ${suffix}`;
+  return `${displayHour}:${minutes.toString().padStart(2, "0")} ${suffix}`;
 }
 
 function formatDate(date: string) {
-    return new Intl.DateTimeFormat("es-CO", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-    }).format(
-        new Date(`${date.slice(0, 10)}T12:00:00.000Z`)
-    );
+  return new Intl.DateTimeFormat("es-CO", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year:
+      date.slice(0, 4) === getTeffToday().slice(0, 4) ? undefined : "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date.slice(0, 10)}T12:00:00.000Z`));
 }
 
 export default function UpcomingAppointmentsClient() {
-    const [appointments, setAppointments] =
-        useState<Appointment[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
 
-    const [isLoading, setIsLoading] = useState(true);
-    const [loadError, setLoadError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
-    useEffect(() => {
-        async function loadAppointments() {
-            try {
-                setIsLoading(true);
-                setLoadError("");
+  useEffect(() => {
+    async function loadAppointments() {
+      try {
+        setIsLoading(true);
+        setLoadError("");
 
-                const response = await fetch(
-                    "/api/appointments"
-                );
+        const response = await fetch("/api/appointments");
 
-                if (!response.ok) {
-                    throw new Error(
-                        "No se pudieron cargar las citas"
-                    );
-                }
-
-                const data: Appointment[] =
-                    await response.json();
-
-                setAppointments(data);
-            } catch (error) {
-                console.error(error);
-
-                setLoadError(
-                    "No se pudieron cargar las próximas citas."
-                );
-            } finally {
-                setIsLoading(false);
-            }
+        if (!response.ok) {
+          throw new Error("No se pudieron cargar las citas");
         }
 
-        loadAppointments();
-    }, []);
+        const data: Appointment[] = await response.json();
 
-    const today = getTeffToday();
-    const currentMinutes = getTeffCurrentMinutes();
+        setAppointments(data);
+      } catch (error) {
+        console.error(error);
 
-    const upcomingAppointments = appointments
-        .filter((appointment) => {
-            const appointmentDate =
-                appointment.date.slice(0, 10);
+        setLoadError("No se pudieron cargar las próximas citas.");
+      } finally {
+        setIsLoading(false);
+      }
+    }
 
-            if (appointmentDate > today) {
-                return true;
-            }
+    loadAppointments();
+  }, []);
 
-            if (appointmentDate < today) {
-                return false;
-            }
+  // Search and date filters.
+  const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState("all");
 
-            return (
-                timeToMinutes(appointment.startTime) >
-                currentMinutes
-            );
-        })
-        .sort((a, b) => {
-            const dateComparison =
-                a.date.localeCompare(b.date);
+  // Advanced appointment filters.
+  const [showFilters, setShowFilters] = useState(false);
 
-            if (dateComparison !== 0) {
-                return dateComparison;
-            }
+  // Track collapsed days independently.
+  const [collapsedDates, setCollapsedDates] = useState<string[]>([]);
 
-            return a.startTime.localeCompare(
-                b.startTime
-            );
-        });
-
-    const appointmentsByDate = upcomingAppointments.reduce(
-        (groups, appointment) => {
-            const date = appointment.date.slice(0, 10);
-
-            if (!groups[date]) {
-                groups[date] = [];
-            }
-
-            groups[date].push(appointment);
-
-            return groups;
-        },
-        {} as Record<string, Appointment[]>
+  function toggleDate(date: string) {
+    setCollapsedDates((previous) =>
+      previous.includes(date)
+        ? previous.filter((item) => item !== date)
+        : [...previous, date],
     );
+  }
+  const [employeeFilter, setEmployeeFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
 
-    function getBookingAppointmentCount(
-        bookingId: number | null
+  const activeFilterCount = [
+    employeeFilter,
+    categoryFilter,
+    statusFilter,
+    startDate || endDate,
+  ].filter(Boolean).length;
+
+  function clearFilters() {
+    setSearch("");
+    setDateFilter("all");
+    setEmployeeFilter("");
+    setCategoryFilter("");
+    setStatusFilter("");
+    setStartDate("");
+    setEndDate("");
+  }
+
+  const today = getTeffToday();
+  const currentMinutes = getTeffCurrentMinutes();
+
+  const dateOptions = [
+    { value: "all", label: "Todas" },
+    { value: "today", label: "Hoy" },
+    { value: "tomorrow", label: "Mañana" },
+    { value: "week", label: "7 días" },
+    { value: "month", label: "30 días" },
+  ];
+
+  // Allow searches with or without Spanish accents.
+  function normalizeSearch(value: string) {
+    return value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  const normalizedSearch = normalizeSearch(search);
+  const searchDigits = search.replace(/\D/g, "");
+
+  const upcomingAppointments = appointments
+    .filter((appointment) => {
+      const appointmentDate = appointment.date.slice(0, 10);
+
+      if (appointmentDate > today) {
+        return true;
+      }
+
+      if (appointmentDate < today) {
+        return false;
+      }
+
+      return timeToMinutes(appointment.startTime) > currentMinutes;
+    })
+    .sort((a, b) => {
+      const dateComparison = a.date.localeCompare(b.date);
+
+      if (dateComparison !== 0) {
+        return dateComparison;
+      }
+
+      return a.startTime.localeCompare(b.startTime);
+    });
+
+  // Only show technicians with upcoming appointments.
+  const availableEmployees = Array.from(
+    new Map(
+      upcomingAppointments.map((appointment) => [
+        appointment.employee.id,
+        appointment.employee,
+      ]),
+    ).values(),
+  ).sort((a, b) => a.name.localeCompare(b.name, "es"));
+
+  // Filter locally without additional database requests.
+  const filteredAppointments = upcomingAppointments.filter((appointment) => {
+    const date = appointment.date.slice(0, 10);
+
+    if (dateFilter === "today" && date !== today) {
+      return false;
+    }
+
+    if (dateFilter === "tomorrow" && date !== addTeffDays(today, 1)) {
+      return false;
+    }
+
+    if (dateFilter === "week" && date > addTeffDays(today, 6)) {
+      return false;
+    }
+
+    if (dateFilter === "month" && date > addTeffDays(today, 29)) {
+      return false;
+    }
+
+    if (employeeFilter && String(appointment.employeeId) !== employeeFilter) {
+      return false;
+    }
+
+    if (
+      categoryFilter &&
+      !appointment.appointmentServices.some(
+        (item) => item.service.category === categoryFilter,
+      )
     ) {
-        if (bookingId === null) {
-            return 1;
-        }
-
-        return upcomingAppointments.filter(
-            (appointment) =>
-                appointment.bookingId === bookingId
-        ).length;
+      return false;
     }
 
-    function getBookingAppointmentPosition(
-        appointmentId: number,
-        bookingId: number | null
-    ) {
-        if (bookingId === null) {
-            return null;
-        }
-
-        const bookingAppointments = upcomingAppointments
-            .filter(
-                (appointment) =>
-                    appointment.bookingId === bookingId
-            )
-            .sort((a, b) => {
-                const dateComparison =
-                    a.date.localeCompare(b.date);
-
-                if (dateComparison !== 0) {
-                    return dateComparison;
-                }
-
-                return a.startTime.localeCompare(
-                    b.startTime
-                );
-            });
-
-        const index = bookingAppointments.findIndex(
-            (appointment) =>
-                appointment.id === appointmentId
-        );
-
-        return index >= 0 ? index + 1 : null;
+    if (statusFilter && appointment.status !== statusFilter) {
+      return false;
     }
 
-    if (isLoading) {
-        return (
-            <p className="mt-8 text-neutral-500">
-                Cargando próximas citas...
-            </p>
-        );
+    // Include both dates in a custom date range.
+    if (startDate && date < startDate) {
+      return false;
     }
 
-    if (loadError) {
-        return (
-            <p className="mt-8 text-red-700">
-                {loadError}
-            </p>
-        );
+    if (endDate && date > endDate) {
+      return false;
     }
+
+    if (!normalizedSearch) {
+      return true;
+    }
+
+    const customerName = normalizeSearch(appointment.customer.name);
+
+    const phone = (appointment.customer.phone ?? "").replace(/\D/g, "");
+
+    const bookingNumber = appointment.bookingId?.toString() ?? "";
+
+    const isPhoneSearch = /^[+\d\s().-]+$/.test(search.trim());
 
     return (
-        <div className="mt-8">
-            <p className="text-sm text-neutral-500">
-                {upcomingAppointments.length}{" "}
-                {upcomingAppointments.length === 1
-                    ? "servicio programado"
-                    : "servicios programados"}
-            </p>
-
-            {upcomingAppointments.length === 0 ? (
-                <div className="mt-4 rounded-xl bg-white p-5 shadow-sm">
-                    <p className="text-neutral-500">
-                        No hay próximas citas programadas.
-                    </p>
-                </div>
-            ) : (
-                <div className="mt-6 space-y-8">
-                    {Object.entries(appointmentsByDate).map(
-                        ([date, dateAppointments]) => (
-                            <section key={date}>
-                                {/* Show the date once for the entire day's agenda */}
-                                <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                                    <h2 className="text-xl font-bold capitalize text-black">
-                                        {formatDate(date)}
-                                    </h2>
-
-                                    <p className="text-sm text-neutral-500">
-                                        {dateAppointments.length}{" "}
-                                        {dateAppointments.length === 1
-                                            ? "servicio programado"
-                                            : "servicios programados"}
-                                    </p>
-                                </div>
-
-                                <div className="space-y-3">
-                                    {dateAppointments.map(
-                                        (appointment) => (
-                                            <div
-                                                key={appointment.id}
-                                                className={`rounded-xl p-5 shadow-sm ${
-                                                    appointment.bookingId !== null &&
-                                                    getBookingAppointmentCount(
-                                                        appointment.bookingId
-                                                    ) > 1
-                                                        ? "border-l-4 border-violet-400 bg-violet-50/40"
-                                                        : "bg-white"
-                                                }`}
-                                            >
-                                                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                                    <div>
-                                                        <p className="text-lg font-bold text-black">
-                                                            {formatTime(
-                                                                appointment.startTime
-                                                            )}
-                                                        </p>
-
-                                                        <Link
-                                                            href={`/staff/customers/${appointment.customer.id}`}
-                                                            className="mt-2 inline-block font-bold text-black hover:underline"
-                                                        >
-                                                            {appointment.customer.name}
-                                                        </Link>
-                                                        <span className="ml-2">
-                                                            <BookingDetailsBadge appointment={appointment} />
-                                                        </span>
-
-                                                        <p className="text-sm text-neutral-500">
-                                                            {appointment.customer.phone}
-                                                        </p>
-                                                        {appointment.bookingId !== null &&
-                                                            getBookingAppointmentCount(
-                                                                appointment.bookingId
-                                                            ) > 1 && (
-                                                                <div className="mt-3 flex flex-wrap items-center gap-2">
-                                                                    <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800">
-                                                                        Servicio{" "}
-                                                                        {getBookingAppointmentPosition(
-                                                                            appointment.id,
-                                                                            appointment.bookingId
-                                                                        )}{" "}
-                                                                        de{" "}
-                                                                        {getBookingAppointmentCount(
-                                                                            appointment.bookingId
-                                                                        )}
-                                                                    </span>
-
-                                                                    <span className="text-xs font-semibold text-neutral-500">
-                                                                        Misma reserva #{appointment.bookingId}
-                                                                    </span>
-                                                                </div>
-                                                            )}
-                                                    </div>
-
-                                                    <div className="sm:text-right">
-                                                        <p className="font-semibold text-black">
-                                                            {appointment.employee.name}
-                                                        </p>
-
-                                                        <p className="mt-1 text-sm text-neutral-500">
-                                                            {appointment.status ===
-                                                            "REQUESTED"
-                                                                ? "Pendiente"
-                                                                : "Reservada"}
-                                                        </p>
-                                                    </div>
-                                                </div>
-
-                                                <div className="mt-4 border-t border-neutral-200 pt-4">
-                                                    {appointment.appointmentServices.map(
-                                                        (item) => (
-                                                            <p
-                                                                key={item.service.id}
-                                                                className="text-sm text-neutral-700"
-                                                            >
-                                                                {item.service.nameEs}
-                                                            </p>
-                                                        )
-                                                    )}
-
-                                                    {appointment.appointmentAddons.map(
-                                                        (item) => (
-                                                            <p
-                                                                key={item.addon.id}
-                                                                className="mt-1 text-sm text-neutral-500"
-                                                            >
-                                                                + {item.addon.nameEs}
-                                                            </p>
-                                                        )
-                                                    )}
-                                                </div>
-                                            </div>
-                                        )
-                                    )}
-                                </div>
-                            </section>
-                        )
-                    )}
-                </div>
-            )}
-        </div>
+      customerName.includes(normalizedSearch) ||
+      (isPhoneSearch &&
+        searchDigits.length > 0 &&
+        phone.includes(searchDigits)) ||
+      (bookingNumber !== "" &&
+        bookingNumber === normalizedSearch.replace(/^#/, ""))
     );
+  });
+
+  const appointmentsByDate = filteredAppointments.reduce(
+    (groups, appointment) => {
+      const date = appointment.date.slice(0, 10);
+
+      if (!groups[date]) {
+        groups[date] = [];
+      }
+
+      groups[date].push(appointment);
+
+      return groups;
+    },
+    {} as Record<string, Appointment[]>,
+  );
+
+  // Group appointments from the same reservation and day.
+  function groupReservations(items: Appointment[]) {
+    const groups = new Map<string, Appointment[]>();
+
+    for (const appointment of items) {
+      const key =
+        appointment.bookingId !== null
+          ? `booking-${appointment.bookingId}-${appointment.customer.id}`
+          : `appointment-${appointment.id}`;
+
+      const group = groups.get(key) ?? [];
+      group.push(appointment);
+      groups.set(key, group);
+    }
+
+    return Array.from(groups.values());
+  }
+
+  // Use the prices saved when the reservation was created.
+  function getAppointmentTotal(appointment: Appointment) {
+    const services = appointment.appointmentServices.reduce(
+      (total, item) => total + item.bookedPrice,
+      0,
+    );
+
+    const addons = appointment.appointmentAddons.reduce(
+      (total, item) => total + item.bookedPrice,
+      0,
+    );
+
+    return services + addons;
+  }
+
+  function formatCurrency(amount: number) {
+    return new Intl.NumberFormat("es-CO", {
+      style: "currency",
+      currency: "COP",
+      maximumFractionDigits: 0,
+    }).format(amount);
+  }
+
+  function getStatusStyle(status: string) {
+    switch (status) {
+      case "REQUESTED":
+        return {
+          label: "Pendiente",
+          color: "bg-amber-100 text-amber-800",
+        };
+
+      case "CHECKED_IN":
+        return {
+          label: "Cliente llegó",
+          color: "bg-blue-100 text-blue-800",
+        };
+
+      case "IN_PROGRESS":
+        return {
+          label: "En servicio",
+          color: "bg-violet-100 text-violet-800",
+        };
+
+      case "COMPLETED":
+        return {
+          label: "Finalizada",
+          color: "bg-neutral-100 text-neutral-700",
+        };
+
+      default:
+        return {
+          label: "Reservada",
+          color: "bg-emerald-50 text-emerald-800",
+        };
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <p className="mt-8 text-sm text-neutral-500">
+        Cargando próximas citas...
+      </p>
+    );
+  }
+
+  if (loadError) {
+    return <p className="mt-8 text-sm text-red-700">{loadError}</p>;
+  }
+
+  return (
+    <div className="mt-6">
+      {/* Search and quick date filters */}
+      <section className="mb-6 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="relative">
+          <Search
+            size={19}
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400"
+          />
+
+          <input
+            type="text"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Nombre, teléfono o reserva..."
+            aria-label="Buscar reservas"
+            className="min-h-12 w-full rounded-xl border border-neutral-200 bg-neutral-50 pl-11 pr-12 text-base text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-[#1F5A43] focus:ring-2 focus:ring-[#1F5A43]/10"
+          />
+
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Limpiar búsqueda"
+              className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-neutral-500 hover:text-neutral-900"
+            >
+              <X size={18} />
+            </button>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {dateOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => {
+                setDateFilter(option.value);
+                setStartDate("");
+                setEndDate("");
+              }}
+              aria-pressed={dateFilter === option.value}
+              className={`min-h-10 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+                dateFilter === option.value
+                  ? "bg-[#1F5A43] text-white"
+                  : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        {/* Advanced filters */}
+        <div className="mt-4 border-t border-neutral-100 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowFilters(!showFilters)}
+              aria-expanded={showFilters}
+              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#1F5A43]"
+            >
+              <SlidersHorizontal size={17} />
+              Filtros avanzados
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-[#1F5A43] px-2 py-0.5 text-xs text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+              <ChevronDown
+                size={16}
+                className={`transition-transform ${
+                  showFilters ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {(activeFilterCount > 0 || search || dateFilter !== "all") && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-neutral-600 hover:text-[#1F5A43]"
+              >
+                <RotateCcw size={15} />
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+
+          {showFilters && (
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {/* Technician */}
+              <label className="min-w-0">
+                <span className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Técnica
+                </span>
+
+                <select
+                  value={employeeFilter}
+                  onChange={(event) => setEmployeeFilter(event.target.value)}
+                  className="min-h-12 w-full rounded-xl border border-neutral-200 bg-white px-3 text-base text-neutral-900 outline-none focus:border-[#1F5A43]"
+                >
+                  <option value="">Todas las técnicas</option>
+
+                  {availableEmployees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* Service category */}
+              <label className="min-w-0">
+                <span className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Categoría
+                </span>
+
+                <select
+                  value={categoryFilter}
+                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  className="min-h-12 w-full rounded-xl border border-neutral-200 bg-white px-3 text-base text-neutral-900 outline-none focus:border-[#1F5A43]"
+                >
+                  <option value="">Todas las categorías</option>
+
+                  {STAFF_SERVICE_CATEGORIES.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* Appointment status */}
+              <label className="min-w-0 sm:col-span-2 lg:col-span-1">
+                <span className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Estado
+                </span>
+
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                  className="min-h-12 w-full rounded-xl border border-neutral-200 bg-white px-3 text-base text-neutral-900 outline-none focus:border-[#1F5A43]"
+                >
+                  <option value="">Todos los estados</option>
+                  <option value="REQUESTED">Pendiente</option>
+                  <option value="BOOKED">Reservada</option>
+                  <option value="CHECKED_IN">Cliente llegó</option>
+                  <option value="IN_PROGRESS">En servicio</option>
+                </select>
+              </label>
+
+              {/* Custom date range */}
+              <label className="min-w-0">
+                <span className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Desde
+                </span>
+
+                <input
+                  type="date"
+                  min={today}
+                  max={endDate || undefined}
+                  value={startDate}
+                  onChange={(event) => {
+                    setStartDate(event.target.value);
+                    setDateFilter(
+                      event.target.value || endDate ? "custom" : "all",
+                    );
+                  }}
+                  className="min-h-12 w-full min-w-0 rounded-xl border border-neutral-200 bg-white px-3 text-base text-neutral-900 outline-none focus:border-[#1F5A43]"
+                />
+              </label>
+
+              <label className="min-w-0">
+                <span className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Hasta
+                </span>
+
+                <input
+                  type="date"
+                  min={startDate || today}
+                  value={endDate}
+                  onChange={(event) => {
+                    setEndDate(event.target.value);
+                    setDateFilter(
+                      event.target.value || startDate ? "custom" : "all",
+                    );
+                  }}
+                  className="min-h-12 w-full min-w-0 rounded-xl border border-neutral-200 bg-white px-3 text-base text-neutral-900 outline-none focus:border-[#1F5A43]"
+                />
+              </label>
+
+              {startDate && endDate && startDate > endDate && (
+                <p className="text-sm text-red-700 sm:col-span-2">
+                  La fecha inicial debe ser anterior o igual a la fecha final.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {filteredAppointments.length === 0 ? (
+        <div className="rounded-2xl border border-neutral-200 bg-white p-8 text-center shadow-sm">
+          <p className="font-semibold text-neutral-900">
+            {upcomingAppointments.length === 0
+              ? "No hay próximas citas"
+              : "No se encontraron reservas"}
+          </p>
+
+          <p className="mt-2 text-sm text-neutral-500">
+            {upcomingAppointments.length === 0
+              ? "Las nuevas reservas aparecerán aquí."
+              : "Intenta cambiar la búsqueda o los filtros."}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {Object.entries(appointmentsByDate).map(
+            ([date, dateAppointments]) => {
+              const reservations = groupReservations(dateAppointments);
+
+              const isToday = date === today;
+              const isTomorrow = date === addTeffDays(today, 1);
+              const isCollapsed = collapsedDates.includes(date);
+
+              return (
+                <section key={date}>
+                  {/* Collapsible daily reservation summary */}
+                  <h2 className="sticky top-0 z-10 bg-neutral-100 py-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleDate(date)}
+                      aria-expanded={!isCollapsed}
+                      aria-controls={`appointments-${date}`}
+                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-left shadow-sm transition-colors hover:bg-neutral-50"
+                    >
+                      <span className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="block text-base font-bold text-[#1F5A43] first-letter:uppercase sm:text-lg">
+                            {formatDate(date)}
+                          </span>
+
+                          {isToday && (
+                            <span className="rounded-full bg-[#1F5A43] px-2.5 py-1 text-xs font-semibold text-white">
+                              Hoy
+                            </span>
+                          )}
+
+                          {isTomorrow && (
+                            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-[#1F5A43]">
+                              Mañana
+                            </span>
+                          )}
+                        </span>
+
+                        <span className="mt-1 block text-sm font-normal text-neutral-500">
+                          {reservations.length}{" "}
+                          {reservations.length === 1 ? "reserva" : "reservas"}
+                          {" · "}
+                          {dateAppointments.length}{" "}
+                          {dateAppointments.length === 1
+                            ? "servicio"
+                            : "servicios"}
+                        </span>
+                      </span>
+
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E4F0E8] text-[#1F5A43]">
+                        <ChevronDown
+                          size={19}
+                          className={`transition-transform duration-200 ${
+                            isCollapsed ? "-rotate-90" : ""
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  </h2>
+
+                  <div
+                    id={`appointments-${date}`}
+                    hidden={isCollapsed}
+                    className="mt-1 space-y-3"
+                  >
+                    {reservations.map((reservation) => {
+                      const first = reservation[0];
+
+                      const total = reservation.reduce(
+                        (sum, appointment) =>
+                          sum + getAppointmentTotal(appointment),
+                        0,
+                      );
+
+                      return (
+                        <article
+                          key={first.id}
+                          className="overflow-hidden rounded-2xl border border-neutral-200 border-l-4 border-l-[#1F5A43] bg-white shadow-sm"
+                        >
+                          {/* Customer information */}
+                          <div className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Link
+                                  href={`/staff/customers/${first.customer.id}`}
+                                  className="break-words text-base font-bold text-neutral-900 hover:text-[#1F5A43] hover:underline"
+                                >
+                                  {first.customer.name}
+                                </Link>
+
+                                <BookingDetailsBadge appointment={first} />
+                              </div>
+
+                              {first.customer.phone && (
+                                <p className="mt-0.5 text-sm text-neutral-500">
+                                  {first.customer.phone}
+                                </p>
+                              )}
+                            </div>
+
+                            {first.bookingId !== null && (
+                              <span className="shrink-0 rounded-lg bg-neutral-100 px-2.5 py-1 text-xs font-semibold text-neutral-600">
+                                #{first.bookingId}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Individual services */}
+                          <div className="divide-y divide-neutral-100 border-t border-neutral-100">
+                            {reservation.map((appointment) => {
+                              const status = getStatusStyle(appointment.status);
+
+                              return (
+                                <div
+                                  key={appointment.id}
+                                  className="grid grid-cols-[72px_minmax(0,1fr)_auto] gap-2 px-4 py-3 sm:grid-cols-[100px_minmax(0,1fr)_auto] sm:gap-4 sm:px-5"
+                                >
+                                  {/* Time and duration */}
+                                  <div>
+                                    <p className="whitespace-nowrap text-sm font-bold text-[#1F5A43]">
+                                      {formatTime(appointment.startTime)}
+                                    </p>
+
+                                    <p className="mt-1 text-xs text-neutral-500">
+                                      {appointment.duration} min
+                                    </p>
+                                  </div>
+
+                                  {/* Services and assigned technician */}
+                                  <div className="min-w-0">
+                                    {appointment.appointmentServices.map(
+                                      (item, index) => (
+                                        <p
+                                          key={`${item.service.id}-${index}`}
+                                          className="break-words text-sm font-semibold text-neutral-900"
+                                        >
+                                          {item.service.nameEs}
+                                        </p>
+                                      ),
+                                    )}
+
+                                    {appointment.appointmentAddons.map(
+                                      (item, index) => (
+                                        <p
+                                          key={`${item.addon.id}-${index}`}
+                                          className="mt-0.5 text-xs text-neutral-500"
+                                        >
+                                          + {item.addon.nameEs}
+                                        </p>
+                                      ),
+                                    )}
+
+                                    <p className="mt-1 text-sm text-neutral-600">
+                                      {appointment.employee.name}
+                                    </p>
+
+                                    <span
+                                      className={`mt-1.5 inline-flex rounded-full px-2 py-1 text-xs font-semibold ${status.color}`}
+                                    >
+                                      {status.label}
+                                    </span>
+                                  </div>
+
+                                  {/* Scheduled service value */}
+                                  <p className="whitespace-nowrap text-right text-sm font-semibold text-neutral-900">
+                                    {formatCurrency(
+                                      getAppointmentTotal(appointment),
+                                    )}
+                                  </p>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {/* Combined reservation value */}
+                          {reservation.length > 1 && (
+                            <div className="flex items-center justify-between gap-3 border-t border-neutral-100 bg-[#F4F8F5] px-4 py-3 sm:px-5">
+                              <span className="text-sm font-medium text-neutral-600">
+                                Total estimado
+                              </span>
+
+                              <span className="text-base font-bold text-[#1F5A43]">
+                                {formatCurrency(total)}
+                              </span>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            },
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
