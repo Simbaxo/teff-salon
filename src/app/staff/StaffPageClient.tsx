@@ -14,7 +14,7 @@ import {
   formatTime,
   getStatusClasses,
 } from "./staff-formatters";
-import { CalendarOff, CalendarDays, History } from "lucide-react";
+import { CalendarOff, CalendarDays, History, UsersRound } from "lucide-react";
 import { getUniqueFinalizedSales } from "@/lib/appointments/get-unique-finalized-sales";
 import { classifyFinalizedSaleItems } from "@/lib/appointments/classify-finalized-sale-items";
 import InternalHeader from "@/components/InternalHeader";
@@ -1077,6 +1077,7 @@ export default function StaffPage({
             href={`/staff/checkout/group?date=${selectedDate}`}
             className="inline-flex min-h-11 items-center justify-center rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50"
           >
+            <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" />
             Cobro grupal
           </Link>
 
