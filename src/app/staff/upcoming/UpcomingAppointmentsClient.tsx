@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import AppointmentManagementControls from "../AppointmentManagementControls";
+import { buildReservationReschedulePlan } from "@/lib/appointments/reservation-reschedule-plan";
+import { useAppointmentScheduling } from "../useAppointmentScheduling";
 import { groupCustomerVisits } from "@/lib/customers/group-customer-visits";
 import Link from "next/link";
 import BookingDetailsBadge from "../BookingDetailsBadge";
@@ -113,44 +116,337 @@ function formatDate(date: string) {
   }).format(new Date(`${date.slice(0, 10)}T12:00:00.000Z`));
 }
 
+function ReservationRescheduleEditor({
+  bookingId,
+  services,
+  onSaved,
+}: {
+  bookingId: number;
+  services: Appointment[];
+  onSaved: () => Promise<void>;
+}) {
+  const first = services[0];
+  const originalDate = first.date.slice(0, 10);
+  const originalTime = first.startTime.slice(0, 5);
+
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(originalDate);
+  const [time, setTime] = useState(originalTime);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const hasChanges = date !== originalDate || time !== originalTime;
+
+  const plan = useMemo(() => {
+    if (!date || !time) return null;
+
+    try {
+      return buildReservationReschedulePlan(services, date, time);
+    } catch {
+      return null;
+    }
+  }, [services, date, time]);
+
+  function reset() {
+    setDate(originalDate);
+    setTime(originalTime);
+    setError("");
+    setOpen(false);
+  }
+
+  async function save() {
+    if (!plan || !hasChanges || saving) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      let overrideOverlap = false;
+      let overrideOutsideHours = false;
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const response = await fetch(`/api/bookings/${bookingId}/schedule`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            date,
+            startTime: time,
+            overrideOverlap,
+            overrideOutsideHours,
+            expectedAppointments: services.map((service) => ({
+              id: service.id,
+              employeeId: service.employeeId,
+              date: service.date.slice(0, 10),
+              startTime: service.startTime,
+              duration: service.duration,
+              status: service.status,
+            })),
+          }),
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          reset();
+          await onSaved();
+          return;
+        }
+
+        if (
+          response.status === 409 &&
+          data.conflictType === "OUTSIDE_HOURS" &&
+          !overrideOutsideHours
+        ) {
+          const confirmed = window.confirm(
+            "Uno o más servicios están fuera del horario habitual del salón.\n\n¿Deseas continuar?",
+          );
+
+          if (!confirmed) return;
+
+          overrideOutsideHours = true;
+          continue;
+        }
+
+        if (
+          response.status === 409 &&
+          data.conflictType === "APPOINTMENT" &&
+          !overrideOverlap
+        ) {
+          const confirmed = window.confirm(
+            "Uno o más servicios se superponen con otras citas.\n\n¿Deseas continuar?",
+          );
+
+          if (!confirmed) return;
+
+          overrideOverlap = true;
+          continue;
+        }
+
+        setError(data.error || "No se pudo reprogramar la reserva.");
+        return;
+      }
+
+      setError("Actualiza la agenda e inténtalo nuevamente.");
+    } catch {
+      setError(
+        "No se pudo confirmar el cambio. Actualiza la agenda antes de volver a intentarlo.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="border-t border-neutral-100 px-4 py-3 sm:px-5">
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#1F5A43] bg-white px-4 py-3 text-sm font-semibold text-[#1F5A43] hover:bg-[#F4F8F5]"
+        >
+          <CalendarDays size={17} />
+          Reprogramar reserva
+        </button>
+      ) : (
+        <div className="space-y-4 rounded-2xl border border-[#D7E6DD] bg-[#F4F8F5] p-4">
+          <div>
+            <h3 className="flex items-center gap-2 text-base font-bold text-[#1F5A43]">
+              <CalendarDays size={18} />
+              Reprogramar reserva
+            </h3>
+
+            <p className="mt-1 text-sm text-neutral-600">
+              Se moverán los {services.length} servicios conservando las
+              técnicas y los intervalos originales.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="min-w-0 text-sm font-semibold text-neutral-800">
+              Nueva fecha
+              <input
+                type="date"
+                min={getTeffToday()}
+                value={date}
+                disabled={saving}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  setError("");
+                }}
+                className="mt-2 min-h-12 w-full min-w-0 rounded-xl border border-neutral-300 bg-white px-3 py-3 text-base font-normal text-neutral-900"
+              />
+            </label>
+
+            <label className="min-w-0 text-sm font-semibold text-neutral-800">
+              Nueva hora de inicio
+              <input
+                type="time"
+                step={60}
+                value={time}
+                disabled={saving}
+                onChange={(event) => {
+                  setTime(event.target.value);
+                  setError("");
+                }}
+                className="mt-2 min-h-12 w-full min-w-0 rounded-xl border border-neutral-300 bg-white px-3 py-3 text-base font-normal text-neutral-900"
+              />
+            </label>
+          </div>
+
+          {plan && (
+            <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
+              <div className="border-b border-neutral-100 px-4 py-3">
+                <p className="text-sm font-bold text-neutral-900">
+                  Vista previa
+                </p>
+
+                <p className="mt-1 text-sm text-neutral-500">
+                  {formatDate(originalDate)}
+                </p>
+
+                <p className="mt-1 text-sm font-semibold text-[#1F5A43]">
+                  → {formatDate(date)}
+                </p>
+              </div>
+
+              <div className="divide-y divide-neutral-100">
+                {plan.appointments.map((proposed) => {
+                  const original = services.find(
+                    (service) => service.id === proposed.id,
+                  );
+
+                  if (!original) return null;
+
+                  return (
+                    <div key={proposed.id} className="space-y-2 px-4 py-3">
+                      <p className="text-sm font-bold text-neutral-900">
+                        {original.appointmentServices
+                          .map((item) => item.service.nameEs)
+                          .join(" + ")}
+                      </p>
+
+                      <p className="text-xs text-neutral-600">
+                        {original.employee.name} · {original.duration} min
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="text-neutral-500">
+                          {formatTime(original.startTime)}
+                        </span>
+
+                        <span className="text-neutral-400">→</span>
+
+                        <span className="rounded-lg bg-[#E4F0E8] px-2 py-1 font-bold text-[#1F5A43]">
+                          {formatTime(proposed.startTime)}
+                        </span>
+                      </div>
+
+                      {proposed.outsideHours && (
+                        <p className="text-xs font-medium text-amber-700">
+                          Fuera del horario habitual
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!plan && date && time && (
+            <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+              El horario seleccionado no permite completar todos los servicios
+              durante el mismo día.
+            </p>
+          )}
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-red-50 p-3 text-sm text-red-700"
+            >
+              {error}
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={saving || !plan || !hasChanges || date < getTeffToday()}
+            onClick={save}
+            className="min-h-12 w-full rounded-xl bg-[#1F5A43] px-4 py-3 text-sm font-bold text-white hover:bg-[#174632] disabled:opacity-40"
+          >
+            {saving ? "Reprogramando..." : "Confirmar reprogramación"}
+          </button>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={reset}
+            className="min-h-11 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-neutral-700 disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type UpcomingAppointmentsClientProps = {
   isOwner: boolean;
+  employees: {
+    id: number;
+    name: string;
+    employeeServices: {
+      serviceId: number;
+    }[];
+  }[];
 };
 
 export default function UpcomingAppointmentsClient({
   isOwner,
+  employees,
 }: UpcomingAppointmentsClientProps) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
-  useEffect(() => {
-    async function loadAppointments() {
-      try {
-        setIsLoading(true);
-        setLoadError("");
+  const loadAppointments = useCallback(async () => {
+    try {
+      setLoadError("");
 
-        const response = await fetch("/api/appointments?mode=upcoming");
+      const response = await fetch("/api/appointments?mode=upcoming", {
+        cache: "no-store",
+      });
 
-        if (!response.ok) {
-          throw new Error("No se pudieron cargar las citas");
-        }
-
-        const data: Appointment[] = await response.json();
-
-        setAppointments(data);
-      } catch (error) {
-        console.error(error);
-
-        setLoadError("No se pudieron cargar las próximas citas.");
-      } finally {
-        setIsLoading(false);
+      if (!response.ok) {
+        throw new Error("No se pudieron cargar las citas");
       }
-    }
 
-    loadAppointments();
+      const data: Appointment[] = await response.json();
+
+      setAppointments(data);
+    } catch (error) {
+      console.error(error);
+      setLoadError("No se pudieron cargar las próximas citas.");
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadAppointments();
+  }, [loadAppointments]);
+
+  const {
+    reassigningAppointmentId,
+    reschedulingAppointmentId,
+    reassignEmployee,
+    rescheduleAppointment,
+  } = useAppointmentScheduling(loadAppointments);
 
   // Search and date filters.
   const [search, setSearch] = useState("");
@@ -915,6 +1211,28 @@ export default function UpcomingAppointmentsClient({
                     {reservations.map((reservation) => {
                       const first = reservation[0];
 
+                      const completeReservation =
+                        first.bookingId !== null
+                          ? appointments
+                              .filter(
+                                (item) => item.bookingId === first.bookingId,
+                              )
+                              .sort(
+                                (a, b) =>
+                                  a.startTime.localeCompare(b.startTime) ||
+                                  a.id - b.id,
+                              )
+                          : [];
+
+                      const canRescheduleReservation =
+                        completeReservation.length > 1 &&
+                        completeReservation.every(
+                          (item) =>
+                            ["BOOKED", "REQUESTED"].includes(item.status) &&
+                            item.saleAppointments.length === 0 &&
+                            item.date.slice(0, 10) === first.date.slice(0, 10),
+                        );
+
                       const completedVisits =
                         customerVisitCounts.get(first.customer.id) ?? 0;
 
@@ -1016,6 +1334,29 @@ export default function UpcomingAppointmentsClient({
                             {reservation.map((appointment) => {
                               const status = getStatusStyle(appointment.status);
 
+                              const qualifiedEmployees = employees.filter(
+                                (employee) =>
+                                  appointment.appointmentServices.every(
+                                    ({ service }) =>
+                                      employee.employeeServices.some(
+                                        (item) => item.serviceId === service.id,
+                                      ),
+                                  ),
+                              );
+
+                              const employeeOptions = qualifiedEmployees.some(
+                                (employee) =>
+                                  employee.id === appointment.employeeId,
+                              )
+                                ? qualifiedEmployees
+                                : [appointment.employee, ...qualifiedEmployees];
+
+                              const canManageAppointment =
+                                appointment.saleAppointments.length === 0 &&
+                                ["REQUESTED", "BOOKED", "CHECKED_IN"].includes(
+                                  appointment.status,
+                                );
+
                               return (
                                 <div
                                   key={appointment.id}
@@ -1094,10 +1435,53 @@ export default function UpcomingAppointmentsClient({
                                       getAppointmentTotal(appointment),
                                     )}
                                   </p>
+
+                                  {/* Appointment management */}
+                                  {canManageAppointment && (
+                                    <div className="col-span-full min-w-0">
+                                      <AppointmentManagementControls
+                                        userRole={
+                                          isOwner ? "OWNER" : "RECEPTIONIST"
+                                        }
+                                        appointment={appointment}
+                                        employees={employeeOptions}
+                                        reassigningAppointmentId={
+                                          reassigningAppointmentId
+                                        }
+                                        reschedulingAppointmentId={
+                                          reschedulingAppointmentId
+                                        }
+                                        onReassignEmployee={reassignEmployee}
+                                        onRescheduleAppointment={
+                                          rescheduleAppointment
+                                        }
+                                        hasLinkedSale={
+                                          appointment.saleAppointments.length >
+                                          0
+                                        }
+                                      />
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })}
                           </div>
+
+                          {/* Reschedule every service in the reservation */}
+                          {canRescheduleReservation &&
+                            first.bookingId !== null && (
+                              <ReservationRescheduleEditor
+                                key={completeReservation
+                                  .map(
+                                    (item) =>
+                                      `${item.id}-${item.date}-${item.startTime}-${item.employeeId}`,
+                                  )
+                                  .join("|")}
+                                bookingId={first.bookingId}
+                                services={completeReservation}
+                                onSaved={loadAppointments}
+                              />
+                            )}
 
                           {/* Combined reservation value */}
                           {reservation.length > 1 && (

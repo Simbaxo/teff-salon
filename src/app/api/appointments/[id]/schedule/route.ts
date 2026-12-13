@@ -205,6 +205,7 @@ export async function PATCH(
               where: { id: appointmentId },
               select: {
                 id: true,
+                bookingId: true,
                 date: true,
                 startTime: true,
                 employeeId: true,
@@ -347,6 +348,29 @@ export async function PATCH(
               throw new Error("APPOINTMENT_CHANGED");
             }
 
+            // Keep reservation and appointment dates synchronized.
+            const dateChanged =
+              lockedAppointment.date.toISOString().slice(0, 10) !== date;
+
+            if (dateChanged && lockedAppointment.bookingId !== null) {
+              const serviceCount = await tx.appointment.count({
+                where: {
+                  bookingId: lockedAppointment.bookingId,
+                },
+              });
+
+              if (serviceCount > 1) {
+                throw new Error("MULTI_SERVICE_DATE_CHANGE");
+              }
+
+              await tx.booking.update({
+                where: { id: lockedAppointment.bookingId },
+                data: {
+                  date: new Date(`${date}T00:00:00.000Z`),
+                },
+              });
+            }
+
             // Only invalidate notifications when the schedule
             // actually changes. Keep this inside the same transaction.
             const scheduleChanged =
@@ -437,6 +461,7 @@ export async function PATCH(
             "PAYROLL_LOCKED",
             "APPOINTMENT_CHANGED",
             "APPOINTMENT_NOT_FOUND",
+            "MULTI_SERVICE_DATE_CHANGE",
           ].includes(error.message)
         ) {
           throw error;
@@ -473,6 +498,19 @@ export async function PATCH(
 
     return Response.json(result);
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "MULTI_SERVICE_DATE_CHANGE"
+    ) {
+      return Response.json(
+        {
+          error:
+            "Esta reserva tiene varios servicios. Debes cambiar la fecha de la reserva completa.",
+          conflictType: "MULTI_SERVICE_DATE_CHANGE",
+        },
+        { status: 409 },
+      );
+    }
     if (error instanceof Error && error.message === "PAYROLL_LOCKED") {
       return Response.json(
         {
