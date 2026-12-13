@@ -1074,6 +1074,13 @@ export default function StaffPage({
           )}
 
           <Link
+            href={`/staff/checkout/group?date=${selectedDate}`}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50"
+          >
+            Cobro grupal
+          </Link>
+
+          <Link
             href="/staff/historical"
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50"
           >
@@ -1359,7 +1366,9 @@ export default function StaffPage({
                         {group.customer.name}
                       </Link>
                       <span className="ml-2">
-                        <BookingDetailsBadge appointment={group.appointments[0]} />
+                        <BookingDetailsBadge
+                          appointment={group.appointments[0]}
+                        />
                       </span>
 
                       <p className="mt-1 text-sm text-neutral-500">

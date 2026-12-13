@@ -340,14 +340,23 @@ model AppointmentAddon {
   @@index([addonId])
 }
 
-// Represents on completed customer transcation
-model Sale {
-  id            Int      @id @default(autoincrement())
-  subtotal      Int
-  discountTotal Int      @default(0)
-  finalTotal    Int
-  createdAt     DateTime @default(now())
+model GroupPayment {
+  id        String   @id @db.Uuid
+  createdAt DateTime @default(now())
 
+  sales Sale[]
+}
+
+// Represents one completed customer transaction
+model Sale {
+  id             Int      @id @default(autoincrement())
+  subtotal       Int
+  discountTotal  Int      @default(0)
+  finalTotal     Int
+  createdAt      DateTime @default(now())
+  groupPaymentId String?  @db.Uuid
+
+  groupPayment     GroupPayment?     @relation(fields: [groupPaymentId], references: [id], onDelete: Restrict)
   saleAppointments SaleAppointment[]
   // A sale can contain multiple payment methods
   payments         Payment[]
@@ -367,6 +376,8 @@ model Sale {
 
   refundRequests SaleRefundRequest[]
   refunds        SaleRefund[]
+
+  @@index([groupPaymentId])
 }
 
 // Connects one sale to one or more appointments
