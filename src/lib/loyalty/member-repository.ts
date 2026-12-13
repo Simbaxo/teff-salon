@@ -1,9 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
-
 import { lockLoyaltyMember } from "./locks";
-
+import { isLoyaltyAuthEnabled } from "./auth-enabled";
+import { LOYALTY_PROGRAM_ID } from "./constants";
 import { normalizeLoyaltyPhone } from "./identity-lock";
-
 import type {
   LoyaltyMemberRecord,
   LoyaltyFailureReason,
@@ -100,6 +99,19 @@ export async function loadLoyaltyMemberByCustomerId(
     );
   }
 
+  return validateLoyaltyMemberIdentity(record, customerId, now);
+}
+
+function validateLoyaltyMemberIdentity(
+  record: LoyaltyMemberRecord & {
+    customer: {
+      id: number;
+      phone: string | null;
+    };
+  },
+  customerId: number,
+  now: Date,
+): LoyaltyResult<LoyaltyMemberIdentity> {
   const { customer, ...member } = record;
 
   if (member.customerId !== customerId || customer.id !== customerId) {
@@ -187,4 +199,62 @@ export async function loadLoyaltyMemberByCustomerId(
       member,
     },
   };
+}
+
+// Read-only membership badges for authenticated staff.
+export async function getActiveRewardsCustomerIds(
+  db: Pick<Prisma.TransactionClient, "loyaltyProgram" | "loyaltyMember">,
+  customerIds: number[],
+): Promise<Set<number>> {
+  const activeIds = new Set<number>();
+
+  if (!isLoyaltyAuthEnabled()) {
+    return activeIds;
+  }
+
+  const ids = [...new Set(customerIds.filter(isValidId))];
+
+  if (ids.length === 0) {
+    return activeIds;
+  }
+
+  const program = await db.loyaltyProgram.findUnique({
+    where: { id: LOYALTY_PROGRAM_ID },
+    select: { status: true },
+  });
+
+  if (program?.status !== "ACTIVE") {
+    return activeIds;
+  }
+
+  const memberships = await db.loyaltyMember.findMany({
+    where: {
+      customerId: { in: ids },
+      status: "ACTIVE",
+    },
+    include: {
+      customer: {
+        select: {
+          id: true,
+          phone: true,
+        },
+      },
+    },
+  });
+
+  const now = new Date();
+
+  for (const record of memberships) {
+    const result = validateLoyaltyMemberIdentity(
+      record,
+      record.customerId,
+      now,
+    );
+
+    if (result.success) {
+      activeIds.add(record.customerId);
+    }
+  }
+
+  return activeIds;
 }

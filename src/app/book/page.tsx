@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useLanguage } from "@/context/LanguageContext";
-import { MAX_BOOKING_DESIGN_PHOTO_BYTES } from "@/lib/booking/design-photo";
+import { supportsBookingDesignPhoto } from "@/lib/booking/design-photo";
+import BookingDesignPhoto from "./BookingDesignPhoto";
 import { getBookingConfirmationStatus } from "@/lib/booking/confirmation-status";
 import {
   getTeffCurrentMinutes,
@@ -231,7 +232,7 @@ export default function BookPage() {
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerNotes, setCustomerNotes] = useState("");
   const [designPhoto, setDesignPhoto] = useState<File | null>(null);
-  const [designPhotoError, setDesignPhotoError] = useState(false);
+  const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -506,6 +507,17 @@ export default function BookPage() {
         : [...current, serviceId],
     );
 
+    // Clear the photo when the last eligible service is removed.
+    if (
+      isRemoving &&
+      !selectedServiceDetails.some(
+        (service) =>
+          service.id !== serviceId && supportsBookingDesignPhoto(service),
+      )
+    ) {
+      setDesignPhoto(null);
+    }
+
     // Remove add-ons belonging to a removed service.
     if (isRemoving) {
       setSelectedAddons((current) =>
@@ -757,8 +769,12 @@ export default function BookPage() {
   const appointmentWhatsappPreference =
     bookingRewardsMember?.appointmentWhatsappConsent ?? null;
 
-  const canAttachDesign = Boolean(
-    bookingRewardsMember && selectedNailAssignments.length,
+  const canAttachDesign = selectedServiceDetails.some(
+    supportsBookingDesignPhoto,
+  );
+
+  const photoRequiresPhone = Boolean(
+    canAttachDesign && designPhoto && !normalizedCustomerPhone,
   );
 
   const displayCustomerPhone = noPhone
@@ -780,6 +796,8 @@ export default function BookPage() {
 
   // Confirm Booking Details
   async function handleConfirmBooking() {
+    if (isSubmitting || isProcessingPhoto || photoRequiresPhone) return;
+
     try {
       setIsSubmitting(true);
       setBookingError("");
@@ -2319,65 +2337,24 @@ export default function BookPage() {
                     />
 
                     {canAttachDesign && (
-                      <div className="space-y-2 rounded-xl border border-neutral-200 p-4">
-                        <label
-                          htmlFor="booking-design-photo"
-                          className="block text-sm font-semibold text-neutral-900"
-                        >
-                          {language === "es"
-                            ? "Foto del diseño de uñas (opcional)"
-                            : "Nail design photo (optional)"}
-                        </label>
-                        <p
-                          id="booking-design-photo-help"
-                          className="text-xs text-neutral-600"
-                        >
-                          JPG, PNG, WebP ·{" "}
-                          {language === "es" ? "Máximo 3 MB" : "Up to 3 MB"}
-                        </p>
-                        <input
-                          id="booking-design-photo"
-                          aria-describedby="booking-design-photo-help"
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          className="block w-full text-sm text-neutral-700"
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            const invalid = Boolean(
-                              file &&
-                              (!file.size ||
-                                file.size > MAX_BOOKING_DESIGN_PHOTO_BYTES ||
-                                ![
-                                  "image/jpeg",
-                                  "image/png",
-                                  "image/webp",
-                                ].includes(file.type)),
-                            );
-                            setDesignPhotoError(invalid);
-                            if (file && !invalid) setDesignPhoto(file);
-                            event.target.value = "";
-                          }}
+                      <div className="space-y-3">
+                        <BookingDesignPhoto
+                          language={language}
+                          photo={designPhoto}
+                          onChange={setDesignPhoto}
+                          onProcessingChange={setIsProcessingPhoto}
+                          disabled={isSubmitting}
                         />
-                        {designPhotoError && (
-                          <p role="alert" className="text-xs text-red-700">
+
+                        {photoRequiresPhone && (
+                          <p
+                            role="status"
+                            className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800"
+                          >
                             {language === "es"
-                              ? "Elige una imagen JPG, PNG o WebP de hasta 3 MB."
-                              : "Choose a JPG, PNG or WebP image up to 3 MB."}
+                              ? "Para adjuntar una foto, ingresa un número de teléfono válido o quita la foto para continuar sin número."
+                              : "To attach a photo, enter a valid phone number or remove the photo to continue without one."}
                           </p>
-                        )}
-                        {designPhoto && (
-                          <div className="flex items-center justify-between gap-2 text-sm">
-                            <span className="break-all">
-                              {designPhoto.name}
-                            </span>
-                            <button
-                              type="button"
-                              className="text-[#1F5A43] underline"
-                              onClick={() => setDesignPhoto(null)}
-                            >
-                              {language === "es" ? "Quitar" : "Remove"}
-                            </button>
-                          </div>
                         )}
                       </div>
                     )}
@@ -2416,11 +2393,15 @@ export default function BookPage() {
                     setIsReviewing(true);
                   }}
                   disabled={
+                    isProcessingPhoto ||
+                    photoRequiresPhone ||
                     !customerName.trim() ||
                     (customerPhone.trim() !== "" &&
                       normalizedCustomerPhone === null)
                   }
                   className={`mt-6 flex w-full items-center justify-center gap-3 rounded-xl px-6 py-4 font-semibold transition-colors ${
+                    !isProcessingPhoto &&
+                    !photoRequiresPhone &&
                     customerName.trim() &&
                     (customerPhone.trim() === "" ||
                       normalizedCustomerPhone !== null)
@@ -2434,64 +2415,68 @@ export default function BookPage() {
               )}
 
               {/* Confirmation before continuing without a phone number */}
-              {selectedTime && !isReviewing && showSkipPhoneConfirmation && (
-                <div
-                  role="alertdialog"
-                  aria-modal="false"
-                  aria-labelledby="skip-phone-title"
-                  aria-describedby="skip-phone-description"
-                  className="mt-4 rounded-2xl border border-[#1F5A43]/40 bg-white p-5 shadow-sm"
-                >
-                  <h3
-                    id="skip-phone-title"
-                    className="text-lg font-semibold text-black"
+              {selectedTime &&
+                !isReviewing &&
+                !isProcessingPhoto &&
+                !photoRequiresPhone &&
+                showSkipPhoneConfirmation && (
+                  <div
+                    role="alertdialog"
+                    aria-modal="false"
+                    aria-labelledby="skip-phone-title"
+                    aria-describedby="skip-phone-description"
+                    className="mt-4 rounded-2xl border border-[#1F5A43]/40 bg-white p-5 shadow-sm"
                   >
-                    {language === "es"
-                      ? "¿Continuar sin número de teléfono?"
-                      : "Continue without a phone number?"}
-                  </h3>
-
-                  <p
-                    id="skip-phone-description"
-                    className="mt-3 text-sm leading-6 text-neutral-600"
-                  >
-                    {language === "es"
-                      ? "Sin tu número, no podremos contactarte por WhatsApp para informarte sobre cambios o novedades de tu cita."
-                      : "Without your phone number, we won't be able to contact you on WhatsApp about changes or updates to your appointment."}
-                  </p>
-
-                  <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowSkipPhoneConfirmation(false);
-                        setNoPhone(false);
-                      }}
-                      className="flex-1 rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white"
+                    <h3
+                      id="skip-phone-title"
+                      className="text-lg font-semibold text-black"
                     >
                       {language === "es"
-                        ? "Agregar número"
-                        : "Add phone number"}
-                    </button>
+                        ? "¿Continuar sin número de teléfono?"
+                        : "Continue without a phone number?"}
+                    </h3>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNoPhone(true);
-                        setCustomerPhone("");
-                        setShowSkipPhoneConfirmation(false);
-                        pendingStageScrollRef.current = true;
-                        setIsReviewing(true);
-                      }}
-                      className="flex-1 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-black hover:bg-neutral-50"
+                    <p
+                      id="skip-phone-description"
+                      className="mt-3 text-sm leading-6 text-neutral-600"
                     >
                       {language === "es"
-                        ? "Continuar sin teléfono"
-                        : "Continue without phone"}
-                    </button>
+                        ? "Sin tu número, no podremos contactarte por WhatsApp para informarte sobre cambios o novedades de tu cita."
+                        : "Without your phone number, we won't be able to contact you on WhatsApp about changes or updates to your appointment."}
+                    </p>
+
+                    <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSkipPhoneConfirmation(false);
+                          setNoPhone(false);
+                        }}
+                        className="flex-1 rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white"
+                      >
+                        {language === "es"
+                          ? "Agregar número"
+                          : "Add phone number"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNoPhone(true);
+                          setCustomerPhone("");
+                          setShowSkipPhoneConfirmation(false);
+                          pendingStageScrollRef.current = true;
+                          setIsReviewing(true);
+                        }}
+                        className="flex-1 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-black hover:bg-neutral-50"
+                      >
+                        {language === "es"
+                          ? "Continuar sin teléfono"
+                          : "Continue without phone"}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
             </>
           )}
 
@@ -2773,12 +2758,21 @@ export default function BookPage() {
                     </span>
                   </label>
                 )}
-
               {canAttachDesign && designPhoto && (
-                <p className="mx-5 mb-4 break-all text-sm text-neutral-700 sm:mx-6">
-                  {language === "es" ? "Foto del diseño" : "Nail design photo"}{" "}
-                  · {designPhoto.name}
-                </p>
+                <div className="mx-5 mb-4 flex items-center gap-3 rounded-xl border border-[#DCE8E0] bg-[#F7FAF8] px-4 py-3 sm:mx-6">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1F5A43] text-sm font-bold text-white"
+                  >
+                    ✓
+                  </span>
+
+                  <p className="text-sm font-semibold text-[#1F5A43]">
+                    {language === "es"
+                      ? "Foto de referencia adjunta"
+                      : "Reference photo attached"}
+                  </p>
+                </div>
               )}
 
               {/* Add Edit and Confirm Buttons */}
@@ -2795,7 +2789,9 @@ export default function BookPage() {
 
                 <button
                   onClick={handleConfirmBooking}
-                  disabled={isSubmitting}
+                  disabled={
+                    isSubmitting || isProcessingPhoto || photoRequiresPhone
+                  }
                   className="min-h-12 flex-1 rounded-xl bg-black px-4 py-3 font-semibold text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isSubmitting

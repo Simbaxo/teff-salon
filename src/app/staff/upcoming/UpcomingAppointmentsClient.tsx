@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { groupCustomerVisits } from "@/lib/customers/group-customer-visits";
 import Link from "next/link";
 import BookingDetailsBadge from "../BookingDetailsBadge";
+import BookingDesignPhotoViewer from "../BookingDesignPhotoViewer";
 import {
   Search,
   X,
@@ -13,8 +15,16 @@ import {
   Scissors,
   UsersRound,
   TrendingUp,
+  MessageCircleMore,
+  ChevronsDown,
+  ChevronsUp,
+  Award,
 } from "lucide-react";
-import { STAFF_SERVICE_CATEGORIES } from "@/lib/services/staff-category-style";
+import { normalizePhoneNumber } from "@/lib/phone";
+import {
+  STAFF_SERVICE_CATEGORIES,
+  getStaffServiceCategory,
+} from "@/lib/services/staff-category-style";
 import {
   addTeffDays,
   getTeffCurrentMinutes,
@@ -25,6 +35,15 @@ type Appointment = {
   id: number;
   bookingId: number | null;
   bookingDetailsCount: number;
+  isRewardsMember?: boolean;
+  hasDesignPhoto?: boolean;
+
+  saleAppointments: {
+    sale: {
+      id: number;
+      finalTotal: number;
+    };
+  }[];
   employeeId: number;
   date: string;
   startTime: string;
@@ -112,7 +131,7 @@ export default function UpcomingAppointmentsClient({
         setIsLoading(true);
         setLoadError("");
 
-        const response = await fetch("/api/appointments");
+        const response = await fetch("/api/appointments?mode=upcoming");
 
         if (!response.ok) {
           throw new Error("No se pudieron cargar las citas");
@@ -195,6 +214,50 @@ export default function UpcomingAppointmentsClient({
 
   const normalizedSearch = normalizeSearch(search);
   const searchDigits = search.replace(/\D/g, "");
+
+  // Count completed visits using the customer profile rules.
+  const customerVisitCounts = useMemo(() => {
+    const history = new Map<number, Appointment[]>();
+
+    for (const appointment of appointments) {
+      if (appointment.status !== "COMPLETED") continue;
+
+      const customerId = appointment.customer.id;
+      const visits = history.get(customerId) ?? [];
+
+      visits.push(appointment);
+      history.set(customerId, visits);
+    }
+
+    const counts = new Map<number, number>();
+
+    for (const [customerId, visits] of history) {
+      counts.set(customerId, groupCustomerVisits(visits).length);
+    }
+
+    return counts;
+  }, [appointments]);
+
+  function getCustomerBadge(visits: number) {
+    if (visits === 0) {
+      return {
+        label: "Primera visita",
+        color: "bg-blue-50 text-blue-700",
+      };
+    }
+
+    if (visits >= 5) {
+      return {
+        label: "Cliente frecuente",
+        color: "bg-amber-100 text-amber-800",
+      };
+    }
+
+    return {
+      label: "Cliente recurrente",
+      color: "bg-emerald-50 text-emerald-800",
+    };
+  }
 
   const upcomingAppointments = appointments
     .filter((appointment) => {
@@ -386,6 +449,29 @@ export default function UpcomingAppointmentsClient({
           color: "bg-emerald-50 text-emerald-800",
         };
     }
+  }
+
+  // Expand or collapse only dates matching the current filters.
+  const visibleDates = Object.keys(appointmentsByDate);
+
+  const allExpanded = visibleDates.every(
+    (date) => !collapsedDates.includes(date),
+  );
+
+  const allCollapsed = visibleDates.every((date) =>
+    collapsedDates.includes(date),
+  );
+
+  function expandAllDates() {
+    setCollapsedDates((previous) =>
+      previous.filter((date) => !visibleDates.includes(date)),
+    );
+  }
+
+  function collapseAllDates() {
+    setCollapsedDates((previous) =>
+      Array.from(new Set([...previous, ...visibleDates])),
+    );
   }
 
   // Calculate statistics from the currently visible results.
@@ -714,6 +800,37 @@ export default function UpcomingAppointmentsClient({
         </div>
       </section>
 
+      {/* Expand and collapse matching appointment dates */}
+      {visibleDates.length > 1 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-neutral-500">
+            {visibleDates.length} días con citas
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={expandAllDates}
+              disabled={allExpanded}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 text-sm font-semibold text-[#1F5A43] transition-colors hover:bg-emerald-50 disabled:cursor-default disabled:opacity-40"
+            >
+              <ChevronsDown size={17} />
+              Expandir todo
+            </button>
+
+            <button
+              type="button"
+              onClick={collapseAllDates}
+              disabled={allCollapsed}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 text-sm font-semibold text-[#1F5A43] transition-colors hover:bg-emerald-50 disabled:cursor-default disabled:opacity-40"
+            >
+              <ChevronsUp size={17} />
+              Contraer todo
+            </button>
+          </div>
+        </div>
+      )}
+
       {filteredAppointments.length === 0 ? (
         <div className="rounded-2xl border border-neutral-200 bg-white p-8 text-center shadow-sm">
           <p className="font-semibold text-neutral-900">
@@ -798,6 +915,17 @@ export default function UpcomingAppointmentsClient({
                     {reservations.map((reservation) => {
                       const first = reservation[0];
 
+                      const completedVisits =
+                        customerVisitCounts.get(first.customer.id) ?? 0;
+
+                      const customerBadge = getCustomerBadge(completedVisits);
+
+                      // Prepare the international WhatsApp number.
+                      const whatsappPhone =
+                        normalizePhoneNumber(
+                          first.customer.phone ?? "",
+                        )?.replace(/\D/g, "") ?? null;
+
                       const total = reservation.reduce(
                         (sum, appointment) =>
                           sum + getAppointmentTotal(appointment),
@@ -820,14 +948,60 @@ export default function UpcomingAppointmentsClient({
                                   {first.customer.name}
                                 </Link>
 
+                                <span
+                                  title={`${completedVisits} visitas completadas`}
+                                  className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${customerBadge.color}`}
+                                >
+                                  {customerBadge.label}
+                                </span>
+
+                                {first.isRewardsMember && (
+                                  <span
+                                    title="Miembro activo de TEFF Rewards"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1F5A43] px-2.5 py-1 text-xs font-semibold text-[#E8D39A]"
+                                  >
+                                    <Award
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    TEFF Rewards
+                                  </span>
+                                )}
+
                                 <BookingDetailsBadge appointment={first} />
                               </div>
 
                               {first.customer.phone && (
-                                <p className="mt-0.5 text-sm text-neutral-500">
-                                  {first.customer.phone}
-                                </p>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                                  <p className="break-all text-sm text-neutral-500">
+                                    {first.customer.phone}
+                                  </p>
+
+                                  {whatsappPhone && (
+                                    <a
+                                      href={`https://wa.me/${whatsappPhone}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={`Abrir WhatsApp de ${first.customer.name}`}
+                                      title="Abrir WhatsApp"
+                                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-50 text-green-700 transition-colors hover:bg-green-100 active:bg-green-200"
+                                    >
+                                      <MessageCircleMore
+                                        size={19}
+                                        strokeWidth={2}
+                                      />
+                                    </a>
+                                  )}
+                                </div>
                               )}
+                              {first.hasDesignPhoto &&
+                                first.bookingId !== null && (
+                                  <div className="mt-2">
+                                    <BookingDesignPhotoViewer
+                                      bookingId={first.bookingId}
+                                    />
+                                  </div>
+                                )}
                             </div>
 
                             {first.bookingId !== null && (
@@ -861,14 +1035,35 @@ export default function UpcomingAppointmentsClient({
                                   {/* Services and assigned technician */}
                                   <div className="min-w-0">
                                     {appointment.appointmentServices.map(
-                                      (item, index) => (
-                                        <p
-                                          key={`${item.service.id}-${index}`}
-                                          className="break-words text-sm font-semibold text-neutral-900"
-                                        >
-                                          {item.service.nameEs}
-                                        </p>
-                                      ),
+                                      (item, index) => {
+                                        const category =
+                                          getStaffServiceCategory(
+                                            item.service.category,
+                                          );
+
+                                        return (
+                                          <div
+                                            key={`${item.service.id}-${index}`}
+                                            className="mb-1"
+                                          >
+                                            {category && (
+                                              <span
+                                                className={`mb-1 inline-flex max-w-full items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${category.badgeColor}`}
+                                              >
+                                                <span aria-hidden="true">
+                                                  {category.emoji}
+                                                </span>
+
+                                                {category.label}
+                                              </span>
+                                            )}
+
+                                            <p className="break-words text-sm font-semibold text-neutral-900">
+                                              {item.service.nameEs}
+                                            </p>
+                                          </div>
+                                        );
+                                      },
                                     )}
 
                                     {appointment.appointmentAddons.map(

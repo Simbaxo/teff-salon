@@ -2321,3 +2321,18 @@ model LoyaltyWalletAppleUpdateCounter {
 
   updatedAt DateTime @updatedAt
 }
+
+model BookingPhotoRateLimit {
+  // Hashed upload identity. Never store raw IPs or phone numbers.
+  key String @id @db.VarChar(64)
+
+  count Int @default(0)
+
+  windowStartedAt DateTime
+  expiresAt       DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([expiresAt])
+}

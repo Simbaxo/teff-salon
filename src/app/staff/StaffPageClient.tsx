@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import BookingDetailsBadge from "./BookingDetailsBadge";
+import BookingDesignPhotoViewer from "./BookingDesignPhotoViewer";
 import { getTeffToday, addTeffDays } from "@/lib/datetime";
 import type { QuickBookingCustomer } from "./QuickBookingCustomerPicker";
 import type { QuickBookingServiceSelection } from "./QuickBookingServices";
@@ -27,6 +28,7 @@ type Appointment = {
   id: number;
   bookingId: number | null;
   bookingDetailsCount: number;
+  hasDesignPhoto?: boolean;
   employeeId: number;
   date: string;
   startTime: string;
@@ -1392,6 +1394,13 @@ export default function StaffPage({
                       <p className="mt-1 text-sm text-neutral-500">
                         {group.customer.phone}
                       </p>
+
+                      {bookingId !== null &&
+                        group.appointments[0].hasDesignPhoto && (
+                          <div className="mt-3">
+                            <BookingDesignPhotoViewer bookingId={bookingId} />
+                          </div>
+                        )}
 
                       {/* Compact summary of every service and technician. */}
                       <div className="mt-4 divide-y divide-neutral-200 border-y border-neutral-200">

@@ -1,7 +1,13 @@
 import { del, put } from "@vercel/blob";
+import sharp from "sharp";
+import {
+  checkPhotoUploadIpLimit,
+  checkPhotoUploadPhoneLimit,
+} from "@/lib/booking/design-photo-rate-limit";
 import {
   getBookingDesignPhotoType,
   MAX_BOOKING_DESIGN_PHOTO_BYTES,
+  supportsBookingDesignPhoto,
 } from "@/lib/booking/design-photo";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
@@ -54,9 +60,9 @@ export async function POST(request: Request) {
         (fetchSite === null &&
           request.headers.get("origin") === new URL(request.url).origin);
 
-      if (!rewardsToken || !sameOrigin) {
+      if (!sameOrigin) {
         return Response.json(
-          { error: "Inicia sesión en TEFF Rewards para adjuntar una foto." },
+          { error: "Solicitud de imagen no autorizada." },
           { status: 403 },
         );
       }
@@ -69,6 +75,30 @@ export async function POST(request: Request) {
           { status: 413 },
         );
       }
+      try {
+        const allowed = await checkPhotoUploadIpLimit(request);
+
+        if (!allowed) {
+          return Response.json(
+            {
+              error:
+                "Has alcanzado el límite de fotos. Intenta más tarde o reserva sin foto.",
+            },
+            { status: 429 },
+          );
+        }
+      } catch {
+        console.error("Booking photo IP limit unavailable.");
+
+        return Response.json(
+          {
+            error:
+              "El servicio de fotos no está disponible. Puedes reservar sin foto.",
+          },
+          { status: 503 },
+        );
+      }
+
       try {
         const form = await request.formData();
         const booking = form.get("booking");
@@ -524,26 +554,47 @@ export async function POST(request: Request) {
     }
 
     if (photo) {
-      const memberSession = rewardsToken
-        ? await prisma.$transaction((tx) =>
-            loadLoyaltyCustomerSession(tx, rewardsToken),
-          )
-        : null;
-      if (
-        !normalizedCustomerPhone ||
-        memberSession?.member.verifiedPhone !== normalizedCustomerPhone
-      ) {
+      if (!normalizedCustomerPhone) {
         return Response.json(
           {
             error:
-              "Usa el número verificado de TEFF Rewards para adjuntar una foto.",
+              "Ingresa un número de teléfono válido para adjuntar una foto.",
           },
-          { status: 403 },
+          { status: 400 },
         );
       }
-      if (!services.some((service) => service.category === "NAILS")) {
+
+      try {
+        const allowed = await checkPhotoUploadPhoneLimit(
+          normalizedCustomerPhone,
+        );
+
+        if (!allowed) {
+          return Response.json(
+            {
+              error:
+                "Has alcanzado el límite de fotos para este número. Intenta más tarde o reserva sin foto.",
+            },
+            { status: 429 },
+          );
+        }
+      } catch {
+        console.error("Booking photo phone limit unavailable.");
+
         return Response.json(
-          { error: "Adjunta fotos a reservas de uñas." },
+          {
+            error:
+              "El servicio de fotos no está disponible. Puedes reservar sin foto.",
+          },
+          { status: 503 },
+        );
+      }
+      if (!services.some(supportsBookingDesignPhoto)) {
+        return Response.json(
+          {
+            error:
+              "Puedes adjuntar fotos a reservas de uñas, pestañas o cejas.",
+          },
           { status: 400 },
         );
       }
@@ -565,13 +616,43 @@ export async function POST(request: Request) {
           { status: 503 },
         );
       }
+      let optimizedPhoto: Buffer;
+
+      try {
+        optimizedPhoto = await sharp(Buffer.from(await photo.arrayBuffer()), {
+          limitInputPixels: 50_000_000,
+          failOn: "error",
+        })
+          .rotate()
+          .resize({
+            width: 1600,
+            height: 1600,
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .webp({ quality: 85 })
+          .toBuffer();
+      } catch {
+        return Response.json(
+          { error: "No se pudo procesar la imagen. Elige otra foto." },
+          { status: 400 },
+        );
+      }
+
+      if (optimizedPhoto.length > MAX_BOOKING_DESIGN_PHOTO_BYTES) {
+        return Response.json(
+          { error: "La imagen es demasiado grande. Elige otra foto." },
+          { status: 413 },
+        );
+      }
+
       const blob = await put(
-        `booking-designs/${crypto.randomUUID()}.${imageType.extension}`,
-        photo,
+        `booking-designs/${crypto.randomUUID()}.webp`,
+        optimizedPhoto,
         {
           access: "private",
           token: photoToken,
-          contentType: imageType.mimeType,
+          contentType: "image/webp",
           maximumSizeInBytes: MAX_BOOKING_DESIGN_PHOTO_BYTES,
         },
       );
@@ -591,12 +672,6 @@ export async function POST(request: Request) {
             const session = rewardsToken
               ? await loadLoyaltyCustomerSession(tx, rewardsToken, now)
               : null;
-            if (
-              uploadedPhotoPath &&
-              session?.member.verifiedPhone !== normalizedCustomerPhone
-            ) {
-              throw new Error("BOOKING_DESIGN_SESSION_REQUIRED");
-            }
             const whatsappConsentAt = await resolveBookingWhatsappConsentAt(
               tx,
               {
@@ -1017,15 +1092,6 @@ export async function POST(request: Request) {
             "Could not clean up an unattached booking design photo.",
           ),
         );
-    }
-    if (
-      error instanceof Error &&
-      error.message === "BOOKING_DESIGN_SESSION_REQUIRED"
-    ) {
-      return Response.json(
-        { error: "Vuelve a iniciar sesión en TEFF Rewards." },
-        { status: 403 },
-      );
     }
 
     // Return the normal booking conflict response to the customer
