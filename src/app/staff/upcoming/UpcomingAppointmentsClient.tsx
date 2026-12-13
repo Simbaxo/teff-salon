@@ -9,6 +9,10 @@ import {
   SlidersHorizontal,
   ChevronDown,
   RotateCcw,
+  CalendarDays,
+  Scissors,
+  UsersRound,
+  TrendingUp,
 } from "lucide-react";
 import { STAFF_SERVICE_CATEGORIES } from "@/lib/services/staff-category-style";
 import {
@@ -90,7 +94,13 @@ function formatDate(date: string) {
   }).format(new Date(`${date.slice(0, 10)}T12:00:00.000Z`));
 }
 
-export default function UpcomingAppointmentsClient() {
+type UpcomingAppointmentsClientProps = {
+  isOwner: boolean;
+};
+
+export default function UpcomingAppointmentsClient({
+  isOwner,
+}: UpcomingAppointmentsClientProps) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -378,6 +388,43 @@ export default function UpcomingAppointmentsClient() {
     }
   }
 
+  // Calculate statistics from the currently visible results.
+  const totalReservations = Object.values(appointmentsByDate).reduce(
+    (total, items) => total + groupReservations(items).length,
+    0,
+  );
+
+  const totalServices = filteredAppointments.reduce(
+    (total, appointment) => total + appointment.appointmentServices.length,
+    0,
+  );
+
+  // Count each customer once across the selected period.
+  const uniqueCustomers = new Set(
+    filteredAppointments.map((appointment) => appointment.customer.id),
+  ).size;
+
+  // Keep confirmed and pending revenue separate.
+  const projectedRevenue = isOwner
+    ? filteredAppointments
+        .filter((appointment) =>
+          ["BOOKED", "CHECKED_IN", "IN_PROGRESS"].includes(appointment.status),
+        )
+        .reduce(
+          (total, appointment) => total + getAppointmentTotal(appointment),
+          0,
+        )
+    : 0;
+
+  const pendingRevenue = isOwner
+    ? filteredAppointments
+        .filter((appointment) => appointment.status === "REQUESTED")
+        .reduce(
+          (total, appointment) => total + getAppointmentTotal(appointment),
+          0,
+        )
+    : 0;
+
   if (isLoading) {
     return (
       <p className="mt-8 text-sm text-neutral-500">
@@ -392,6 +439,82 @@ export default function UpcomingAppointmentsClient() {
 
   return (
     <div className="mt-6">
+      {/* Dynamic appointment overview */}
+      <section
+        aria-label="Resumen de próximas citas"
+        className={`mb-5 grid gap-3 ${
+          isOwner ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-3"
+        }`}
+      >
+        {/* Reservations */}
+        <div className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-5">
+          <div className="mb-3 inline-flex rounded-xl bg-[#E4F0E8] p-2 text-[#1F5A43]">
+            <CalendarDays size={20} />
+          </div>
+
+          <p className="text-xs font-medium text-neutral-500 sm:text-sm">
+            Reservas
+          </p>
+
+          <p className="mt-1 text-2xl font-bold tracking-tight text-[#1F5A43] sm:text-3xl">
+            {totalReservations}
+          </p>
+        </div>
+
+        {/* Scheduled services */}
+        <div className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-5">
+          <div className="mb-3 inline-flex rounded-xl bg-violet-50 p-2 text-violet-700">
+            <Scissors size={20} />
+          </div>
+
+          <p className="text-xs font-medium text-neutral-500 sm:text-sm">
+            Servicios
+          </p>
+
+          <p className="mt-1 text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
+            {totalServices}
+          </p>
+        </div>
+
+        {/* Unique customers */}
+        <div className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-5">
+          <div className="mb-3 inline-flex rounded-xl bg-blue-50 p-2 text-blue-700">
+            <UsersRound size={20} />
+          </div>
+
+          <p className="text-xs font-medium text-neutral-500 sm:text-sm">
+            Clientes únicos
+          </p>
+
+          <p className="mt-1 text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
+            {uniqueCustomers}
+          </p>
+        </div>
+
+        {/* Owner-only projected revenue */}
+        {isOwner && (
+          <div className="min-w-0 rounded-2xl bg-[#1F5A43] p-3 text-white shadow-sm sm:p-5">
+            <div className="mb-3 inline-flex rounded-xl bg-white/10 p-2 text-[#E8D29B]">
+              <TrendingUp size={20} />
+            </div>
+
+            <p className="text-xs font-medium text-white/80 sm:text-sm">
+              Ventas proyectadas
+            </p>
+
+            <p className="mt-1 break-words text-xl font-bold tracking-tight text-white sm:text-2xl">
+              {formatCurrency(projectedRevenue)}
+            </p>
+
+            {pendingRevenue > 0 && (
+              <p className="mt-1.5 text-xs font-medium text-[#E8D29B]">
+                + {formatCurrency(pendingRevenue)} pendientes
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* Search and quick date filters */}
       <section className="mb-6 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="relative">

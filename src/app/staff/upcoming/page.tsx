@@ -54,7 +54,7 @@ export default async function UpcomingAppointmentsPage() {
           )}
         </section>
 
-        <UpcomingAppointmentsClient />
+        <UpcomingAppointmentsClient isOwner={session.user.role === "OWNER"} />
       </div>
     </main>
   );
