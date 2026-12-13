@@ -851,6 +851,33 @@ export default function BookPage() {
         body: form ?? JSON.stringify(bookingPayload),
       });
 
+      if (form && response.status === 429) {
+        setBookingError(
+          language === "es"
+            ? "Has alcanzado el límite de fotos. Intenta más tarde o selecciona Editar para reservar sin foto."
+            : "You've reached the photo upload limit. Try again later or select Edit to book without a photo.",
+        );
+        return;
+      }
+
+      if (form && response.status === 503) {
+        setBookingError(
+          language === "es"
+            ? "El servicio de fotos no está disponible temporalmente. Selecciona Editar para reservar sin foto."
+            : "Photo uploads are temporarily unavailable. Select Edit to book without a photo.",
+        );
+        return;
+      }
+
+      if (form && response.status === 413) {
+        setBookingError(
+          language === "es"
+            ? "La imagen es demasiado grande. Selecciona Editar para cambiarla o quitarla."
+            : "The image is too large. Select Edit to replace or remove it.",
+        );
+        return;
+      }
+
       const data = await response.json();
 
       if (!response.ok) {

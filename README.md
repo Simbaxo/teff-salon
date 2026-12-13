@@ -76,6 +76,41 @@ Route: `/book`
 - Booking confirmation with service itinerary, pricing and technician details
 - Location information and directions
 - Responsive mobile booking interface
+- Optional reference photo uploads for eligible nail, lash and brow services
+- Guest photo uploads with valid phone-number validation
+- Photo preview, replacement and removal before confirmation
+- Client-side image preparation and server-side WebP optimization
+- Private image storage with authenticated staff access
+- Bilingual upload error handling
+- Upload limits of 10 attempts per IP and 5 per phone per hour
+
+### Upcoming Appointments
+
+Route: `/staff/upcoming`
+
+Available to Owner and Receptionist.
+
+- Reservation-centered appointment cards with grouped services
+- Interactive monthly calendar and chronological list views
+- Remembered view preference
+- Expandable appointment dates
+- Search by customer name, phone number and reservation number
+- Quick date filters and custom date ranges
+- Technician, service category and appointment status filters
+- Dynamic reservation, service and unique customer counts
+- Owner-only projected revenue with separate pending amounts
+- Customer visit history and TEFF Rewards membership indicators
+- WhatsApp contact shortcuts
+- Private customer reference photo viewer
+- Individual appointment and whole-reservation rescheduling
+- Technician availability and scheduling conflict protection
+- Reservation cancellation with confirmation and stale-data protection
+- Google Calendar and WhatsApp notification synchronization
+
+Booking photo uploads require migration
+`20261213220000_add_booking_photo_rate_limits`,
+`CUSTOMER_PHOTOS_BLOB_READ_WRITE_TOKEN` and
+`TEFF_LOYALTY_AUTH_SECRET`.
 
 ### Staff Agenda and Quick Booking
 
