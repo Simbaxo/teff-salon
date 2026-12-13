@@ -1355,9 +1355,7 @@ export default function CheckoutEditor({
           disabled={isSubmitting}
           className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-neutral-600 hover:text-[#1F5A43] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {" "}
-          {onExitGroupVisit ? "← Volver al grupo" : "← Volver a las citas"}←
-          Volver a las citas
+          {onExitGroupVisit ? "← Volver al grupo" : "← Volver a las citas"}
         </button>
         <h2 className="text-lg font-bold text-black">Servicios realizados</h2>
 
