@@ -15,6 +15,7 @@ type Props = {
   remainingBalance: number;
   boldProcessingFee: number;
   boldCustomerCharge: number;
+  showBoldCharge?: boolean;
   disabled?: boolean;
   validationErrors?: string[];
 
@@ -62,6 +63,7 @@ export default function CheckoutPaymentControls({
   remainingBalance,
   boldProcessingFee,
   boldCustomerCharge,
+  showBoldCharge = true,
   disabled = false,
   validationErrors = [],
   onSelectMode,
@@ -178,7 +180,7 @@ export default function CheckoutPaymentControls({
       )}
 
       {/* Bold surcharge remains separate from sale revenue. */}
-      {payments.BOLD > 0 && (
+      {showBoldCharge && payments.BOLD > 0 && (
         <div className="space-y-2 rounded-xl border border-[#D6DDCF] bg-[#F0F4EE] p-4 text-sm">
           <div className="flex justify-between gap-3">
             <span className="text-neutral-600">Valor asignado a Bold</span>

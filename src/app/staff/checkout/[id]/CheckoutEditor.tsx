@@ -9,7 +9,12 @@ import Link from "next/link";
 import StaffServicePicker from "../../StaffServicePicker";
 import CheckoutServiceCard from "./CheckoutServiceCard";
 import CheckoutAddonControls from "./CheckoutAddonControls";
+import { calculateBoldProcessingFee } from "@/lib/checkout/bold-processing-fee";
 import { validateTipPayments } from "@/lib/checkout/validate-tip-payments";
+import type {
+  CheckoutAddonAssignment,
+  CheckoutServiceAssignment,
+} from "@/lib/checkout/types";
 import CheckoutPaymentControls from "../../CheckoutPaymentControls";
 import CheckoutSummary from "./CheckoutSummary";
 import {
@@ -109,10 +114,27 @@ type CheckoutEditorProps = {
   attributedCheckoutEnabled: boolean;
   loyaltyCheckoutEnabled: boolean;
   qualifiedTechnicians: QualifiedTechnician[];
+  onStageVisit?: (payload: CheckoutPayload) => void;
+  onExitGroupVisit?: () => void;
 };
 
 // Payment methods currently accepted by TEFF
 type PaymentMethod = "CASH" | "BOLD" | "TRANSFER";
+
+export type CheckoutPayload = {
+  appointmentId: number;
+  appointmentIds: number[];
+  serviceIds: number[];
+  addonIds: number[];
+  servicePrices: { serviceId: number; price: number }[];
+  addonPrices: { instanceId: string; addonId: number; price: number }[];
+  discountTotal: number;
+  loyaltyRewardId?: number;
+  serviceAssignments?: CheckoutServiceAssignment[];
+  addonAssignments?: CheckoutAddonAssignment[];
+  payments: { paymentMethod: PaymentMethod; amount: number }[];
+  tips: { employeeId: number; paymentMethod: PaymentMethod; amount: number }[];
+};
 
 // Information returned after the sale is successfully saved
 type CompletedSale = {
@@ -134,7 +156,12 @@ export default function CheckoutEditor({
   attributedCheckoutEnabled,
   loyaltyCheckoutEnabled,
   qualifiedTechnicians,
+  onStageVisit,
+  onExitGroupVisit,
 }: CheckoutEditorProps) {
+  const checkoutActionLabel = onStageVisit
+    ? "Agregar al grupo"
+    : "Finalizar venta";
   const [gelComboOriginalPrices, setGelComboOriginalPrices] = useState<{
     manicure: number;
     pedicure: number;
@@ -480,10 +507,10 @@ export default function CheckoutEditor({
   // before the customer-paid processing fee.
   const boldBase = payments.BOLD;
 
-  // Bold charges the customer a flat $5,000 up to $100,000.
-  // Above $100,000, the customer pays 5% of the Bold amount.
-  const boldProcessingFee =
-    boldBase <= 0 ? 0 : boldBase <= 100000 ? 5000 : Math.round(boldBase * 0.05);
+  // The group review calculates the fee on the combined Bold amount.
+  const boldProcessingFee = onStageVisit
+    ? 0
+    : calculateBoldProcessingFee(boldBase);
 
   // Actual amount charged to the customer's card.
   const boldCustomerCharge = boldBase + boldProcessingFee;
@@ -1079,6 +1106,10 @@ export default function CheckoutEditor({
     if (isSubmitting) return;
 
     allowCheckoutExitRef.current = true;
+    if (onExitGroupVisit) {
+      onExitGroupVisit();
+      return;
+    }
     window.location.assign("/staff");
   }
 
@@ -1164,60 +1195,68 @@ export default function CheckoutEditor({
         price: item.bookedPrice,
       }));
 
+      const payload: CheckoutPayload = {
+        appointmentId,
+        // Send attribution only when the new checkout mode is enabled.
+        ...(attributedCheckoutEnabled
+          ? {
+              serviceAssignments,
+              addonAssignments,
+            }
+          : {}),
+
+        // Every appointment block belonging to this customer visit
+        appointmentIds: visitAppointments.map(
+          (visitAppointment) => visitAppointment.id,
+        ),
+
+        serviceIds: selectedServices.map((item) => item.service.id),
+
+        addonIds: selectedAddons.map((item) => item.addon.id),
+
+        servicePrices: selectedServices.map((item) => ({
+          serviceId: item.service.id,
+          price: item.bookedPrice,
+        })),
+
+        addonPrices: selectedAddons.map((item) => ({
+          instanceId: item.instanceId,
+          addonId: item.addon.id,
+          price: item.bookedPrice,
+        })),
+
+        discountTotal: discount,
+
+        ...(activeLoyaltyReward
+          ? {
+              loyaltyRewardId: activeLoyaltyReward.rewardId,
+            }
+          : {}),
+
+        payments: paymentsToSubmit,
+
+        // Send tip details separately from service revenue
+        tips: Object.entries(tipsByEmployee)
+          .filter(([, tip]) => tip.amount > 0)
+          .map(([employeeId, tip]) => ({
+            employeeId: Number(employeeId),
+            amount: tip.amount,
+            paymentMethod: tip.paymentMethod,
+          })),
+      };
+
+      // Group checkout collects visits before submitting a single payment.
+      if (onStageVisit) {
+        onStageVisit(payload);
+        return;
+      }
+
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          appointmentId,
-          // Send attribution only when the new checkout mode is enabled.
-          ...(attributedCheckoutEnabled
-            ? {
-                serviceAssignments,
-                addonAssignments,
-              }
-            : {}),
-
-          // Every appointment block belonging to this customer visit
-          appointmentIds: visitAppointments.map(
-            (visitAppointment) => visitAppointment.id,
-          ),
-
-          serviceIds: selectedServices.map((item) => item.service.id),
-
-          addonIds: selectedAddons.map((item) => item.addon.id),
-
-          servicePrices: selectedServices.map((item) => ({
-            serviceId: item.service.id,
-            price: item.bookedPrice,
-          })),
-
-          addonPrices: selectedAddons.map((item) => ({
-            instanceId: item.instanceId,
-            addonId: item.addon.id,
-            price: item.bookedPrice,
-          })),
-
-          discountTotal: discount,
-
-          ...(activeLoyaltyReward
-            ? {
-                loyaltyRewardId: activeLoyaltyReward.rewardId,
-              }
-            : {}),
-
-          payments: paymentsToSubmit,
-
-          // Send tip details separately from service revenue
-          tips: Object.entries(tipsByEmployee)
-            .filter(([, tip]) => tip.amount > 0)
-            .map(([employeeId, tip]) => ({
-              employeeId: Number(employeeId),
-              amount: tip.amount,
-              paymentMethod: tip.paymentMethod,
-            })),
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await response.json();
@@ -1316,7 +1355,9 @@ export default function CheckoutEditor({
           disabled={isSubmitting}
           className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-neutral-600 hover:text-[#1F5A43] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          ← Volver a las citas
+          {" "}
+          {onExitGroupVisit ? "← Volver al grupo" : "← Volver a las citas"}←
+          Volver a las citas
         </button>
         <h2 className="text-lg font-bold text-black">Servicios realizados</h2>
 
@@ -1939,6 +1980,7 @@ export default function CheckoutEditor({
             remainingBalance={remainingBalance}
             boldProcessingFee={boldProcessingFee}
             boldCustomerCharge={boldCustomerCharge}
+            showBoldCharge={!onStageVisit}
             disabled={isSubmitting}
             validationErrors={tipPaymentErrors}
             onSelectMode={selectPaymentMode}
@@ -2006,6 +2048,11 @@ export default function CheckoutEditor({
           canCompleteCheckout={canCompleteCheckout}
           isSubmitting={isSubmitting}
           onComplete={handleCompleteCheckout}
+          actionLabel={checkoutActionLabel}
+          totalLabel={onStageVisit ? "Importe para el grupo" : undefined}
+          readyLabel={
+            onStageVisit ? "✓ Listo para agregar al grupo" : undefined
+          }
         />
 
         {checkoutError && (
@@ -2107,7 +2154,9 @@ export default function CheckoutEditor({
         <div className="mx-auto max-w-2xl space-y-2">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs text-neutral-500">Total a cobrar</p>
+              <p className="text-xs text-neutral-500">
+                {onStageVisit ? "Importe para el grupo" : "Total a cobrar"}
+              </p>
 
               <p className="text-2xl font-bold tabular-nums text-[#1F5A43]">
                 ${(amountDue + boldProcessingFee).toLocaleString("es-CO")}
@@ -2135,7 +2184,7 @@ export default function CheckoutEditor({
             onClick={handleCompleteCheckout}
             className="min-h-12 w-full rounded-xl bg-[#1F5A43] px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {isSubmitting ? "Guardando venta..." : "Finalizar venta"}
+            {isSubmitting ? "Guardando venta..." : checkoutActionLabel}
           </button>
 
           <button

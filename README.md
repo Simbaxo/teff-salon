@@ -167,6 +167,19 @@ Financial safeguards:
 
 Attributed regular checkout remains controlled by its server-side feature flag.
 
+#### Group Checkout — December 2026
+
+From **Agenda → Cobro grupal**, the Owner or Receptionist can select ready
+visits for two or more customers on the selected agenda date. Each visit
+keeps its own sale, technician commissions, tips, and TEFF Rewards history.
+
+The group summary combines cash, transfer, and Bold allocations. The Bold
+fee is calculated once on the combined Bold amount and allocated across the
+sales. If any visit fails checkout validation, the entire group is rolled back.
+
+Verified locally with PostgreSQL and through the receptionist browser flow.
+The browser test ran with TEFF Rewards checkout disabled.
+
 ### Payroll
 
 Route: `/admin/payroll`
@@ -1007,9 +1020,6 @@ These are potential improvements, not claims of implemented functionality:
 - Additional WhatsApp automation after configuration and delivery verification
 - Additional payroll and reporting exports
 - Improved operational documentation and automated testing
-- Consolidated family and group payments with separate customer sales,
-  individual technician commissions, independent loyalty histories and
-  a single combined Bold processing fee.
 - Apple Wallet automatic membership pass updates via APNs.
 - Apple Wallet signed pass delivery and native device verification
 - Google Wallet loyalty cards and automatic updates

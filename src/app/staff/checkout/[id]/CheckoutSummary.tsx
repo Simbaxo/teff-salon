@@ -20,6 +20,7 @@ type CheckoutSummaryProps = {
   actionLabel?: string;
   submittingLabel?: string;
   readyLabel?: string;
+  totalLabel?: string;
   showMobileAction?: boolean;
 };
 
@@ -72,6 +73,7 @@ export default function CheckoutSummary({
   actionLabel = "Finalizar venta",
   submittingLabel = "Guardando venta...",
   readyLabel = "✓ Listo para finalizar la venta",
+  totalLabel = "Total a cobrar al cliente",
   showMobileAction = false,
 }: CheckoutSummaryProps) {
   // Cash tips are delivered directly and excluded from collection.
@@ -131,9 +133,7 @@ export default function CheckoutSummary({
         )}
 
         <div className="rounded-xl bg-[#F0F4EE] p-4">
-          <p className="text-sm font-medium text-[#254F3B]">
-            Total a cobrar al cliente
-          </p>
+          <p className="text-sm font-medium text-[#254F3B]">{totalLabel}</p>
 
           <p className="mt-1 text-3xl font-bold tracking-tight text-[#1F5A43] tabular-nums">
             {formatMoney(customerTotal)}
