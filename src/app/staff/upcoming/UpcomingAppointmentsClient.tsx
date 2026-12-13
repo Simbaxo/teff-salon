@@ -22,6 +22,8 @@ import {
   ChevronsDown,
   ChevronsUp,
   Award,
+  CalendarX2,
+  TriangleAlert,
 } from "lucide-react";
 import { normalizePhoneNumber } from "@/lib/phone";
 import {
@@ -388,6 +390,203 @@ function ReservationRescheduleEditor({
           >
             Cancelar
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReservationCancellation({
+  bookingId,
+  services,
+  onCancelled,
+}: {
+  bookingId: number;
+  services: Appointment[];
+  onCancelled: () => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const first = services[0];
+
+  async function cancelReservation() {
+    if (saving) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `/api/bookings/${bookingId}/check-in?action=CANCEL_UPCOMING`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            expectedAppointments: services.map((service) => ({
+              id: service.id,
+              employeeId: service.employeeId,
+              date: service.date.slice(0, 10),
+              startTime: service.startTime,
+              duration: service.duration,
+              status: service.status,
+            })),
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.error || "No se pudo cancelar la reserva.");
+        return;
+      }
+
+      setOpen(false);
+      await onCancelled();
+    } catch {
+      setError(
+        "No se pudo confirmar la cancelación. Actualiza la agenda antes de volver a intentarlo.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="border-t border-neutral-100 px-4 py-3 sm:px-5">
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => {
+            setError("");
+            setOpen(true);
+          }}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50"
+        >
+          <CalendarX2 size={17} />
+          Cancelar reserva
+        </button>
+      ) : (
+        <div className="space-y-4 rounded-2xl border border-red-200 bg-red-50 p-4">
+          <div className="flex items-start gap-3">
+            <div className="shrink-0 rounded-xl bg-red-100 p-2.5 text-red-700">
+              <TriangleAlert size={21} />
+            </div>
+
+            <div>
+              <h3 className="text-base font-bold text-red-900">
+                ¿Cancelar esta reserva?
+              </h3>
+
+              <p className="mt-1 text-sm text-red-800">
+                Se cancelarán todos los servicios de la reserva y se liberarán
+                sus horarios.
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-red-100 bg-white">
+            <div className="border-b border-neutral-100 px-4 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <p className="break-words font-bold text-neutral-900">
+                  {first.customer.name}
+                </p>
+
+                <span className="shrink-0 rounded-lg bg-neutral-100 px-2 py-1 text-xs font-semibold text-neutral-600">
+                  #{bookingId}
+                </span>
+              </div>
+
+              <p className="mt-1 text-sm text-neutral-600 first-letter:uppercase">
+                {formatDate(first.date)}
+              </p>
+            </div>
+
+            <div className="divide-y divide-neutral-100">
+              {services.map((service) => (
+                <div
+                  key={service.id}
+                  className="flex items-start gap-4 px-4 py-3"
+                >
+                  <div className="shrink-0">
+                    <p className="text-sm font-bold text-neutral-900">
+                      {formatTime(service.startTime)}
+                    </p>
+
+                    <p className="mt-1 text-xs text-neutral-500">
+                      {service.duration} min
+                    </p>
+                  </div>
+
+                  <div className="min-w-0">
+                    {service.appointmentServices.map((item, index) => (
+                      <p
+                        key={`${item.service.id}-${index}`}
+                        className="break-words text-sm font-semibold text-neutral-900"
+                      >
+                        {item.service.nameEs}
+                      </p>
+                    ))}
+
+                    {service.appointmentAddons.map((item, index) => (
+                      <p
+                        key={`${item.addon.id}-${index}`}
+                        className="mt-0.5 text-xs text-neutral-500"
+                      >
+                        + {item.addon.nameEs}
+                      </p>
+                    ))}
+
+                    <p className="mt-1 text-sm text-neutral-600">
+                      {service.employee.name}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <p className="text-xs font-medium text-red-800">
+            Esta acción no se puede deshacer desde esta pantalla.
+          </p>
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl border border-red-200 bg-white p-3 text-sm text-red-700"
+            >
+              {error}
+            </p>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                setOpen(false);
+                setError("");
+              }}
+              className="min-h-12 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
+            >
+              Mantener reserva
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={cancelReservation}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-3 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
+            >
+              <CalendarX2 size={17} />
+
+              {saving ? "Cancelando..." : "Sí, cancelar reserva"}
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -1224,6 +1423,15 @@ export default function UpcomingAppointmentsClient({
                               )
                           : [];
 
+                      const canCancelReservation =
+                        completeReservation.length > 0 &&
+                        completeReservation.every(
+                          (item) =>
+                            ["BOOKED", "REQUESTED"].includes(item.status) &&
+                            item.saleAppointments.length === 0 &&
+                            item.date.slice(0, 10) === first.date.slice(0, 10),
+                        );
+
                       const canRescheduleReservation =
                         completeReservation.length > 1 &&
                         completeReservation.every(
@@ -1482,6 +1690,21 @@ export default function UpcomingAppointmentsClient({
                                 onSaved={loadAppointments}
                               />
                             )}
+
+                          {/* Cancel the entire reservation with confirmation */}
+                          {canCancelReservation && first.bookingId !== null && (
+                            <ReservationCancellation
+                              key={`cancel-${completeReservation
+                                .map(
+                                  (item) =>
+                                    `${item.id}-${item.date}-${item.startTime}-${item.employeeId}-${item.status}-${item.duration}`,
+                                )
+                                .join("|")}`}
+                              bookingId={first.bookingId}
+                              services={completeReservation}
+                              onCancelled={loadAppointments}
+                            />
+                          )}
 
                           {/* Combined reservation value */}
                           {reservation.length > 1 && (
