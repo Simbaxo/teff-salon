@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppointmentManagementControls from "../AppointmentManagementControls";
+import UpcomingCalendar from "./UpcomingCalendar";
 import { buildReservationReschedulePlan } from "@/lib/appointments/reservation-reschedule-plan";
 import { useAppointmentScheduling } from "../useAppointmentScheduling";
 import { groupCustomerVisits } from "@/lib/customers/group-customer-visits";
@@ -15,6 +16,7 @@ import {
   ChevronDown,
   RotateCcw,
   CalendarDays,
+  List,
   Scissors,
   UsersRound,
   TrendingUp,
@@ -651,6 +653,41 @@ export default function UpcomingAppointmentsClient({
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState("all");
 
+  // Remember the preferred appointment view on this device.
+  const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
+
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState(() =>
+    getTeffToday(),
+  );
+
+  useEffect(() => {
+    try {
+      const savedView = window.localStorage.getItem("teff-upcoming-view");
+
+      if (savedView === "calendar") {
+        setViewMode("calendar");
+      }
+    } catch {
+      // Storage may be unavailable in private browsing.
+    }
+  }, []);
+
+  function changeView(view: "list" | "calendar") {
+    setViewMode(view);
+
+    try {
+      window.localStorage.setItem("teff-upcoming-view", view);
+    } catch {
+      // The view still works without persistent storage.
+    }
+  }
+
+  function selectCalendarDate(date: string) {
+    setSelectedCalendarDate(date);
+
+    setCollapsedDates((previous) => previous.filter((item) => item !== date));
+  }
+
   // Advanced appointment filters.
   const [showFilters, setShowFilters] = useState(false);
 
@@ -788,8 +825,26 @@ export default function UpcomingAppointmentsClient({
     ).values(),
   ).sort((a, b) => a.name.localeCompare(b.name, "es"));
 
+  function handleCalendarSelection(date: string) {
+    const outsideDateFilter =
+      (dateFilter === "today" && date !== today) ||
+      (dateFilter === "tomorrow" && date !== addTeffDays(today, 1)) ||
+      (dateFilter === "week" && date > addTeffDays(today, 6)) ||
+      (dateFilter === "month" && date > addTeffDays(today, 29)) ||
+      (startDate && date < startDate) ||
+      (endDate && date > endDate);
+
+    if (outsideDateFilter) {
+      setDateFilter("all");
+      setStartDate("");
+      setEndDate("");
+    }
+
+    selectCalendarDate(date);
+  }
+
   // Filter locally without additional database requests.
-  const filteredAppointments = upcomingAppointments.filter((appointment) => {
+  const matchingAppointments = upcomingAppointments.filter((appointment) => {
     const date = appointment.date.slice(0, 10);
 
     if (dateFilter === "today" && date !== today) {
@@ -856,7 +911,7 @@ export default function UpcomingAppointmentsClient({
     );
   });
 
-  const appointmentsByDate = filteredAppointments.reduce(
+  const matchingAppointmentsByDate = matchingAppointments.reduce(
     (groups, appointment) => {
       const date = appointment.date.slice(0, 10);
 
@@ -946,6 +1001,27 @@ export default function UpcomingAppointmentsClient({
     }
   }
 
+  // Count reservations rather than individual services.
+  const calendarReservationCounts: Record<string, number> = Object.fromEntries(
+    Object.entries(matchingAppointmentsByDate).map(([date, items]) => [
+      date,
+      groupReservations(items).length,
+    ]),
+  );
+
+  // The calendar displays only the selected day's appointments.
+  const filteredAppointments =
+    viewMode === "calendar"
+      ? (matchingAppointmentsByDate[selectedCalendarDate] ?? [])
+      : matchingAppointments;
+
+  const appointmentsByDate: Record<string, Appointment[]> =
+    viewMode === "calendar"
+      ? filteredAppointments.length > 0
+        ? { [selectedCalendarDate]: filteredAppointments }
+        : {}
+      : matchingAppointmentsByDate;
+
   // Expand or collapse only dates matching the current filters.
   const visibleDates = Object.keys(appointmentsByDate);
 
@@ -1020,6 +1096,57 @@ export default function UpcomingAppointmentsClient({
 
   return (
     <div className="mt-6">
+      {/* Appointment view switcher */}
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Vista de próximas citas"
+          className="inline-flex rounded-2xl border border-neutral-200 bg-white p-1 shadow-sm"
+        >
+          <button
+            type="button"
+            aria-pressed={viewMode === "list"}
+            onClick={() => changeView("list")}
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+              viewMode === "list"
+                ? "bg-[#1F5A43] text-white shadow-sm"
+                : "text-neutral-600 hover:bg-neutral-100"
+            }`}
+          >
+            <List size={17} />
+            Lista
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={viewMode === "calendar"}
+            onClick={() => {
+              changeView("calendar");
+              selectCalendarDate(selectedCalendarDate);
+            }}
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+              viewMode === "calendar"
+                ? "bg-[#1F5A43] text-white shadow-sm"
+                : "text-neutral-600 hover:bg-neutral-100"
+            }`}
+          >
+            <CalendarDays size={17} />
+            Calendario
+          </button>
+        </div>
+      </div>
+
+      {viewMode === "calendar" && (
+        <div className="mb-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1F5A43]">
+            Resumen del día
+          </p>
+
+          <h2 className="mt-1 text-xl font-bold text-neutral-900 first-letter:uppercase">
+            {formatDate(selectedCalendarDate)}
+          </h2>
+        </div>
+      )}
       {/* Dynamic appointment overview */}
       <section
         aria-label="Resumen de próximas citas"
@@ -1134,6 +1261,12 @@ export default function UpcomingAppointmentsClient({
                 setDateFilter(option.value);
                 setStartDate("");
                 setEndDate("");
+
+                if (option.value === "tomorrow") {
+                  selectCalendarDate(addTeffDays(today, 1));
+                } else if (option.value !== "all") {
+                  selectCalendarDate(today);
+                }
               }}
               aria-pressed={dateFilter === option.value}
               className={`min-h-10 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
@@ -1258,6 +1391,10 @@ export default function UpcomingAppointmentsClient({
                   value={startDate}
                   onChange={(event) => {
                     setStartDate(event.target.value);
+
+                    if (event.target.value && event.target.value >= today) {
+                      selectCalendarDate(event.target.value);
+                    }
                     setDateFilter(
                       event.target.value || endDate ? "custom" : "all",
                     );
@@ -1295,6 +1432,18 @@ export default function UpcomingAppointmentsClient({
         </div>
       </section>
 
+      {/* Interactive monthly calendar */}
+      {viewMode === "calendar" && (
+        <div className="mb-6">
+          <UpcomingCalendar
+            today={today}
+            selectedDate={selectedCalendarDate}
+            reservationCounts={calendarReservationCounts}
+            onSelectDate={handleCalendarSelection}
+          />
+        </div>
+      )}
+
       {/* Expand and collapse matching appointment dates */}
       {visibleDates.length > 1 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -1329,15 +1478,19 @@ export default function UpcomingAppointmentsClient({
       {filteredAppointments.length === 0 ? (
         <div className="rounded-2xl border border-neutral-200 bg-white p-8 text-center shadow-sm">
           <p className="font-semibold text-neutral-900">
-            {upcomingAppointments.length === 0
-              ? "No hay próximas citas"
-              : "No se encontraron reservas"}
+            {viewMode === "calendar"
+              ? "No hay reservas visibles para este día"
+              : upcomingAppointments.length === 0
+                ? "No hay próximas citas"
+                : "No se encontraron reservas"}
           </p>
 
           <p className="mt-2 text-sm text-neutral-500">
-            {upcomingAppointments.length === 0
-              ? "Las nuevas reservas aparecerán aquí."
-              : "Intenta cambiar la búsqueda o los filtros."}
+            {viewMode === "calendar"
+              ? "Selecciona otra fecha en el calendario o revisa los filtros."
+              : upcomingAppointments.length === 0
+                ? "Las nuevas reservas aparecerán aquí."
+                : "Intenta cambiar la búsqueda o los filtros."}
           </p>
         </div>
       ) : (
