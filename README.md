@@ -178,7 +178,8 @@ fee is calculated once on the combined Bold amount and allocated across the
 sales. If any visit fails checkout validation, the entire group is rolled back.
 
 Verified locally with PostgreSQL and through the receptionist browser flow.
-The browser test ran with TEFF Rewards checkout disabled.
+A separate Rewards-enabled database test verified that each customer received
+one stamp and one qualifying visit linked to their own sale.
 
 ### Payroll
 
