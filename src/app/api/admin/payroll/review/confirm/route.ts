@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { getTeffToday, addTeffDays } from "@/lib/datetime";
 import { lockPayrollWeek } from "@/lib/payroll/period-lock";
-import { getFixedWeeklySalary } from "@/lib/payroll/fixed-weekly-salary";
+import { salarySelection, weeklySalaryDetails } from "@/lib/payroll/fixed-weekly-salary";
 import {
     validatePayrollWeek,
     hasValidPayrollAttribution,
@@ -343,9 +343,7 @@ export async function POST(request: Request) {
                     select: {
                         id: true,
                         name: true,
-                        compensationType: true,
-                        weeklySalary: true,
-                        salaryStartDate: true,
+                        ...salarySelection(serviceStart),
                     },
                 });
 
@@ -392,21 +390,13 @@ export async function POST(request: Request) {
                         );
 
                         const employee = employeeById.get(employeeId);
+                        if (!employee) throw new Error("MISSING_EMPLOYEE");
 
-                        // Salary applies only to eligible fixed-salary employees.
-                        const salaryTotal = employee
-                        ? getFixedWeeklySalary({
-                            compensationType: employee.compensationType,
-                            weeklySalary: employee.weeklySalary,
-                            salaryStartDate: employee.salaryStartDate,
-                            weekStart: serviceStart,
-                        })
-                        : 0;
 
                         const summary = calculateWeeklyPayrollSummary({
                             employeeId,
                             payrollEntryId: entry?.id ?? null,
-                            salaryTotal,
+                            ...weeklySalaryDetails(employee, serviceStart),
                             commissions: employeeCommissions,
                             tips: employeeTips,
                             adjustments: entry?.adjustments ?? [],
@@ -511,6 +501,9 @@ export async function POST(request: Request) {
 
                         const fields = [
                             "salaryTotal",
+                            "transportAllowance",
+                            "healthDeduction",
+                            "pensionDeduction",
                             "productionTotal",
                             "commissionTotal",
                             "tipsTotal",

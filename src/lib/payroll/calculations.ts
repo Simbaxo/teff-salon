@@ -7,10 +7,16 @@ export type PayrollAdjustmentInput = {
     amount: number;
 };
 
-export type PayrollCalculationInput = {
+export type SalaryAmounts = {
     // Fixed weekly salary in Colombian pesos.
     // Commission-based technicians default to zero.
     salaryTotal?: number;
+    transportAllowance?: number;
+    healthDeduction?: number;
+    pensionDeduction?: number;
+};
+
+export type PayrollCalculationInput = SalaryAmounts & {
     commissions: {
         commissionBase: number;
         commissionAmount: number;
@@ -62,6 +68,10 @@ export function calculatePayroll(
 
     const salaryTotal = input.salaryTotal ?? 0;
 
+    const transportAllowance = input.transportAllowance ?? 0;
+    const healthDeduction = input.healthDeduction ?? 0;
+    const pensionDeduction = input.pensionDeduction ?? 0;
+
     const totalEarned =
         salaryTotal +
         commissionTotal +
@@ -72,11 +82,16 @@ export function calculatePayroll(
         totalEarned -
         loansTotal -
         uniformsTotal -
+        healthDeduction -
+        pensionDeduction -
         otherDeductions -
         tipsAlreadyPaid;
 
     return {
         salaryTotal,
+        transportAllowance,
+        healthDeduction,
+        pensionDeduction,
         productionTotal,
         commissionTotal,
         tipsTotal,

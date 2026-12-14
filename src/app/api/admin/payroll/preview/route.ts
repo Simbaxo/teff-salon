@@ -2,7 +2,7 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { calculateManualPaymentBalance } from "@/lib/payroll/manual-payments";
-import { getFixedWeeklySalary } from "@/lib/payroll/fixed-weekly-salary";
+import { salarySelection, weeklySalaryDetails } from "@/lib/payroll/fixed-weekly-salary";
 import {
     calculateWeeklyPayrollSummary,
 } from "@/lib/payroll/weekly-summary";
@@ -162,9 +162,7 @@ export async function GET(request: Request) {
             select: {
                 id: true,
                 name: true,
-                compensationType: true,
-                weeklySalary: true,
-                salaryStartDate: true,
+                ...salarySelection(serviceStart),
             },
             orderBy: {
                 name: "asc",
@@ -344,20 +342,13 @@ export async function GET(request: Request) {
                     })
                 ) ?? [];
 
-            // Fixed salary applies from the employee's configured start date.
-            // Commission-based technicians continue receiving salaryTotal = 0.
-            const salaryTotal = getFixedWeeklySalary({
-                compensationType: employee.compensationType,
-                weeklySalary: employee.weeklySalary,
-                salaryStartDate: employee.salaryStartDate,
-                weekStart: serviceStart,
-            });
 
-            // Use the shared calculation for Preview and future Review.
+            // A closed week cannot gain a new salary from a later staff change.
+            const lockedPeriod = existingPeriod && existingPeriod.status !== "DRAFT";
             const weeklySummary = calculateWeeklyPayrollSummary({
                 employeeId: employee.id,
                 payrollEntryId: existingEntry?.id ?? null,
-                salaryTotal,
+                ...(lockedPeriod && !existingEntry ? { salaryTotal: 0 } : weeklySalaryDetails(employee, serviceStart)),
                 commissions: employeeCommissions,
                 tips: employeeTips,
                 adjustments,
@@ -375,6 +366,9 @@ export async function GET(request: Request) {
             isLocked && existingEntry
                 ? {
                         salaryTotal: existingEntry.salaryTotal,
+                        transportAllowance: existingEntry.transportAllowance,
+                        healthDeduction: existingEntry.healthDeduction,
+                        pensionDeduction: existingEntry.pensionDeduction,
                         productionTotal: existingEntry.productionTotal,
                         commissionTotal: existingEntry.commissionTotal,
                         tipsTotal: existingEntry.tipsTotal,

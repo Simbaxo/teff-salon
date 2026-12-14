@@ -1,3 +1,4 @@
+import type { SalaryAmounts } from "./calculations";
 
 import {
     calculatePayroll,
@@ -19,12 +20,9 @@ type WeeklyTip = {
     payrollEntryId: number | null;
 };
 
-type WeeklySummaryInput = {
+type WeeklySummaryInput = SalaryAmounts & {
     employeeId: number;
     payrollEntryId: number | null;
-    // Fixed salary applicable to this payroll week.
-    // Defaults to zero for commission-based technicians.
-    salaryTotal?: number;
     commissions: WeeklyCommission[];
     tips: WeeklyTip[];
     adjustments: PayrollAdjustmentInput[];
@@ -44,7 +42,10 @@ export function calculateWeeklyPayrollSummary(
     );
 
     const totals = calculatePayroll({
-        salaryTotal: input.salaryTotal ?? 0,
+        salaryTotal: input.salaryTotal,
+        transportAllowance: input.transportAllowance,
+        healthDeduction: input.healthDeduction,
+        pensionDeduction: input.pensionDeduction,
         commissions: employeeCommissions,
         tips: employeeTips,
         adjustments: input.adjustments,

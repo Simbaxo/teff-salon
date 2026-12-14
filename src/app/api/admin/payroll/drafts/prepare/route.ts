@@ -6,7 +6,7 @@ import { lockPayrollWeek } from "@/lib/payroll/period-lock";
 import { validatePayrollWeek } from "@/lib/payroll/review-validation";
 import { addTeffDays, getTeffToday } from "@/lib/datetime";
 import { calculatePayrollDraftSummary } from "@/lib/payroll/draft-summary";
-import { getFixedWeeklySalary } from "@/lib/payroll/fixed-weekly-salary";
+import { salarySelection, weeklySalaryDetails } from "@/lib/payroll/fixed-weekly-salary";
 import {
     hasValidPayrollAttribution,
     hasValidCommissionPayrollAttribution,
@@ -190,9 +190,7 @@ export async function POST(request: Request) {
                     select: {
                         id: true,
                         name: true,
-                        compensationType: true,
-                        weeklySalary: true,
-                        salaryStartDate: true,
+                        ...salarySelection(serviceStart),
                     },
                     orderBy: { name: "asc" },
                 });
@@ -362,19 +360,11 @@ export async function POST(request: Request) {
                             )
                     );
 
-                    // Fixed salary applies only from the configured start week.
-                    // Commission-based technicians continue receiving salaryTotal = 0.
-                    const salaryTotal = getFixedWeeklySalary({
-                        compensationType: employee.compensationType,
-                        weeklySalary: employee.weeklySalary,
-                        salaryStartDate: employee.salaryStartDate,
-                        weekStart: serviceStart,
-                    });
 
                     const summary = calculatePayrollDraftSummary({
                         employeeId: employee.id,
                         payrollEntryId: entry?.id ?? null,
-                        salaryTotal,
+                        ...weeklySalaryDetails(employee, serviceStart),
                         commissions: employeeCommissions,
                         tips: employeeTips,
                         adjustments: entry?.adjustments ?? [],
@@ -457,6 +447,9 @@ export async function POST(request: Request) {
                     for (const statement of statements) {
                         const totals = {
                             salaryTotal: statement.salaryTotal,
+                            transportAllowance: statement.transportAllowance,
+                            healthDeduction: statement.healthDeduction,
+                            pensionDeduction: statement.pensionDeduction,
                             productionTotal: statement.productionTotal,
                             commissionTotal: statement.commissionTotal,
                             tipsTotal: statement.tipsTotal,

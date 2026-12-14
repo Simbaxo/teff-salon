@@ -1,3 +1,4 @@
+import { salarySelection, weeklySalaryDetails } from "@/lib/payroll/fixed-weekly-salary";
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -307,13 +308,14 @@ export async function POST(request: Request) {
             select: {
                 id: true,
                 name: true,
+                ...salarySelection(serviceStart),
             },
         });
 
-        const employeeNames = new Map(
+        const employeeById = new Map(
             names.map((employee) => [
                 employee.id,
-                employee.name,
+                employee,
             ])
         );
 
@@ -346,7 +348,10 @@ export async function POST(request: Request) {
                         )
                 );
 
+                const employee = employeeById.get(employeeId);
+                if (!employee) throw new Error("MISSING_EMPLOYEE");
                 const summary = calculateWeeklyPayrollSummary({
+                    ...weeklySalaryDetails(employee, serviceStart),
                     employeeId,
                     payrollEntryId: entry?.id ?? null,
                     commissions: employeeCommissions,
@@ -357,7 +362,7 @@ export async function POST(request: Request) {
                 return {
                     employeeId,
                     employeeName:
-                        employeeNames.get(employeeId) ?? "Técnica",
+                        employee.name,
                     ...summary,
                 };
             }

@@ -1,5 +1,6 @@
 "use client";
 
+import SalaryDeductions from "./SalaryDeductions";
 import { useEffect, useRef, useState } from "react";
 
 type PayrollStatus = "DRAFT" | "REVIEWED" | "PAID";
@@ -25,6 +26,9 @@ const adjustmentLabels: Record<AdjustmentType, string> = {
 };
 
 type PayrollSummary = {
+    transportAllowance: number;
+    healthDeduction: number;
+    pensionDeduction: number;
     salaryTotal: number;
     employeeId: number;
     employeeName: string;
@@ -1534,10 +1538,23 @@ export default function PayrollPageClient() {
 
                                 <div className="mt-3">
                                     {employee.salaryTotal > 0 && (
-                                        <AmountRow
-                                            label="Salario Base"
-                                            amount={employee.salaryTotal}
-                                        />
+                                        <>
+                                            <AmountRow label="Salario básico" amount={employee.salaryTotal - employee.transportAllowance} />
+                                            {employee.transportAllowance > 0 && (
+                                                <AmountRow label="Auxilio de transporte" amount={employee.transportAllowance} />
+                                            )}
+                                            {preview.period.status === "DRAFT" && employee.payrollStatus === "DRAFT" &&
+                                                preview.period.startDate === week && week === getCurrentMonday() && !employee.healthDeduction && (
+                                                <SalaryDeductions key={week + "-" + employee.employeeId}
+                                                    employeeId={employee.employeeId} name={employee.employeeName}
+                                                    week={week} gross={employee.salaryTotal}
+                                                    onSaved={() => {
+                                                        setReviewReady(false);
+                                                        setRefreshKey((key) => key + 1);
+                                                    }}
+                                                />
+                                            )}
+                                        </>
                                     )}
                                     <AmountRow
                                         label="Comisiones"
@@ -1565,6 +1582,13 @@ export default function PayrollPageClient() {
                                 </div>
 
                                 <div className="mt-3">
+                                    {employee.healthDeduction > 0 && (
+                                        <>
+                                            <AmountRow label="Salud (4 %)" amount={employee.healthDeduction} negative />
+                                            <AmountRow label="Pensión (4 %)" amount={employee.pensionDeduction} negative />
+                                            <p className="mb-2 text-xs text-neutral-600">Descuentos automáticos. No los registres de nuevo en otras deducciones.</p>
+                                        </>
+                                    )}
                                     <AmountRow
                                         label="Préstamos"
                                         amount={employee.loansTotal}

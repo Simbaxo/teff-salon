@@ -1078,3 +1078,17 @@ El Poblado, Medellín, Colombia
 https://teffbeauty.com
 
 Internal project documentation. Not a public API specification.
+
+### Weekly salary deductions
+
+Apply the weekly salary deductions migration before deploying the payroll routes.
+Existing employees remain unchanged until the owner activates **Configurar salud y pensión**
+in the current Bogotá payroll week. Enter the weekly transport allowance already
+included in gross salary. Check the breakdown before confirming. Each contribution
+is 4% of basic salary, rounded independently to whole COP. Bonuses are separate.
+Do not enter these contributions again as manual adjustments.
+
+The plan carries forward. Review rounding at month end. Before changing salary
+or allowance, schedule a new effective Monday plan and update the employee gross
+together. The activation form only creates the initial plan. Reviewed and paid
+entries retain their stored breakdown.

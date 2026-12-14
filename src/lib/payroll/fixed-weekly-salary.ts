@@ -33,3 +33,41 @@ export function getFixedWeeklySalary(
         ? input.weeklySalary
         : 0;
 }
+
+// Use the latest plan in force at the start of the payroll week.
+export function salarySelection(weekStart: Date) {
+    return {
+        compensationType: true,
+        weeklySalary: true,
+        salaryStartDate: true,
+        weeklySalaryPlans: {
+            where: { effectiveWeek: { lte: weekStart } },
+            orderBy: { effectiveWeek: "desc" },
+            take: 1,
+            select: { basicSalary: true, transportAllowance: true },
+        },
+    } as const;
+}
+
+type SalaryEmployee = Omit<FixedWeeklySalaryInput, "weekStart"> & {
+    weeklySalaryPlans: { basicSalary: number; transportAllowance: number }[];
+};
+
+export function weeklySalaryDetails(employee: SalaryEmployee, weekStart: Date) {
+    const salaryTotal = getFixedWeeklySalary({ ...employee, weekStart });
+    const plan = employee.weeklySalaryPlans[0];
+    if (!salaryTotal || !plan) return { salaryTotal };
+
+    const contribution = employeeContribution(plan.basicSalary);
+    return {
+        salaryTotal: plan.basicSalary + plan.transportAllowance,
+        transportAllowance: plan.transportAllowance,
+        healthDeduction: contribution,
+        pensionDeduction: contribution,
+    };
+}
+
+// Round each employee contribution separately to the nearest peso.
+export function employeeContribution(basicSalary: number) {
+    return Math.round((basicSalary * 4) / 100);
+}
