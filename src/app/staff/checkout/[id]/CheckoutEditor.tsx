@@ -114,12 +114,29 @@ type CheckoutEditorProps = {
   attributedCheckoutEnabled: boolean;
   loyaltyCheckoutEnabled: boolean;
   qualifiedTechnicians: QualifiedTechnician[];
-  onStageVisit?: (payload: CheckoutPayload) => void;
+  initialDraft?: CheckoutDraft;
+  onStageVisit?: (payload: CheckoutPayload, draft: CheckoutDraft) => void;
   onExitGroupVisit?: () => void;
 };
 
 // Payment methods currently accepted by TEFF
 type PaymentMethod = "CASH" | "BOLD" | "TRANSFER";
+
+// Editor-only state. Never send this draft to the payment endpoint.
+export type CheckoutDraft = {
+  services: CheckoutService[];
+  addons: CheckoutAddon[];
+  discountMode: "FIXED" | "PERCENT";
+  discountInput: number | "";
+  gelComboOriginalPrices: { manicure: number; pedicure: number } | null;
+  payments: Record<PaymentMethod, number>;
+  paymentMode: PaymentMethod | "MIXED" | null;
+  tipsByEmployee: Record<
+    number,
+    { amount: number; paymentMethod: PaymentMethod }
+  >;
+  rewardId: number | null;
+};
 
 export type CheckoutPayload = {
   appointmentId: number;
@@ -156,16 +173,19 @@ export default function CheckoutEditor({
   attributedCheckoutEnabled,
   loyaltyCheckoutEnabled,
   qualifiedTechnicians,
+  initialDraft,
   onStageVisit,
   onExitGroupVisit,
 }: CheckoutEditorProps) {
   const checkoutActionLabel = onStageVisit
-    ? "Agregar al grupo"
+    ? initialDraft
+      ? "Guardar cambios"
+      : "Agregar al grupo"
     : "Finalizar venta";
   const [gelComboOriginalPrices, setGelComboOriginalPrices] = useState<{
     manicure: number;
     pedicure: number;
-  } | null>(null);
+  } | null>(initialDraft?.gelComboOriginalPrices ?? null);
   const [recentlyAddedServiceId, setRecentlyAddedServiceId] = useState<
     number | null
   >(null);
@@ -173,26 +193,30 @@ export default function CheckoutEditor({
   const selectedServiceRefs = useRef<Record<number, HTMLDivElement | null>>({});
   // Preserve the appointment and original technician for each service.
   const [selectedServices, setSelectedServices] = useState<CheckoutService[]>(
-    visitAppointments.flatMap((visitAppointment) =>
-      visitAppointment.appointmentServices.map((item) => ({
-        ...item,
-        appointmentId: visitAppointment.id,
-        employeeId: visitAppointment.employeeId,
-      })),
-    ),
+    () =>
+      initialDraft?.services ??
+      visitAppointments.flatMap((visitAppointment) =>
+        visitAppointment.appointmentServices.map((item) => ({
+          ...item,
+          appointmentId: visitAppointment.id,
+          employeeId: visitAppointment.employeeId,
+        })),
+      ),
   );
 
   // Identify booked add-ons using their actual database record IDs.
   // Each add-on occurrence has its own independent identifier.
-  const [selectedAddons, setSelectedAddons] = useState<CheckoutAddon[]>(() =>
-    visitAppointments.flatMap((visitAppointment) =>
-      visitAppointment.appointmentAddons.map((item) => ({
-        ...item,
-        instanceId: `booked-${item.id}`,
-        appointmentId: visitAppointment.id,
-        parentServiceId: null,
-      })),
-    ),
+  const [selectedAddons, setSelectedAddons] = useState<CheckoutAddon[]>(
+    () =>
+      initialDraft?.addons ??
+      visitAppointments.flatMap((visitAppointment) =>
+        visitAppointment.appointmentAddons.map((item) => ({
+          ...item,
+          instanceId: `booked-${item.id}`,
+          appointmentId: visitAppointment.id,
+          parentServiceId: null,
+        })),
+      ),
   );
   // Full active service menu used when staff needs to add something
   const [availableServices, setAvailableServices] = useState<
@@ -206,14 +230,17 @@ export default function CheckoutEditor({
   >([]);
   // Staff can enter a fixed COP discount or a percentage.
   const [discountMode, setDiscountMode] = useState<"FIXED" | "PERCENT">(
-    "FIXED",
+    initialDraft?.discountMode ?? "FIXED",
   );
 
-  const [discountInput, setDiscountInput] = useState<number | "">(0);
+  const [discountInput, setDiscountInput] = useState<number | "">(
+    initialDraft?.discountInput ?? 0,
+  );
 
   const [loyaltyPreview, setLoyaltyPreview] =
     useState<CheckoutLoyaltyPreview | null>(null);
 
+  const rewardToRestore = useRef(initialDraft?.rewardId ?? null);
   const [loyaltyLoading, setLoyaltyLoading] = useState(false);
 
   const [loyaltyError, setLoyaltyError] = useState("");
@@ -222,14 +249,16 @@ export default function CheckoutEditor({
 
   const [appliedRewardId, setAppliedRewardId] = useState<number | null>(null);
   // Stores how much was paid using each payment method
-  const [payments, setPayments] = useState<Record<PaymentMethod, number>>({
-    CASH: 0,
-    BOLD: 0,
-    TRANSFER: 0,
-  });
+  const [payments, setPayments] = useState<Record<PaymentMethod, number>>(
+    initialDraft?.payments ?? {
+      CASH: 0,
+      BOLD: 0,
+      TRANSFER: 0,
+    },
+  );
   const [paymentMode, setPaymentMode] = useState<
     PaymentMethod | "MIXED" | null
-  >(null);
+  >(initialDraft?.paymentMode ?? null);
 
   type TechnicianTip = {
     amount: number;
@@ -240,6 +269,7 @@ export default function CheckoutEditor({
   const [tipsByEmployee, setTipsByEmployee] = useState<
     Record<number, TechnicianTip>
   >(() => {
+    if (initialDraft) return initialDraft.tipsByEmployee;
     const initialTips: Record<number, TechnicianTip> = {};
 
     for (const visitAppointment of visitAppointments) {
@@ -303,15 +333,30 @@ export default function CheckoutEditor({
     })),
   });
 
-  const hasUnsavedChanges =
-    completedSale === null &&
-    (currentCheckoutSnapshot !== originalCheckoutSnapshot ||
-      hasManualAddonAssignmentChanges ||
-      Number(discountInput) > 0 ||
-      appliedRewardId !== null ||
-      gelComboOriginalPrices !== null ||
-      Object.values(payments).some((amount) => amount > 0) ||
-      Object.values(tipsByEmployee).some((tip) => tip.amount > 0));
+  const editSnapshot = initialDraft
+    ? JSON.stringify({
+        selectedServices,
+        selectedAddons,
+        discountMode,
+        discountInput,
+        payments,
+        paymentMode,
+        tipsByEmployee,
+        gelComboOriginalPrices,
+      })
+    : null;
+  const [savedEditSnapshot] = useState(editSnapshot);
+  const hasUnsavedChanges = initialDraft
+    ? editSnapshot !== savedEditSnapshot ||
+      (initialDraft.rewardId !== appliedRewardId && !!loyaltyPreview)
+    : completedSale === null &&
+      (currentCheckoutSnapshot !== originalCheckoutSnapshot ||
+        hasManualAddonAssignmentChanges ||
+        Number(discountInput) > 0 ||
+        appliedRewardId !== null ||
+        gelComboOriginalPrices !== null ||
+        Object.values(payments).some((amount) => amount > 0) ||
+        Object.values(tipsByEmployee).some((tip) => tip.amount > 0));
 
   // Protect unsaved checkout data during refresh or browser closure.
   useEffect(() => {
@@ -387,6 +432,7 @@ export default function CheckoutEditor({
 
   const finalTotal = Math.max(checkoutSubtotal - discount - loyaltyDiscount, 0);
 
+  const [initialSubtotal] = useState(checkoutSubtotal);
   // Refresh the server preview when checkout prices change.
   // Never retain an applied reward across financial changes.
 
@@ -397,6 +443,10 @@ export default function CheckoutEditor({
 
     const controller = new AbortController();
 
+    // Only restore the original selection after a fresh, matching preview.
+    if (initialSubtotal !== checkoutSubtotal || discount || loyaltyRefresh) {
+      rewardToRestore.current = null;
+    }
     setAppliedRewardId(null);
     setLoyaltyPreview(null);
     setLoyaltyLoading(true);
@@ -428,6 +478,21 @@ export default function CheckoutEditor({
 
         if (!controller.signal.aborted) {
           setLoyaltyPreview(data);
+          if (rewardToRestore.current !== null) {
+            if (
+              data.available &&
+              data.reward?.rewardId === rewardToRestore.current &&
+              data.subtotal === checkoutSubtotal &&
+              data.regularDiscountTotal === discount
+            ) {
+              setAppliedRewardId(rewardToRestore.current);
+            } else {
+              setCheckoutError(
+                "La recompensa cambió. Revisa TEFF Rewards y los pagos.",
+              );
+            }
+            rewardToRestore.current = null;
+          }
         }
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -451,6 +516,7 @@ export default function CheckoutEditor({
   }, [
     loyaltyCheckoutEnabled,
     appointmentId,
+    initialSubtotal,
     checkoutSubtotal,
     discount,
     loyaltyRefresh,
@@ -633,6 +699,10 @@ export default function CheckoutEditor({
     !hasInvalidAddonAssignments &&
     !hasInvalidTipAssignments &&
     !hasInvalidTipPayments &&
+    (!initialDraft?.rewardId ||
+      !loyaltyCheckoutEnabled ||
+      !!loyaltyPreview ||
+      !!loyaltyError) &&
     (appliedRewardId === null || activeLoyaltyReward !== null) &&
     remainingBalance === 0 &&
     overpayment === 0;
@@ -1265,7 +1335,17 @@ export default function CheckoutEditor({
 
       // Group checkout collects visits before submitting a single payment.
       if (onStageVisit) {
-        onStageVisit(payload);
+        onStageVisit(payload, {
+          services: selectedServices,
+          addons: selectedAddons,
+          discountMode,
+          discountInput,
+          gelComboOriginalPrices,
+          payments,
+          paymentMode,
+          tipsByEmployee,
+          rewardId: payload.loyaltyRewardId ?? null,
+        });
         return;
       }
 
@@ -2067,7 +2147,11 @@ export default function CheckoutEditor({
           actionLabel={checkoutActionLabel}
           totalLabel={onStageVisit ? "Importe para el grupo" : undefined}
           readyLabel={
-            onStageVisit ? "✓ Listo para agregar al grupo" : undefined
+            initialDraft
+              ? "✓ Listo para guardar cambios"
+              : onStageVisit
+                ? "✓ Listo para agregar al grupo"
+                : undefined
           }
         />
 

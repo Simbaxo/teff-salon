@@ -1,3 +1,4 @@
+import { CheckoutServiceError } from "./validate-assignments";
 import { prisma } from "@/lib/prisma";
 import { completeLoyaltyCheckout } from "@/lib/checkout/complete-loyalty-checkout";
 import { calculateCheckoutCommissions } from "@/lib/checkout/technician-attribution";
@@ -1499,6 +1500,22 @@ export async function completeCustomerCheckout(
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof CheckoutServiceError) {
+      const messages = {
+        SERVICE_LINK: "Revisa el servicio y su cita original.",
+        TECHNICIAN: "Selecciona una técnica habilitada para este servicio.",
+        DUPLICATE_SERVICE: "El servicio está repetido. Revisa la selección.",
+      };
+      return Response.json(
+        {
+          conflictType: error.reason,
+          serviceId: error.serviceId,
+          error: messages[error.reason],
+        },
+        { status: 400 },
+      );
+    }
+
     if (error instanceof LoyaltyCheckoutRejected) {
       return Response.json(
         {

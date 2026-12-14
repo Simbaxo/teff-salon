@@ -110,8 +110,16 @@ export async function completeGroupCheckout(
           select: { id: true, customerId: true, date: true },
         });
         if (appointments.length !== appointmentIds.length) {
+          const missing = visits.find((visit) =>
+            visit.appointmentIds.some(
+              (id) => !appointments.some((item) => item.id === id),
+            ),
+          );
           throw Response.json(
-            { error: "Una o más citas ya no están disponibles." },
+            {
+              error: "Una o más citas ya no están disponibles.",
+              appointmentId: missing?.appointmentId,
+            },
             { status: 404 },
           );
         }
@@ -161,7 +169,16 @@ export async function completeGroupCheckout(
           );
 
           // Throw to roll back all sales if any customer checkout is rejected.
-          if (!response.ok) throw response;
+          if (!response.ok) {
+            const detail: unknown = await response.json().catch(() => null);
+            throw Response.json(
+              {
+                ...(isRecord(detail) ? detail : {}),
+                appointmentId: visit.appointmentId,
+              },
+              { status: response.status },
+            );
+          }
           sales.push(await response.json());
         }
 

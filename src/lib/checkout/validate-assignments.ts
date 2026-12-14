@@ -4,6 +4,16 @@ import type {
     CheckoutAddonAssignment,
 } from "./types";
 
+export class CheckoutServiceError extends Error {
+    constructor(
+        message: string,
+        readonly serviceId: number,
+        readonly reason: "SERVICE_LINK" | "TECHNICIAN" | "DUPLICATE_SERVICE",
+    ) {
+        super(message);
+    }
+}
+
 type CheckoutValidationContext = {
     // Appointment IDs already verified as belonging to this visit.
     appointmentIds: number[];
@@ -49,7 +59,7 @@ export function validateCheckoutAssignments(
         const key = `${service.appointmentId ?? "NEW"}:${service.serviceId}`;
 
         if (assignmentKeys.has(key)) {
-            throw new Error("Duplicate checkout service assignment");
+            throw new CheckoutServiceError("Duplicate checkout service assignment", service.serviceId, "DUPLICATE_SERVICE");
         }
 
         assignmentKeys.add(key);
@@ -75,7 +85,7 @@ export function validateCheckoutAssignments(
                 !context.appointmentIds.includes(service.appointmentId)
             )
         ) {
-            throw new Error("Service appointment does not belong to this visit");
+            throw new CheckoutServiceError("Service appointment does not belong to this visit", service.serviceId, "SERVICE_LINK");
         }
 
         if (service.appointmentId !== null) {
@@ -87,9 +97,7 @@ export function validateCheckoutAssignments(
             );
 
             if (!bookedService) {
-                throw new Error(
-                    "Service was not booked on the specified appointment"
-                );
+                throw new CheckoutServiceError("Service was not booked on the specified appointment", service.serviceId, "SERVICE_LINK");
             }
         }
 
@@ -100,13 +108,11 @@ export function validateCheckoutAssignments(
                 (item) => item.serviceId === service.serviceId
             )
         ) {
-            throw new Error(
-                "Existing booked service must reference its appointment"
-            );
+            throw new CheckoutServiceError("Existing booked service must reference its appointment", service.serviceId, "SERVICE_LINK");
         }
 
         if (!context.activeEmployeeIds.includes(service.employeeId)) {
-            throw new Error("Inactive or unknown technician");
+            throw new CheckoutServiceError("Inactive or unknown technician", service.serviceId, "TECHNICIAN");
         }
 
         const qualified = context.employeeServices.some(
@@ -116,7 +122,7 @@ export function validateCheckoutAssignments(
         );
 
         if (!qualified) {
-            throw new Error("Technician is not qualified for service");
+            throw new CheckoutServiceError("Technician is not qualified for service", service.serviceId, "TECHNICIAN");
         }
     }
 

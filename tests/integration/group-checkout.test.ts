@@ -95,8 +95,10 @@ test("group checkout rolls back both sales on failure and records one Bold fee",
       const groupsBefore = await prisma.groupPayment.count();
       const rejected = await submit(59_000);
       assert.equal(rejected.status, 400);
+      const rejection = await rejected.json();
+      assert.equal(rejection.appointmentId, appointmentIds[1]);
       assert.equal(
-        (await rejected.json()).error,
+        rejection.error,
         "Payment total does not match amount due",
       );
       assert.equal(await prisma.groupPayment.count(), groupsBefore);
