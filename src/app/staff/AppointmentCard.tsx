@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import BookingDetailsBadge from "./BookingDetailsBadge";
+import BookingDesignPhotoViewer from "./BookingDesignPhotoViewer";
 import { UserRound } from "lucide-react";
 import type { FinalizedAppointmentItem } from "@/lib/appointments/get-finalized-appointment-items";
 import {
@@ -17,6 +18,7 @@ type Appointment = {
   id: number;
   bookingId: number | null;
   bookingDetailsCount: number;
+  hasDesignPhoto?: boolean;
   employeeId: number;
   date: string;
   startTime: string;
@@ -170,6 +172,12 @@ export default function AppointmentCard({
               <p className="text-sm text-neutral-500">
                 {appointment.customer.phone}
               </p>
+
+              {appointment.hasDesignPhoto && appointment.bookingId !== null && (
+                <div className="mt-3">
+                  <BookingDesignPhotoViewer bookingId={appointment.bookingId} />
+                </div>
+              )}
 
               {isMultiServiceBooking && bookingAppointmentPosition !== null && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">

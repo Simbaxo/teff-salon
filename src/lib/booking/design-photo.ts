@@ -1,5 +1,25 @@
 export const MAX_BOOKING_DESIGN_PHOTO_BYTES = 3_000_000;
 
+export function supportsBookingDesignPhoto(service: {
+  category: string;
+  nameEs: string;
+  nameEn: string;
+}): boolean {
+  if (service.category === "NAILS") return true;
+  if (service.category === "LASHES") return true;
+
+  if (service.category === "BROWS") {
+    const name = `${service.nameEs} ${service.nameEn}`
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+
+    return /\b(cejas?|brows?|eyebrows?|henna|laminado|lamination)\b/.test(name);
+  }
+
+  return false;
+}
+
 export function getBookingDesignPhotoType(bytes: Uint8Array) {
   const matches = (signature: number[], offset = 0) =>
     signature.every((byte, index) => bytes[offset + index] === byte);

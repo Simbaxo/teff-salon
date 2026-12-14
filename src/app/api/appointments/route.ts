@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { canManageStaff } from "@/lib/auth-roles";
+import { getTeffCurrentMinutes, getTeffToday } from "@/lib/datetime";
+import { getActiveRewardsCustomerIds } from "@/lib/loyalty/member-repository";
 
 export async function GET(request: Request) {
   try {
@@ -27,41 +29,29 @@ export async function GET(request: Request) {
         },
 
         orderBy: {
-          date: "asc"
+          date: "asc",
         },
       });
 
-      return Response.json(appointments)
+      return Response.json(appointments);
     }
 
     // Detailed appointment data is only available to TEFF staff
     const session = await auth();
 
     if (!session?.user) {
-      return Response.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     if (!canManageStaff(session.user.role)) {
-      return Response.json(
-        { error: "Forbidden" },
-        { status: 403 }
-      );
+      return Response.json({ error: "Forbidden" }, { status: 403 });
     }
 
     // Staff appointment data
     const appointments = await prisma.appointment.findMany({
       where: {
         status: {
-          in: [
-            "BOOKED",
-            "REQUESTED",
-            "CHECKED_IN",
-            "IN_PROGRESS",
-            "COMPLETED",
-          ],
+          in: ["BOOKED", "REQUESTED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED"],
         },
       },
 
@@ -102,6 +92,7 @@ export async function GET(request: Request) {
                 id: true,
                 nameEs: true,
                 nameEn: true,
+                category: true,
               },
             },
           },
@@ -163,9 +154,52 @@ export async function GET(request: Request) {
       },
     });
 
+    const rewardsCustomerIds = new Set<number>();
+
+    if (mode === "upcoming") {
+      const today = getTeffToday();
+      const currentMinutes = getTeffCurrentMinutes();
+
+      const upcomingCustomerIds = appointments
+        .filter((appointment) => {
+          if (appointment.status === "COMPLETED") return false;
+
+          const date = appointment.date.toISOString().slice(0, 10);
+
+          if (date !== today) return date > today;
+
+          const [hours, minutes] = appointment.startTime
+            .slice(0, 5)
+            .split(":")
+            .map(Number);
+
+          return hours * 60 + minutes > currentMinutes;
+        })
+        .map((appointment) => appointment.customer.id);
+
+      try {
+        const activeIds = await getActiveRewardsCustomerIds(
+          prisma,
+          upcomingCustomerIds,
+        );
+
+        for (const id of activeIds) {
+          rewardsCustomerIds.add(id);
+        }
+      } catch {
+        console.error("Unable to load upcoming Rewards badges.");
+      }
+    }
+
     return Response.json(
       appointments.map(({ booking, ...appointment }) => ({
         ...appointment,
+        hasDesignPhoto: Boolean(booking?.designPhotoPath),
+        ...(mode === "upcoming"
+          ? {
+              isRewardsMember: rewardsCustomerIds.has(appointment.customer.id),
+            }
+          : {}),
         bookingDetailsCount:
           Number(Boolean(booking?.notes?.trim() || appointment.notes?.trim())) +
           Number(Boolean(booking?.designPhotoPath)),
@@ -176,7 +210,7 @@ export async function GET(request: Request) {
 
     return Response.json(
       { error: "Unable to load appointments" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

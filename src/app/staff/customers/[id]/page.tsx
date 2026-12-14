@@ -1,4 +1,5 @@
 import CustomerRewardsPanel from "../CustomerRewardsPanel";
+import BookingDesignPhotoViewer from "../../BookingDesignPhotoViewer";
 import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -110,37 +111,37 @@ export default async function CustomerProfilePage({
                 select: {
                   id: true,
                   finalTotal: true,
-                                    subtotal: true,
-                                    discountTotal: true,
+                  subtotal: true,
+                  discountTotal: true,
 
-                                    loyaltyRedemption: {
-                                        select: {
-                                            status: true,
-                                            discountAmount: true,
-                                            member: {
-                                                select: {
-                                                    customerId: true,
-                                                },
-                                            },
-                                            reward: {
-                                                select: {
-                                                    type: true,
-                                                },
-                                            },
-                                        },
-                                    },
+                  loyaltyRedemption: {
+                    select: {
+                      status: true,
+                      discountAmount: true,
+                      member: {
+                        select: {
+                          customerId: true,
+                        },
+                      },
+                      reward: {
+                        select: {
+                          type: true,
+                        },
+                      },
+                    },
+                  },
 
-                                    loyaltyStamps: {
-                                        select: {
-                                            id: true,
-                                            status: true,
-                                            member: {
-                                                select: {
-                                                    customerId: true,
-                                                },
-                                            },
-                                        },
-                                    },
+                  loyaltyStamps: {
+                    select: {
+                      id: true,
+                      status: true,
+                      member: {
+                        select: {
+                          customerId: true,
+                        },
+                      },
+                    },
+                  },
                   // Finalized services and add-ons recorded at checkout.
                   lineItems: {
                     select: {
@@ -223,90 +224,76 @@ export default async function CustomerProfilePage({
     <main className="min-h-screen w-full bg-neutral-100 px-4 py-8 text-neutral-900 sm:px-6 sm:py-10">
       <div className="mx-auto max-w-5xl">
         <nav className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium text-[#254F3B]">
-                    <Link
-                        href="/staff/customers"
-                        className="hover:underline"
-                    >
-                        ← Volver a Clientes
-                    </Link>
+          <Link href="/staff/customers" className="hover:underline">
+            ← Volver a Clientes
+          </Link>
 
-                    <Link
-                        href="/staff"
-                        className="hover:underline"
-                    >
-                        Agenda
-                    </Link>
+          <Link href="/staff" className="hover:underline">
+            Agenda
+          </Link>
+        </nav>
 
+        {/* Customer Identity */}
+        <div className="mb-6 rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6">
+          <div className="flex items-start gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E8EDE3] text-lg font-semibold text-[#254F3B]">
+              {customer.name
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((part) => part.charAt(0))
+                .join("")
+                .toUpperCase()}
+            </div>
 
-                </nav>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-neutral-500">
+                Perfil del cliente
+              </p>
 
-                {/* Customer Identity */}
-                <div className="mb-6 rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6">
-                    <div className="flex items-start gap-4">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E8EDE3] text-lg font-semibold text-[#254F3B]">
-                            {customer.name
-                                .trim()
-                                .split(/\s+/)
-                                .slice(0, 2)
-                                .map((part) => part.charAt(0))
-                                .join("")
-                                .toUpperCase()}
-                        </div>
+              <h1 className="mt-1 break-words text-2xl font-semibold text-neutral-900 sm:text-3xl">
+                {customer.name}
+              </h1>
+            </div>
+          </div>
 
-                        <div className="min-w-0 flex-1">
-                            <p className="text-xs font-medium text-neutral-500">
-                                Perfil del cliente
-                            </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <p className="break-all text-sm text-neutral-600">
+              {customer.phone || "Sin celular registrado"}
+            </p>
 
-                            <h1 className="mt-1 break-words text-2xl font-semibold text-neutral-900 sm:text-3xl">
-                                {customer.name}
-                            </h1>
-                        </div>
-                    </div>
+            {whatsappPhone && (
+              <a
+                href={`https://wa.me/${whatsappPhone}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-50 px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-100"
+              >
+                <MessageCircleMore className="h-5 w-5" aria-hidden="true" />
+                WhatsApp
+              </a>
+            )}
+          </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-3">
-                        <p className="break-all text-sm text-neutral-600">
-                            {customer.phone || "Sin celular registrado"}
-                        </p>
+          {customer.email && (
+            <p className="mt-2 break-all text-sm text-neutral-600">
+              {customer.email}
+            </p>
+          )}
 
-                        {whatsappPhone && (
-                            <a
-                                href={`https://wa.me/${whatsappPhone}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-50 px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-100"
-                            >
-                                <MessageCircleMore
-                                    className="h-5 w-5"
-                                    aria-hidden="true"
-                                />
-                                WhatsApp
-                            </a>
-                        )}
-                    </div>
+          <div className="mt-5 border-t border-neutral-100 pt-4">
+            <Link
+              href={`/staff?bookCustomerId=${customer.id}`}
+              prefetch={false}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#254F3B] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1B3D2D] sm:w-auto"
+            >
+              <CalendarPlus className="h-5 w-5" aria-hidden="true" />
+              Agendar nueva cita
+            </Link>
+          </div>
+        </div>
 
-                    {customer.email && (
-                        <p className="mt-2 break-all text-sm text-neutral-600">
-                            {customer.email}
-                        </p>
-                    )}
-
-                    <div className="mt-5 border-t border-neutral-100 pt-4">
-                        <Link
-                            href={`/staff?bookCustomerId=${customer.id}`}
-                            prefetch={false}
-                            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#254F3B] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1B3D2D] sm:w-auto"
-                        >
-                            <CalendarPlus
-                                className="h-5 w-5"
-                                aria-hidden="true"
-                            />
-                            Agendar nueva cita
-                        </Link>
-                    </div>
-                </div>
-
-                {/* Customer History Summary */}
+        {/* Customer History Summary */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-gray-500">Visitas completadas</p>
@@ -385,18 +372,32 @@ export default async function CustomerProfilePage({
             <div className="space-y-4">
               {visitGroups.map((group) => {
                 const firstAppointment = group.appointments[0];
-                const bookingDetails = new Map<string, { notes: string | null; photoUrl: string | null }>();
+                const bookingDetails = new Map<
+                  string,
+                  {
+                    notes: string | null;
+                    photoBookingId: number | null;
+                  }
+                >();
                 for (const appointment of group.appointments) {
                   const { booking } = appointment;
                   const anchor = booking
                     ? `booking-${booking.id}-details`
                     : `appointment-${appointment.id}-details`;
-                  const notes = booking?.notes?.trim() || appointment.notes?.trim() || null;
-                  const photoUrl = booking?.designPhotoPath
-                    ? `/api/bookings/${booking.id}/design-photo`
+                  const notes =
+                    booking?.notes?.trim() || appointment.notes?.trim() || null;
+                  const photoBookingId = booking?.designPhotoPath
+                    ? booking.id
                     : null;
-                  if ((notes || photoUrl) && !bookingDetails.has(anchor)) {
-                    bookingDetails.set(anchor, { notes, photoUrl });
+
+                  if (
+                    (notes || photoBookingId !== null) &&
+                    !bookingDetails.has(anchor)
+                  ) {
+                    bookingDetails.set(anchor, {
+                      notes,
+                      photoBookingId,
+                    });
                   }
                 }
 
@@ -528,21 +529,31 @@ export default async function CustomerProfilePage({
                       </div>
                     )}
 
-                    {[...bookingDetails].map(([anchor, { notes, photoUrl }]) => (
-                      <div key={anchor} id={anchor} className="scroll-mt-24 space-y-3 border-t border-neutral-100 px-4 py-4 sm:px-5">
-                        {notes && (
-                          <div>
-                            <p className="text-sm font-semibold text-neutral-900">Notas del cliente</p>
-                            <p className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-700">{notes}</p>
-                          </div>
-                        )}
-                        {photoUrl && (
-                          <a href={photoUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#1F5A43] underline underline-offset-4">
-                            Ver foto del diseño de uñas
-                          </a>
-                        )}
-                      </div>
-                    ))}
+                    {[...bookingDetails].map(
+                      ([anchor, { notes, photoBookingId }]) => (
+                        <div
+                          key={anchor}
+                          id={anchor}
+                          className="scroll-mt-24 space-y-3 border-t border-neutral-100 px-4 py-4 sm:px-5"
+                        >
+                          {notes && (
+                            <div>
+                              <p className="text-sm font-semibold text-neutral-900">
+                                Notas del cliente
+                              </p>
+                              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-700">
+                                {notes}
+                              </p>
+                            </div>
+                          )}
+                          {photoBookingId !== null && (
+                            <BookingDesignPhotoViewer
+                              bookingId={photoBookingId}
+                            />
+                          )}
+                        </div>
+                      ),
+                    )}
 
                     {/* Preserve original booking details without confusing
                                         them with finalized checkout services. */}
@@ -638,74 +649,78 @@ export default async function CustomerProfilePage({
                     )}
 
                     {/* Persisted discount breakdown */}
-                                    {linkedSale &&
-                                        linkedSale.discountTotal > 0 && (
-                                            <div className="space-y-2 border-t border-neutral-200 bg-white px-4 py-4 text-sm sm:px-5">
-                                                <div className="flex items-center justify-between gap-3">
-                                                    <span className="text-neutral-600">
-                                                        Subtotal
-                                                    </span>
-                                                    <span className="font-medium">
-                                                        ${linkedSale.subtotal.toLocaleString("es-CO")}
-                                                    </span>
-                                                </div>
+                    {linkedSale && linkedSale.discountTotal > 0 && (
+                      <div className="space-y-2 border-t border-neutral-200 bg-white px-4 py-4 text-sm sm:px-5">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-neutral-600">Subtotal</span>
+                          <span className="font-medium">
+                            ${linkedSale.subtotal.toLocaleString("es-CO")}
+                          </span>
+                        </div>
 
-                                                {linkedSale.loyaltyRedemption?.status === "COMPLETED" &&
-                                                linkedSale.loyaltyRedemption.member.customerId === customerId &&
-                                                !ambiguousSaleIds.includes(linkedSale.id) ? (
-                                                    <>
-                                                        <div className="flex items-center justify-between gap-3 text-[#254F3B]">
-                                                            <span>
-                                                                TEFF Rewards ·{" "}
-                                                                {linkedSale.loyaltyRedemption.reward.type === "WELCOME"
-                                                                    ? "Bienvenida"
-                                                                    : "Fidelidad"}
-                                                            </span>
-                                                            <span className="font-semibold">
-                                                                −${linkedSale.loyaltyRedemption.discountAmount.toLocaleString("es-CO")}
-                                                            </span>
-                                                        </div>
+                        {linkedSale.loyaltyRedemption?.status === "COMPLETED" &&
+                        linkedSale.loyaltyRedemption.member.customerId ===
+                          customerId &&
+                        !ambiguousSaleIds.includes(linkedSale.id) ? (
+                          <>
+                            <div className="flex items-center justify-between gap-3 text-[#254F3B]">
+                              <span>
+                                TEFF Rewards ·{" "}
+                                {linkedSale.loyaltyRedemption.reward.type ===
+                                "WELCOME"
+                                  ? "Bienvenida"
+                                  : "Fidelidad"}
+                              </span>
+                              <span className="font-semibold">
+                                −$
+                                {linkedSale.loyaltyRedemption.discountAmount.toLocaleString(
+                                  "es-CO",
+                                )}
+                              </span>
+                            </div>
 
-                                                        {linkedSale.discountTotal >
-                                                            linkedSale.loyaltyRedemption.discountAmount && (
-                                                            <div className="flex items-center justify-between gap-3 text-neutral-600">
-                                                                <span>Otros descuentos</span>
-                                                                <span>
-                                                                    −${(
-                                                                        linkedSale.discountTotal -
-                                                                        linkedSale.loyaltyRedemption.discountAmount
-                                                                    ).toLocaleString("es-CO")}
-                                                                </span>
-                                                            </div>
-                                                        )}
-                                                    </>
-                                                ) : (
-                                                    <div className="flex items-center justify-between gap-3 text-neutral-600">
-                                                        <span>Descuento registrado</span>
-                                                        <span>
-                                                            −${linkedSale.discountTotal.toLocaleString("es-CO")}
-                                                        </span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
+                            {linkedSale.discountTotal >
+                              linkedSale.loyaltyRedemption.discountAmount && (
+                              <div className="flex items-center justify-between gap-3 text-neutral-600">
+                                <span>Otros descuentos</span>
+                                <span>
+                                  −$
+                                  {(
+                                    linkedSale.discountTotal -
+                                    linkedSale.loyaltyRedemption.discountAmount
+                                  ).toLocaleString("es-CO")}
+                                </span>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <div className="flex items-center justify-between gap-3 text-neutral-600">
+                            <span>Descuento registrado</span>
+                            <span>
+                              −$
+                              {linkedSale.discountTotal.toLocaleString("es-CO")}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
-                                    {linkedSale &&
-                                        !ambiguousSaleIds.includes(linkedSale.id) &&
-                                        linkedSale.loyaltyStamps.some(
-                                            (stamp) =>
-                                                stamp.member.customerId === customerId &&
-                                                (stamp.status === "AVAILABLE" ||
-                                                 stamp.status === "CONSUMED" ||
-                                                 stamp.status === "EXPIRED")
-                                        ) && (
-                                            <div className="flex items-center gap-2 border-t border-[#D6DDCF] bg-[#F0F2E9] px-4 py-3 text-xs font-medium text-[#254F3B] sm:px-5">
-                                                <span aria-hidden="true">✓</span>
-                                                Sello acumulado en esta visita
-                                            </div>
-                                        )}
+                    {linkedSale &&
+                      !ambiguousSaleIds.includes(linkedSale.id) &&
+                      linkedSale.loyaltyStamps.some(
+                        (stamp) =>
+                          stamp.member.customerId === customerId &&
+                          (stamp.status === "AVAILABLE" ||
+                            stamp.status === "CONSUMED" ||
+                            stamp.status === "EXPIRED"),
+                      ) && (
+                        <div className="flex items-center gap-2 border-t border-[#D6DDCF] bg-[#F0F2E9] px-4 py-3 text-xs font-medium text-[#254F3B] sm:px-5">
+                          <span aria-hidden="true">✓</span>
+                          Sello acumulado en esta visita
+                        </div>
+                      )}
 
-                                    {/* Display the finalized sale amount only once. */}
+                    {/* Display the finalized sale amount only once. */}
                     {linkedSale ? (
                       <div className="flex items-center justify-between gap-3 border-t border-neutral-200 bg-neutral-50 px-4 py-4 sm:px-5">
                         <span className="text-sm font-semibold text-neutral-700">

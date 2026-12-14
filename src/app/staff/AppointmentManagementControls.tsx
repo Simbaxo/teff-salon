@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getTeffToday } from "@/lib/datetime";
 import { getStaffTimeOptions } from "@/lib/appointments/staff-scheduling";
 import { formatTime } from "./staff-formatters";
 
@@ -29,12 +30,146 @@ type Props = {
     startTime: string,
   ) => void;
 
-  onDeleteAppointment: (appointmentId: number) => Promise<void>;
+  onDeleteAppointment?: (appointmentId: number) => Promise<void>;
 
   hasLinkedSale: boolean;
 };
 
 const staffTimeOptions = getStaffTimeOptions();
+
+function ScheduleEditor({
+  appointment,
+  onRescheduleAppointment,
+  disabled,
+  canChangeDate,
+}: Pick<Props, "appointment" | "onRescheduleAppointment"> & {
+  disabled: boolean;
+  canChangeDate: boolean;
+}) {
+  const originalDate = appointment.date.slice(0, 10);
+  const originalTime = appointment.startTime.slice(0, 5);
+
+  const [date, setDate] = useState(originalDate);
+  const [time, setTime] = useState(originalTime);
+
+  const hasChanges = date !== originalDate || time !== originalTime;
+
+  const inputClass =
+    "mt-2 min-h-12 w-full min-w-0 rounded-xl border border-neutral-300 bg-white px-3 py-3 text-base text-black disabled:opacity-50";
+
+  return (
+    <div className="mt-5 space-y-4 border-t border-neutral-200 pt-4">
+      <p className="text-sm font-bold text-[#1F5A43]">Reprogramar servicio</p>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {canChangeDate && (
+          <div className="min-w-0">
+            <label
+              htmlFor={`date-${appointment.id}`}
+              className="block text-sm font-semibold text-black"
+            >
+              Fecha del servicio
+            </label>
+
+            <input
+              id={`date-${appointment.id}`}
+              type="date"
+              min={getTeffToday()}
+              value={date}
+              disabled={disabled}
+              onChange={(event) => setDate(event.target.value)}
+              className={inputClass}
+            />
+          </div>
+        )}
+
+        <div className="min-w-0">
+          <label
+            htmlFor={`time-${appointment.id}`}
+            className="block text-sm font-semibold text-black"
+          >
+            Hora del servicio
+          </label>
+
+          <select
+            id={`time-${appointment.id}`}
+            value={time}
+            disabled={disabled}
+            onChange={(event) => setTime(event.target.value)}
+            className={inputClass}
+          >
+            {!time && <option value="">Selecciona una hora</option>}
+
+            {Array.from(new Set([...staffTimeOptions, originalTime, time]))
+              .filter(Boolean)
+              .sort((a, b) => a.localeCompare(b))
+              .map((option) => (
+                <option key={option} value={option}>
+                  {formatTime(option)}
+                </option>
+              ))}
+          </select>
+        </div>
+      </div>
+
+      <details className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-[#1F5A43]">
+          Hora personalizada
+        </summary>
+
+        <div className="mt-3">
+          <label
+            htmlFor={`custom-time-${appointment.id}`}
+            className="block text-sm font-medium text-black"
+          >
+            Hora exacta
+          </label>
+
+          <input
+            id={`custom-time-${appointment.id}`}
+            type="time"
+            step={60}
+            value={time}
+            disabled={disabled}
+            onChange={(event) => setTime(event.target.value)}
+            className={inputClass}
+          />
+        </div>
+      </details>
+
+      {hasChanges && (
+        <div className="space-y-3">
+          <button
+            type="button"
+            disabled={
+              disabled ||
+              !date ||
+              !time ||
+              date < getTeffToday() ||
+              (!canChangeDate && date !== originalDate)
+            }
+            onClick={() => onRescheduleAppointment(appointment.id, date, time)}
+            className="min-h-12 w-full rounded-xl bg-[#1F5A43] px-4 py-3 text-sm font-semibold text-white hover:bg-[#174632] disabled:opacity-50"
+          >
+            {disabled ? "Guardando..." : "Guardar horario"}
+          </button>
+
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              setDate(originalDate);
+              setTime(originalTime);
+            }}
+            className="min-h-11 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-neutral-700 disabled:opacity-50"
+          >
+            Descartar cambios
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function AppointmentManagementControls({
   userRole,
@@ -57,6 +192,7 @@ export default function AppointmentManagementControls({
 
   // Allow deletion only for unfinished appointments without sales.
   const canDelete =
+    Boolean(onDeleteAppointment) &&
     (userRole === "OWNER" || userRole === "RECEPTIONIST") &&
     !hasLinkedSale &&
     ["REQUESTED", "BOOKED", "CHECKED_IN", "IN_PROGRESS"].includes(
@@ -108,108 +244,25 @@ export default function AppointmentManagementControls({
             </p>
           )}
 
-          <div className="mt-4">
-            <label
-              htmlFor={`time-${appointment.id}`}
-              className="block text-sm font-semibold text-black"
-            >
-              Hora del servicio
-            </label>
-
-            <select
-              id={`time-${appointment.id}`}
-              value={appointment.startTime}
-              disabled={reschedulingAppointmentId === appointment.id}
-              onChange={(event) => {
-                const newStartTime = event.target.value;
-
-                if (newStartTime !== appointment.startTime) {
-                  onRescheduleAppointment(
-                    appointment.id,
-                    appointment.date.slice(0, 10),
-                    newStartTime,
-                  );
-                }
-              }}
-              className="mt-2 min-h-11 w-full max-w-sm rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm text-black"
-            >
-              {Array.from(new Set([...staffTimeOptions, appointment.startTime]))
-                .sort((a, b) => a.localeCompare(b))
-                .map((time) => (
-                  <option key={time} value={time}>
-                    {formatTime(time)}
-                  </option>
-                ))}
-            </select>
-
-            <details className="mt-3 max-w-sm rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-              <summary className="cursor-pointer text-sm font-semibold text-[#1F5A43]">
-                Hora personalizada
-              </summary>
-
-              <div className="mt-3 space-y-3">
-                <p className="text-xs text-neutral-600">
-                  Selecciona una hora exacta, incluso fuera del horario
-                  habitual.
-                </p>
-
-                <label
-                  htmlFor={`custom-time-${appointment.id}`}
-                  className="block text-sm font-medium text-black"
-                >
-                  Hora exacta
-                </label>
-
-                <input
-                  id={`custom-time-${appointment.id}`}
-                  type="time"
-                  step={60}
-                  defaultValue={appointment.startTime.slice(0, 5)}
-                  disabled={reschedulingAppointmentId === appointment.id}
-                  className="min-h-12 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-base text-black"
-                />
-
-                <button
-                  type="button"
-                  disabled={reschedulingAppointmentId === appointment.id}
-                  onClick={() => {
-                    const input = document.getElementById(
-                      `custom-time-${appointment.id}`,
-                    ) as HTMLInputElement | null;
-
-                    if (!input?.value) {
-                      window.alert("Selecciona una hora válida.");
-                      return;
-                    }
-
-                    if (input.value === appointment.startTime.slice(0, 5)) {
-                      return;
-                    }
-
-                    void onRescheduleAppointment(
-                      appointment.id,
-                      appointment.date.slice(0, 10),
-                      input.value,
-                    );
-                  }}
-                  className="min-h-12 w-full rounded-xl bg-[#1F5A43] px-4 py-3 text-sm font-semibold text-white hover:bg-[#174632] disabled:opacity-50"
-                >
-                  Guardar hora personalizada
-                </button>
-              </div>
-            </details>
-
-            {reschedulingAppointmentId === appointment.id && (
-              <p className="mt-2 text-sm text-neutral-500">
-                Cambiando horario...
-              </p>
-            )}
-          </div>
+          <ScheduleEditor
+            key={`${appointment.id}-${appointment.date}-${appointment.startTime}`}
+            appointment={appointment}
+            onRescheduleAppointment={onRescheduleAppointment}
+            disabled={
+              reschedulingAppointmentId === appointment.id ||
+              reassigningAppointmentId === appointment.id ||
+              isDeleting
+            }
+            canChangeDate={
+              !hasLinkedSale &&
+              ["REQUESTED", "BOOKED"].includes(appointment.status)
+            }
+          />
         </>
       )}
 
       {/* Keep deletion separate from scheduling controls. */}
-      {canDelete && (
+      {canDelete && onDeleteAppointment && (
         <div className="mt-5 border-t border-neutral-200 pt-4">
           <button
             type="button"

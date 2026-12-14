@@ -36,7 +36,9 @@ export async function PATCH(request: Request, context: RouteContext) {
   // Preserve compatibility with existing check-in requests.
   const action = new URL(request.url).searchParams.get("action") ?? "CHECK_IN";
 
-  if (!["CHECK_IN", "UNDO_CHECK_IN", "CANCEL"].includes(action)) {
+  if (
+    !["CHECK_IN", "UNDO_CHECK_IN", "CANCEL", "CANCEL_UPCOMING"].includes(action)
+  ) {
     return Response.json(
       { error: "Acción de reserva inválida." },
       { status: 400 },
@@ -45,7 +47,22 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const undoCheckIn = action === "UNDO_CHECK_IN";
 
-  const cancelBooking = action === "CANCEL";
+  const cancelUpcoming = action === "CANCEL_UPCOMING";
+  const cancelBooking = action === "CANCEL" || cancelUpcoming;
+
+  const expectedAppointments = cancelUpcoming
+    ? (await request.json().catch(() => null))?.expectedAppointments
+    : null;
+
+  if (
+    cancelUpcoming &&
+    (!Array.isArray(expectedAppointments) || expectedAppointments.length === 0)
+  ) {
+    return Response.json(
+      { error: "Información de reserva inválida." },
+      { status: 400 },
+    );
+  }
   const calendarQueueEnabled =
     process.env.TEFF_GOOGLE_CALENDAR_QUEUE_ENABLED === "true";
   const whatsappQueueEnabled =
@@ -71,6 +88,10 @@ export async function PATCH(request: Request, context: RouteContext) {
                 select: {
                   id: true,
                   status: true,
+                  employeeId: true,
+                  date: true,
+                  startTime: true,
+                  duration: true,
                 },
               },
             },
@@ -141,6 +162,43 @@ export async function PATCH(request: Request, context: RouteContext) {
 
           // Cancel all unfinished services atomically.
           if (cancelBooking) {
+            if (cancelUpcoming) {
+              const reservationChanged =
+                expectedAppointments.length !== booking.appointments.length ||
+                booking.appointments.some(
+                  (appointment) =>
+                    !expectedAppointments.some(
+                      (expected: {
+                        id: number;
+                        employeeId: number;
+                        date: string;
+                        startTime: string;
+                        duration: number;
+                        status: string;
+                      }) =>
+                        expected?.id === appointment.id &&
+                        expected.employeeId === appointment.employeeId &&
+                        expected.date ===
+                          appointment.date.toISOString().slice(0, 10) &&
+                        expected.startTime === appointment.startTime &&
+                        expected.duration === appointment.duration &&
+                        expected.status === appointment.status,
+                    ),
+                );
+
+              if (reservationChanged) {
+                return { type: "RESERVATION_CHANGED" as const };
+              }
+
+              if (
+                booking.appointments.some(
+                  (appointment) =>
+                    !["REQUESTED", "BOOKED"].includes(appointment.status),
+                )
+              ) {
+                return { type: "CANCELLATION_RESTRICTED" as const };
+              }
+            }
             const appointmentIds = booking.appointments.map(
               (appointment) => appointment.id,
             );
@@ -323,6 +381,25 @@ export async function PATCH(request: Request, context: RouteContext) {
           appointmentIds: result.appointmentIds,
           updatedCount: result.updatedCount,
         });
+      }
+
+      if (result.type === "RESERVATION_CHANGED") {
+        return Response.json(
+          {
+            error: "La reserva cambió. Actualiza la página antes de cancelar.",
+          },
+          { status: 409 },
+        );
+      }
+
+      if (result.type === "CANCELLATION_RESTRICTED") {
+        return Response.json(
+          {
+            error:
+              "Solo se pueden cancelar reservas con servicios pendientes o reservados.",
+          },
+          { status: 409 },
+        );
       }
 
       if (result.type === "NO_CANCELLABLE_SERVICES") {
