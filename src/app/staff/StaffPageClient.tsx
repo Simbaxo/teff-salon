@@ -1,20 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import BookingDetailsBadge from "./BookingDetailsBadge";
-import BookingDesignPhotoViewer from "./BookingDesignPhotoViewer";
+import { ReservationInfo, ReservationSearch } from "./ReservationInfo";
+import { countCustomerVisits, reservationMatcher } from "./reservation-tools";
+import { STAFF_SERVICE_CATEGORIES } from "@/lib/services/staff-category-style";
 import { getTeffToday, addTeffDays } from "@/lib/datetime";
 import type { QuickBookingCustomer } from "./QuickBookingCustomerPicker";
 import type { QuickBookingServiceSelection } from "./QuickBookingServices";
 import StaffBookingConfirmation, {
   type StaffBookingConfirmationDetails,
 } from "./StaffBookingConfirmation";
-import {
-  getStatusLabel,
-  formatTime,
-  getStatusClasses,
-} from "./staff-formatters";
+import { getStatusLabel } from "./staff-formatters";
 import { CalendarOff, CalendarDays, History, UsersRound } from "lucide-react";
 import { getUniqueFinalizedSales } from "@/lib/appointments/get-unique-finalized-sales";
 import { classifyFinalizedSaleItems } from "@/lib/appointments/classify-finalized-sale-items";
@@ -22,7 +19,8 @@ import InternalHeader from "@/components/InternalHeader";
 import ScheduleManager from "./ScheduleManager";
 import QuickBookingModal from "./QuickBookingModal";
 import FinalizedSalesSection from "./FinalizedSalesSection";
-import AppointmentCard from "./AppointmentCard";
+import { ManagementToggle } from "./AppointmentManagementControls";
+import AppointmentCard, { AgendaServiceRow } from "./AppointmentCard";
 import { useAppointmentScheduling } from "./useAppointmentScheduling";
 
 type Appointment = {
@@ -30,6 +28,7 @@ type Appointment = {
   bookingId: number | null;
   bookingDetailsCount: number;
   hasDesignPhoto?: boolean;
+  isRewardsMember?: boolean;
   employeeId: number;
   date: string;
   startTime: string;
@@ -55,6 +54,7 @@ type Appointment = {
     service: {
       id: number;
       nameEs: string;
+      category: string;
       nameEn: string;
     };
   }[];
@@ -131,6 +131,9 @@ export default function StaffPage({
   // Default the staff calendar to today's date in Medellin.
   const [selectedDate, setSelectedDate] = useState(getTeffToday());
 
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [status, setStatus] = useState("");
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
 
   const [showQuickBooking, setShowQuickBooking] = useState(
@@ -305,6 +308,7 @@ export default function StaffPage({
           setQuickBookingError("");
           quickBookingSubmissionRef.current = null;
 
+          clearFilters();
           setSelectedDate(quickBookingDate);
 
           // Confirmation errors must never be reported as booking failures.
@@ -431,7 +435,7 @@ export default function StaffPage({
       setIsLoading(true);
       setLoadError(false);
 
-      const response = await fetch("/api/appointments");
+      const response = await fetch("/api/appointments?mode=agenda");
 
       if (!response.ok) {
         throw new Error("No se pudieron cargar las citas");
@@ -543,11 +547,20 @@ export default function StaffPage({
     ),
   ).sort(([, first], [, second]) => first.localeCompare(second, "es-CO"));
 
-  const visibleAppointments = appointmentsForDate.filter(
-    (appointment) =>
-      selectedEmployeeId === "" ||
-      String(appointment.employeeId) === selectedEmployeeId,
+  const visitCounts = useMemo(
+    () => countCustomerVisits(appointments),
+    [appointments],
   );
+  const matchesSearch = reservationMatcher(search);
+  const filtering = Boolean(
+    search.trim() || status || category || selectedEmployeeId,
+  );
+  function clearFilters() {
+    setSelectedEmployeeId("");
+    setSearch("");
+    setStatus("");
+    setCategory("");
+  }
 
   // Group complete customer reservations before applying technician filters.
   const appointmentsByReservation = new Map<string, Appointment[]>();
@@ -578,13 +591,30 @@ export default function StaffPage({
       customer: groupAppointments[0].customer,
       appointments: groupAppointments,
     }),
-  ).filter(
-    (group) =>
-      selectedEmployeeId === "" ||
-      group.appointments.some(
-        (appointment) => String(appointment.employeeId) === selectedEmployeeId,
-      ),
+  ).filter((group) =>
+    group.appointments.some(
+      (item) =>
+        matchesSearch(item) &&
+        (!selectedEmployeeId ||
+          String(item.employeeId) === selectedEmployeeId) &&
+        (!status || item.status === status) &&
+        (!category ||
+          item.appointmentServices.some(
+            (entry) => entry.service.category === category,
+          )),
+    ),
   );
+  const serviceTotal = reservationGroups.reduce(
+    (sum, group) =>
+      sum +
+      group.appointments.reduce(
+        (n, item) => n + item.appointmentServices.length,
+        0,
+      ),
+    0,
+  );
+  const customers = new Set(reservationGroups.map((group) => group.customer.id))
+    .size;
   // Open a specific reservation from Reception notifications
   // or recent-booking links.
   useEffect(() => {
@@ -614,11 +644,17 @@ export default function StaffPage({
 
     if (!matchingAppointment) return;
 
-    // A previously selected technician must not hide this booking.
-    if (selectedEmployeeId !== "") {
-      setSelectedEmployeeId("");
-      return;
-    }
+    // Consume notification parameters once so later filter changes stay local.
+    params.delete("bookingId");
+    params.delete("date");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname +
+        (params.size ? "?" + params : "") +
+        window.location.hash,
+    );
+    clearFilters();
 
     const groupKey = `booking-${bookingId}`;
 
@@ -870,7 +906,7 @@ export default function StaffPage({
               onChange={(event) => {
                 if (event.target.value) setSelectedDate(event.target.value);
               }}
-              className="min-h-11 rounded-xl border border-neutral-300 bg-white px-3 text-black"
+              className="min-h-11 min-w-0 max-w-full flex-1 rounded-xl border border-neutral-300 bg-white px-2 text-black sm:flex-none"
             />
 
             <button
@@ -913,12 +949,12 @@ export default function StaffPage({
           </div>
         </div>
 
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="mt-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
           {(userRole === "OWNER" || userRole === "RECEPTIONIST") && (
             <button
               type="button"
               onClick={() => setShowScheduleManager(true)}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50 hover:text-[#174632]"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-2 py-2.5 text-center text-sm sm:px-4 font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50 hover:text-[#174632]"
             >
               <CalendarOff size={18} strokeWidth={1.8} aria-hidden="true" />
               Gestionar horarios
@@ -927,7 +963,7 @@ export default function StaffPage({
 
           <Link
             href={`/staff/checkout/group?date=${selectedDate}`}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-2 py-2.5 text-center text-sm sm:px-4 font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50"
           >
             <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" />
             Cobro grupal
@@ -935,7 +971,7 @@ export default function StaffPage({
 
           <Link
             href="/staff/historical"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-2 py-2.5 text-center text-sm sm:px-4 font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50"
           >
             <History size={18} strokeWidth={1.8} aria-hidden="true" />
             Registrar servicio anterior
@@ -943,14 +979,76 @@ export default function StaffPage({
 
           <Link
             href="/staff/upcoming"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-2 py-2.5 text-center text-sm sm:px-4 font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-green-50"
           >
             <CalendarDays size={18} strokeWidth={1.8} aria-hidden="true" />
             Ver próximas citas
           </Link>
         </div>
 
-        <div className="mt-8 space-y-4">
+        <section
+          aria-label="Buscar y filtrar citas"
+          className="mt-5 space-y-3 rounded-2xl border border-neutral-200 bg-white p-4 text-neutral-900 shadow-sm"
+        >
+          <ReservationSearch search={search} setSearch={setSearch} />
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              aria-label="Categoría"
+              className="min-h-11 min-w-0 rounded-xl border border-neutral-200 bg-white px-2 text-sm"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="">Categorías</option>
+              {STAFF_SERVICE_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Estado"
+              className="min-h-11 min-w-0 rounded-xl border border-neutral-200 bg-white px-2 text-sm"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Estados</option>
+              {[
+                "REQUESTED",
+                "BOOKED",
+                "CHECKED_IN",
+                "IN_PROGRESS",
+                "COMPLETED",
+              ].map((value) => (
+                <option key={value} value={value}>
+                  {getStatusLabel(value)}
+                </option>
+              ))}
+            </select>
+          </div>
+          {!isLoading && !loadError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+              <p
+                aria-live="polite"
+                className="text-sm font-semibold text-[#1F5A43]"
+              >
+                {reservationGroups.length}{" "}
+                {reservationGroups.length === 1 ? "reserva" : "reservas"} ·{" "}
+                {serviceTotal} {serviceTotal === 1 ? "servicio" : "servicios"} ·{" "}
+                {customers} {customers === 1 ? "cliente" : "clientes"}
+              </p>
+              {filtering && (
+                <button
+                  type="button"
+                  className="min-h-11 text-sm font-semibold text-[#1F5A43] underline underline-offset-4"
+                  onClick={clearFilters}
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+        <div className="mt-5 space-y-4">
           {isLoading && (
             <p className="text-sm text-neutral-600">Cargando Citas...</p>
           )}
@@ -970,7 +1068,7 @@ export default function StaffPage({
             </div>
           )}
 
-          {!isLoading && !loadError && visibleAppointments.length === 0 && (
+          {!isLoading && !loadError && reservationGroups.length === 0 && (
             <div className="rounded-2xl border border-neutral-200 bg-white px-5 py-12 text-center shadow-sm sm:py-16">
               {/* TEFF empty calendar illustration */}
               <svg
@@ -1060,12 +1158,14 @@ export default function StaffPage({
               </svg>
 
               <h2 className="text-xl font-bold tracking-tight text-neutral-900 sm:text-2xl">
-                No hay citas para esta fecha
+                {filtering
+                  ? "No hay coincidencias"
+                  : "No hay citas para esta fecha"}
               </h2>
 
               <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-neutral-600 sm:text-base">
-                {selectedEmployeeId
-                  ? "Esta técnica no tiene citas registradas para el día seleccionado."
+                {filtering
+                  ? "Cambia los filtros o la fecha para ver otras citas."
                   : "Aún no tienes citas registradas para el día seleccionado."}
               </p>
 
@@ -1174,6 +1274,11 @@ export default function StaffPage({
                   <AppointmentCard
                     key={appointment.id}
                     appointment={appointment}
+                    completedVisits={
+                      appointment.status === "COMPLETED"
+                        ? undefined
+                        : (visitCounts.get(appointment.customer.id) ?? 0)
+                    }
                     compact={isMultiServiceBooking}
                     userRole={userRole}
                     employees={employees}
@@ -1211,95 +1316,22 @@ export default function StaffPage({
                     renderAppointmentCard(group.appointments[0])
                   ) : (
                     <article className="rounded-xl border-l-4 border-[#1F5A43] bg-white p-5 shadow-sm">
-                      {/* Show customer information only once per reservation. */}
-                      <Link
-                        href={`/staff/customers/${group.customer.id}`}
-                        className="break-words text-lg font-bold text-black hover:underline"
-                      >
-                        {group.customer.name}
-                      </Link>
-                      <span className="ml-2">
-                        <BookingDetailsBadge
-                          appointment={group.appointments[0]}
-                        />
-                      </span>
-
+                      <ReservationInfo
+                        appointment={group.appointments[0]}
+                        completedVisits={
+                          completedSection
+                            ? undefined
+                            : (visitCounts.get(group.customer.id) ?? 0)
+                        }
+                      />
                       <p className="mt-1 text-sm text-neutral-500">
-                        Reserva #{bookingId} · {serviceCount}{" "}
+                        {serviceCount}{" "}
                         {serviceCount === 1 ? "servicio" : "servicios"}
                       </p>
-
-                      <p className="mt-1 text-sm text-neutral-500">
-                        {group.customer.phone}
-                      </p>
-
-                      {bookingId !== null &&
-                        group.appointments[0].hasDesignPhoto && (
-                          <div className="mt-3">
-                            <BookingDesignPhotoViewer bookingId={bookingId} />
-                          </div>
-                        )}
-
                       {/* Compact summary of every service and technician. */}
                       <div className="mt-4 divide-y divide-neutral-200 border-y border-neutral-200">
                         {group.appointments.map((item) => (
-                          <div
-                            key={item.id}
-                            className="flex items-start gap-3 py-4"
-                          >
-                            <div className="w-20 shrink-0">
-                              <p className="text-sm font-semibold text-black">
-                                {formatTime(item.startTime)}
-                              </p>
-
-                              <p className="mt-1 text-xs text-neutral-500">
-                                {item.duration} min
-                              </p>
-                            </div>
-
-                            <div className="min-w-0 flex-1">
-                              {item.appointmentServices.map((entry) => (
-                                <div
-                                  key={entry.service.id}
-                                  className="flex flex-wrap justify-between gap-x-3 gap-y-1"
-                                >
-                                  <p className="break-words text-sm font-semibold text-black">
-                                    {entry.service.nameEs}
-                                  </p>
-
-                                  <span className="text-sm font-medium text-black">
-                                    ${entry.bookedPrice.toLocaleString("es-CO")}
-                                  </span>
-                                </div>
-                              ))}
-
-                              {item.appointmentAddons.map((entry) => (
-                                <div
-                                  key={entry.addon.id}
-                                  className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs text-neutral-500"
-                                >
-                                  <span>+ {entry.addon.nameEs}</span>
-                                  <span>
-                                    ${entry.bookedPrice.toLocaleString("es-CO")}
-                                  </span>
-                                </div>
-                              ))}
-
-                              <p className="mt-2 break-words text-sm text-neutral-600">
-                                {item.employee.name}
-                              </p>
-
-                              <div className="mt-2">
-                                <span
-                                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusClasses(
-                                    item.status,
-                                  )}`}
-                                >
-                                  {getStatusLabel(item.status)}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
+                          <AgendaServiceRow key={item.id} item={item} />
                         ))}
                       </div>
 
@@ -1339,22 +1371,16 @@ export default function StaffPage({
                           </Link>
                         )}
 
-                        <button
-                          type="button"
-                          aria-expanded={isExpanded}
-                          onClick={() => {
+                        <ManagementToggle
+                          expanded={isExpanded}
+                          onToggle={() => {
                             setExpandedBookingGroups((current) =>
                               current.includes(group.key)
                                 ? current.filter((key) => key !== group.key)
                                 : [...current, group.key],
                             );
                           }}
-                          className="inline-flex min-h-11 items-center justify-center rounded-xl border border-neutral-300 bg-white px-5 py-2.5 text-sm font-semibold text-black hover:bg-neutral-50"
-                        >
-                          {isExpanded
-                            ? "Ocultar gestión −"
-                            : "Gestionar reserva +"}
-                        </button>
+                        />
                       </div>
 
                       {/* Recovery and individual service controls stay collapsed. */}
@@ -1426,7 +1452,8 @@ export default function StaffPage({
 
             return (
               <details
-                key={`completed-${selectedDate}`}
+                key={`completed-${selectedDate}-${filtering}`}
+                open={filtering || undefined}
                 className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4 sm:p-5"
               >
                 <summary className="cursor-pointer text-xl font-bold text-black">

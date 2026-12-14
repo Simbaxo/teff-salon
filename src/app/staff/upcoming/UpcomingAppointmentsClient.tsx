@@ -5,13 +5,15 @@ import AppointmentManagementControls from "../AppointmentManagementControls";
 import UpcomingCalendar from "./UpcomingCalendar";
 import { buildReservationReschedulePlan } from "@/lib/appointments/reservation-reschedule-plan";
 import { useAppointmentScheduling } from "../useAppointmentScheduling";
-import { groupCustomerVisits } from "@/lib/customers/group-customer-visits";
-import Link from "next/link";
-import BookingDetailsBadge from "../BookingDetailsBadge";
-import BookingDesignPhotoViewer from "../BookingDesignPhotoViewer";
 import {
-  Search,
-  X,
+  ReservationInfo,
+  ReservationSearch,
+  ServiceCategoryBadge,
+} from "../ReservationInfo";
+import { countCustomerVisits, reservationMatcher } from "../reservation-tools";
+
+import Link from "next/link";
+import {
   SlidersHorizontal,
   ChevronDown,
   RotateCcw,
@@ -20,18 +22,12 @@ import {
   Scissors,
   UsersRound,
   TrendingUp,
-  MessageCircleMore,
   ChevronsDown,
   ChevronsUp,
-  Award,
   CalendarX2,
   TriangleAlert,
 } from "lucide-react";
-import { normalizePhoneNumber } from "@/lib/phone";
-import {
-  STAFF_SERVICE_CATEGORIES,
-  getStaffServiceCategory,
-} from "@/lib/services/staff-category-style";
+import { STAFF_SERVICE_CATEGORIES } from "@/lib/services/staff-category-style";
 import {
   addTeffDays,
   getTeffCurrentMinutes,
@@ -736,60 +732,11 @@ export default function UpcomingAppointmentsClient({
   ];
 
   // Allow searches with or without Spanish accents.
-  function normalizeSearch(value: string) {
-    return value
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .trim();
-  }
-
-  const normalizedSearch = normalizeSearch(search);
-  const searchDigits = search.replace(/\D/g, "");
-
-  // Count completed visits using the customer profile rules.
-  const customerVisitCounts = useMemo(() => {
-    const history = new Map<number, Appointment[]>();
-
-    for (const appointment of appointments) {
-      if (appointment.status !== "COMPLETED") continue;
-
-      const customerId = appointment.customer.id;
-      const visits = history.get(customerId) ?? [];
-
-      visits.push(appointment);
-      history.set(customerId, visits);
-    }
-
-    const counts = new Map<number, number>();
-
-    for (const [customerId, visits] of history) {
-      counts.set(customerId, groupCustomerVisits(visits).length);
-    }
-
-    return counts;
-  }, [appointments]);
-
-  function getCustomerBadge(visits: number) {
-    if (visits === 0) {
-      return {
-        label: "Primera visita",
-        color: "bg-blue-50 text-blue-700",
-      };
-    }
-
-    if (visits >= 5) {
-      return {
-        label: "Cliente frecuente",
-        color: "bg-amber-100 text-amber-800",
-      };
-    }
-
-    return {
-      label: "Cliente recurrente",
-      color: "bg-emerald-50 text-emerald-800",
-    };
-  }
+  const matchesSearch = reservationMatcher(search);
+  const customerVisitCounts = useMemo(
+    () => countCustomerVisits(appointments),
+    [appointments],
+  );
 
   const upcomingAppointments = appointments
     .filter((appointment) => {
@@ -889,26 +836,7 @@ export default function UpcomingAppointmentsClient({
       return false;
     }
 
-    if (!normalizedSearch) {
-      return true;
-    }
-
-    const customerName = normalizeSearch(appointment.customer.name);
-
-    const phone = (appointment.customer.phone ?? "").replace(/\D/g, "");
-
-    const bookingNumber = appointment.bookingId?.toString() ?? "";
-
-    const isPhoneSearch = /^[+\d\s().-]+$/.test(search.trim());
-
-    return (
-      customerName.includes(normalizedSearch) ||
-      (isPhoneSearch &&
-        searchDigits.length > 0 &&
-        phone.includes(searchDigits)) ||
-      (bookingNumber !== "" &&
-        bookingNumber === normalizedSearch.replace(/^#/, ""))
-    );
+    return matchesSearch(appointment);
   });
 
   const matchingAppointmentsByDate = matchingAppointments.reduce(
@@ -1225,32 +1153,7 @@ export default function UpcomingAppointmentsClient({
 
       {/* Search and quick date filters */}
       <section className="mb-6 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="relative">
-          <Search
-            size={19}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400"
-          />
-
-          <input
-            type="text"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Nombre, teléfono o reserva..."
-            aria-label="Buscar reservas"
-            className="min-h-12 w-full rounded-xl border border-neutral-200 bg-neutral-50 pl-11 pr-12 text-base text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-[#1F5A43] focus:ring-2 focus:ring-[#1F5A43]/10"
-          />
-
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              aria-label="Limpiar búsqueda"
-              className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-neutral-500 hover:text-neutral-900"
-            >
-              <X size={18} />
-            </button>
-          )}
-        </div>
+        <ReservationSearch search={search} setSearch={setSearch} />
 
         <div className="mt-4 flex flex-wrap gap-2">
           {dateOptions.map((option) => (
@@ -1597,14 +1500,6 @@ export default function UpcomingAppointmentsClient({
                       const completedVisits =
                         customerVisitCounts.get(first.customer.id) ?? 0;
 
-                      const customerBadge = getCustomerBadge(completedVisits);
-
-                      // Prepare the international WhatsApp number.
-                      const whatsappPhone =
-                        normalizePhoneNumber(
-                          first.customer.phone ?? "",
-                        )?.replace(/\D/g, "") ?? null;
-
                       const total = reservation.reduce(
                         (sum, appointment) =>
                           sum + getAppointmentTotal(appointment),
@@ -1616,78 +1511,11 @@ export default function UpcomingAppointmentsClient({
                           key={first.id}
                           className="overflow-hidden rounded-2xl border border-neutral-200 border-l-4 border-l-[#1F5A43] bg-white shadow-sm"
                         >
-                          {/* Customer information */}
-                          <div className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Link
-                                  href={`/staff/customers/${first.customer.id}`}
-                                  className="break-words text-base font-bold text-neutral-900 hover:text-[#1F5A43] hover:underline"
-                                >
-                                  {first.customer.name}
-                                </Link>
-
-                                <span
-                                  title={`${completedVisits} visitas completadas`}
-                                  className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${customerBadge.color}`}
-                                >
-                                  {customerBadge.label}
-                                </span>
-
-                                {first.isRewardsMember && (
-                                  <span
-                                    title="Miembro activo de TEFF Rewards"
-                                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1F5A43] px-2.5 py-1 text-xs font-semibold text-[#E8D39A]"
-                                  >
-                                    <Award
-                                      className="h-3.5 w-3.5"
-                                      aria-hidden="true"
-                                    />
-                                    TEFF Rewards
-                                  </span>
-                                )}
-
-                                <BookingDetailsBadge appointment={first} />
-                              </div>
-
-                              {first.customer.phone && (
-                                <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                                  <p className="break-all text-sm text-neutral-500">
-                                    {first.customer.phone}
-                                  </p>
-
-                                  {whatsappPhone && (
-                                    <a
-                                      href={`https://wa.me/${whatsappPhone}`}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      aria-label={`Abrir WhatsApp de ${first.customer.name}`}
-                                      title="Abrir WhatsApp"
-                                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-50 text-green-700 transition-colors hover:bg-green-100 active:bg-green-200"
-                                    >
-                                      <MessageCircleMore
-                                        size={19}
-                                        strokeWidth={2}
-                                      />
-                                    </a>
-                                  )}
-                                </div>
-                              )}
-                              {first.hasDesignPhoto &&
-                                first.bookingId !== null && (
-                                  <div className="mt-2">
-                                    <BookingDesignPhotoViewer
-                                      bookingId={first.bookingId}
-                                    />
-                                  </div>
-                                )}
-                            </div>
-
-                            {first.bookingId !== null && (
-                              <span className="shrink-0 rounded-lg bg-neutral-100 px-2.5 py-1 text-xs font-semibold text-neutral-600">
-                                #{first.bookingId}
-                              </span>
-                            )}
+                          <div className="px-4 py-3 sm:px-5">
+                            <ReservationInfo
+                              appointment={first}
+                              completedVisits={completedVisits}
+                            />
                           </div>
 
                           {/* Individual services */}
@@ -1738,28 +1566,14 @@ export default function UpcomingAppointmentsClient({
                                   <div className="min-w-0">
                                     {appointment.appointmentServices.map(
                                       (item, index) => {
-                                        const category =
-                                          getStaffServiceCategory(
-                                            item.service.category,
-                                          );
-
                                         return (
                                           <div
                                             key={`${item.service.id}-${index}`}
                                             className="mb-1"
                                           >
-                                            {category && (
-                                              <span
-                                                className={`mb-1 inline-flex max-w-full items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${category.badgeColor}`}
-                                              >
-                                                <span aria-hidden="true">
-                                                  {category.emoji}
-                                                </span>
-
-                                                {category.label}
-                                              </span>
-                                            )}
-
+                                            <ServiceCategoryBadge
+                                              value={item.service.category}
+                                            />
                                             <p className="break-words text-sm font-semibold text-neutral-900">
                                               {item.service.nameEs}
                                             </p>

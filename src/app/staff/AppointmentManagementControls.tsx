@@ -6,6 +6,7 @@ import { getStaffTimeOptions } from "@/lib/appointments/staff-scheduling";
 import { formatTime } from "./staff-formatters";
 
 type Props = {
+  agendaLabel?: string;
   userRole: "OWNER" | "RECEPTIONIST" | "TECHNICIAN";
   appointment: {
     id: number;
@@ -171,7 +172,29 @@ function ScheduleEditor({
   );
 }
 
+export function ManagementToggle({
+  expanded,
+  onToggle,
+  label = "Gestionar reserva",
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-neutral-300 bg-white px-5 py-2.5 text-sm font-semibold text-black hover:bg-neutral-50"
+    >
+      {expanded ? "Ocultar gestión −" : label + " +"}
+    </button>
+  );
+}
+
 export default function AppointmentManagementControls({
+  agendaLabel,
   userRole,
   appointment,
   employees,
@@ -182,6 +205,7 @@ export default function AppointmentManagementControls({
   onDeleteAppointment,
   hasLinkedSale,
 }: Props) {
+  const [expanded, setExpanded] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Preserve existing reassignment and scheduling permissions.
@@ -203,12 +227,9 @@ export default function AppointmentManagementControls({
     return null;
   }
 
-  return (
-    <details className="mt-4 rounded-xl border border-neutral-200 px-4 py-3">
-      <summary className="cursor-pointer text-sm font-semibold text-black">
-        Gestionar
-      </summary>
-
+  const controls = (
+    <>
+      {" "}
       {canManage && (
         <>
           <label
@@ -260,7 +281,6 @@ export default function AppointmentManagementControls({
           />
         </>
       )}
-
       {/* Keep deletion separate from scheduling controls. */}
       {canDelete && onDeleteAppointment && (
         <div className="mt-5 border-t border-neutral-200 pt-4">
@@ -292,6 +312,31 @@ export default function AppointmentManagementControls({
           </p>
         </div>
       )}
+    </>
+  );
+  if (agendaLabel)
+    return (
+      <>
+        <ManagementToggle
+          expanded={expanded}
+          onToggle={() => setExpanded(!expanded)}
+          label={agendaLabel}
+        />
+        <div
+          hidden={!expanded}
+          className="w-full rounded-xl border border-neutral-200 p-4"
+        >
+          {controls}
+        </div>
+      </>
+    );
+  return (
+    <details className="mt-4 rounded-xl border border-neutral-200 px-4 py-3">
+      <summary className="cursor-pointer text-sm font-semibold text-black">
+        Gestionar
+      </summary>
+
+      {controls}
     </details>
   );
 }
