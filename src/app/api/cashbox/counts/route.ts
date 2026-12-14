@@ -1,3 +1,4 @@
+import { historyQuery } from "@/lib/cashbox/history";
 import { auth } from "@/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -6,7 +7,7 @@ import { lockCashbox } from "@/lib/cashbox/lock";
 import { calculateCashboxBalance } from "@/lib/cashbox/balance";
 import { isCashboxWriteEnabled } from "@/lib/cashbox/is-write-enabled";
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await auth();
 
   if (!session?.user) {
@@ -61,12 +62,23 @@ export async function GET() {
       );
     }
 
+    const query = historyQuery(new URL(request.url).searchParams);
+    if (!query)
+      return Response.json(
+        { error: "Revisa los filtros del historial." },
+        { status: 400 },
+      );
+    const { search, limit } = query;
     const counts = await prisma.cashCount.findMany({
       where: {
         cashboxId: cashbox.id,
+        ...query.dates,
+        ...(search
+          ? { OR: [{ notes: search }, { countedBy: { name: search } }] }
+          : {}),
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: 50,
+      ...query.paging,
       select: {
         id: true,
         countedAmount: true,
@@ -86,7 +98,8 @@ export async function GET() {
     return Response.json(
       {
         initialized: true,
-        counts,
+        nextCursor: counts.length > limit ? counts[limit - 1].id : null,
+        counts: counts.slice(0, limit),
       },
       {
         headers: {

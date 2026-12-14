@@ -1,12 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { cashboxAlertText, exceedsCashLimit } from "@/lib/cashbox/threshold";
 import CashMovementForm from "./CashMovementForm";
 import PurchaseForm from "./PurchaseForm";
-import CashMovementHistory from "./CashMovementHistory";
+import { CajaDialog } from "./CajaDialog";
+import CajaHistory, { LastCount } from "./CajaHistory";
+import {
+  ShoppingBag,
+  ArrowRightLeft,
+  HandCoins,
+  Calculator,
+  RefreshCw,
+  Wallet,
+} from "lucide-react";
 import TechnicianLoanForm from "./TechnicianLoanForm";
 import CashCountForm from "./CashCountForm";
-import CashCountHistory from "./CashCountHistory";
+
 import CashboxActivationForm from "./CashboxActivationForm";
 
 type CashboxData =
@@ -25,6 +35,7 @@ type CashboxData =
       otherCashIn: number;
       cashOut: number;
       balance: number;
+      today: { day: string; sales: number; incoming: number; outgoing: number };
     };
 
 function formatCOP(amount: number): string {
@@ -48,143 +59,67 @@ export default function CashboxDashboard({ userRole }: { userRole: string }) {
   const [error, setError] = useState("");
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
-  const loadCashbox = useCallback(async () => {
-    setIsLoading(true);
-    setError("");
-
+  const loadCashbox = useCallback(async (signal?: AbortSignal) => {
     try {
       const response = await fetch("/api/cashbox", {
-        method: "GET",
-        credentials: "same-origin",
         cache: "no-store",
+        signal,
       });
-
-      if (!response.ok) {
+      if (!response.ok)
         throw new Error("No se pudo consultar la caja de efectivo.");
-      }
-
       const data: CashboxData = await response.json();
-
-      if (typeof data.initialized !== "boolean") {
+      if (signal?.aborted) return;
+      if (typeof data.initialized !== "boolean")
         throw new Error("La respuesta de caja no es válida.");
-      }
-
       if (data.initialized) {
-        const values = [
+        const amounts = [
           data.openingBalance,
           data.cashSales,
           data.cashSalesCount,
           data.otherCashIn,
           data.cashOut,
           data.balance,
+          data.today?.sales,
+          data.today?.incoming,
+          data.today?.outgoing,
         ];
-
         if (
-          values.some((value) => !Number.isSafeInteger(value) || value < 0) ||
+          amounts.some((v) => !Number.isSafeInteger(v) || v < 0) ||
           data.openingBalance +
             data.cashSales +
             data.otherCashIn -
             data.cashOut !==
             data.balance
-        ) {
+        )
           throw new Error("Los valores de caja requieren revisión.");
-        }
       }
-
       setCashbox(data);
+      setHistoryRefreshKey((k) => k + 1);
     } catch (cause) {
-      setCashbox(null);
-
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Ocurrió un error al consultar la caja.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const handleMovementRecorded = useCallback(async () => {
-    setHistoryRefreshKey((current) => current + 1);
-    await loadCashbox();
-  }, [loadCashbox]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function initializeCashbox() {
-      try {
-        const response = await fetch("/api/cashbox", {
-          method: "GET",
-          credentials: "same-origin",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error("No se pudo consultar la caja de efectivo.");
-        }
-
-        const data: CashboxData = await response.json();
-
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        if (typeof data.initialized !== "boolean") {
-          throw new Error("La respuesta de caja no es válida.");
-        }
-
-        if (data.initialized) {
-          const values = [
-            data.openingBalance,
-            data.cashSales,
-            data.cashSalesCount,
-            data.otherCashIn,
-            data.cashOut,
-            data.balance,
-          ];
-
-          if (
-            values.some((value) => !Number.isSafeInteger(value) || value < 0) ||
-            data.openingBalance +
-              data.cashSales +
-              data.otherCashIn -
-              data.cashOut !==
-              data.balance
-          ) {
-            throw new Error("Los valores de caja requieren revisión.");
-          }
-        }
-
-        setCashbox(data);
-      } catch (cause) {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setCashbox(null);
+      if (!signal?.aborted)
         setError(
           cause instanceof Error
             ? cause.message
-            : "Ocurrió un error al consultar la caja.",
+            : "No se pudo actualizar la caja.",
         );
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsLoading(false);
-        }
-      }
+    } finally {
+      if (!signal?.aborted) setIsLoading(false);
     }
-
-    void initializeCashbox();
-
-    return () => {
-      controller.abort();
-    };
   }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) void loadCashbox(controller.signal);
+    });
+    return () => controller.abort();
+  }, [loadCashbox]);
+  const refreshCashbox = () => {
+    setIsLoading(true);
+    setError("");
+    return loadCashbox();
+  };
 
-  if (isLoading) {
+  if (isLoading && !cashbox) {
     return (
       <section
         className="mt-8 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm"
@@ -195,7 +130,7 @@ export default function CashboxDashboard({ userRole }: { userRole: string }) {
     );
   }
 
-  if (error) {
+  if (error && !cashbox?.initialized) {
     return (
       <section
         className="mt-8 rounded-2xl border border-red-200 bg-white p-6 shadow-sm"
@@ -209,7 +144,7 @@ export default function CashboxDashboard({ userRole }: { userRole: string }) {
 
         <button
           type="button"
-          onClick={() => void loadCashbox()}
+          onClick={() => void refreshCashbox()}
           className="mt-4 rounded-lg bg-black px-4 py-2 text-sm font-medium text-white"
         >
           Reintentar
@@ -235,7 +170,7 @@ export default function CashboxDashboard({ userRole }: { userRole: string }) {
         </p>
 
         {userRole === "OWNER" ? (
-          <CashboxActivationForm onActivated={loadCashbox} />
+          <CashboxActivationForm onActivated={refreshCashbox} />
         ) : (
           <p className="mt-3 text-sm text-amber-800">
             Solo el propietario puede activar la caja.
@@ -245,104 +180,128 @@ export default function CashboxDashboard({ userRole }: { userRole: string }) {
     );
   }
 
+  const { today } = cashbox;
   return (
-    <div className="mt-8 space-y-6">
-      <section className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-neutral-500">
-              Saldo disponible en caja
-            </p>
-
-            <h2 className="mt-2 text-4xl font-bold tracking-tight text-black">
-              {formatCOP(cashbox.balance)}
-            </h2>
-
-            <p className="mt-2 text-sm text-neutral-500">
-              Saldo acumulado desde la apertura
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void loadCashbox()}
-            className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-black hover:bg-neutral-100"
-          >
-            Actualizar saldo
-          </button>
-        </div>
-      </section>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            label: "Saldo inicial",
-            value: cashbox.openingBalance,
-          },
-          {
-            label: "Ventas en efectivo",
-            value: cashbox.cashSales,
-          },
-          {
-            label: "Otras entradas",
-            value: cashbox.otherCashIn,
-          },
-          {
-            label: "Salidas de efectivo",
-            value: cashbox.cashOut,
-          },
-        ].map((item) => (
-          <section
-            key={item.label}
-            className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"
-          >
-            <p className="text-sm text-neutral-500">{item.label}</p>
-
-            <p className="mt-2 text-2xl font-semibold text-black">
-              {formatCOP(item.value)}
-            </p>
-          </section>
-        ))}
-      </div>
-
-      <section className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-black">
-          Información de caja
-        </h2>
-
-        <dl className="mt-4 space-y-3 text-sm">
-          <div className="flex flex-wrap justify-between gap-2">
-            <dt className="text-neutral-600">Fecha de apertura</dt>
-
-            <dd className="font-medium text-black">
-              {formatDate(cashbox.openedAt)}
-            </dd>
-          </div>
-
-          <div className="flex flex-wrap justify-between gap-2">
-            <dt className="text-neutral-600">Pagos recibidos en efectivo</dt>
-
-            <dd className="font-medium text-black">{cashbox.cashSalesCount}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <PurchaseForm onPurchaseRecorded={handleMovementRecorded} />
-
-      {userRole === "OWNER" && (
-        <CashMovementForm onMovementRecorded={handleMovementRecorded} />
+    <div className="space-y-4 text-neutral-900">
+      {error && (
+        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-900">
+          {error} El saldo puede estar desactualizado. Pulsa Actualizar saldo.
+        </p>
       )}
-
-      <TechnicianLoanForm onLoanRecorded={handleMovementRecorded} />
-
-      <CashCountForm
-        expectedBalance={cashbox.balance}
-        onCountRecorded={handleMovementRecorded}
-      />
-
-      <CashCountHistory key={historyRefreshKey} />
-
-      <CashMovementHistory key={historyRefreshKey} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-2xl bg-[#1F5A43] p-5 text-white shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-medium">
+              <Wallet size={19} className="text-[#efd598]" />
+              Saldo disponible
+            </h2>
+            <button
+              disabled={isLoading}
+              aria-label="Actualizar saldo"
+              title="Actualizar saldo"
+              onClick={() => void refreshCashbox()}
+              className="grid size-11 place-items-center rounded-full bg-white/10"
+            >
+              <RefreshCw
+                className={isLoading ? "animate-spin" : ""}
+                size={18}
+              />
+            </button>
+          </div>
+          <p
+            aria-live="polite"
+            className="mb-3 text-3xl font-bold tracking-tight sm:text-4xl"
+          >
+            {formatCOP(cashbox.balance)}
+          </p>
+          {userRole === "OWNER" &&
+            !error &&
+            exceedsCashLimit(cashbox.balance) && (
+              <p
+                role="status"
+                className="mb-3 rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950"
+              >
+                {cashboxAlertText}
+              </p>
+            )}
+          <details className="border-t border-white/20 pt-3 text-sm">
+            <summary className="cursor-pointer text-emerald-50">
+              Acumulado desde el {formatDate(cashbox.openedAt)}
+            </summary>
+            <dl className="mt-3 space-y-2">
+              {[
+                ["Saldo inicial", cashbox.openingBalance],
+                [
+                  "Ventas en efectivo (" + cashbox.cashSalesCount + ")",
+                  cashbox.cashSales,
+                ],
+                ["Otras entradas", cashbox.otherCashIn],
+                ["Salidas", cashbox.cashOut],
+              ].map(([label, n]) => (
+                <div key={label} className="flex flex-wrap justify-between">
+                  <dt>{label}</dt>
+                  <dd>{formatCOP(Number(n))}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </section>
+        <div className="space-y-3">
+          <section className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
+            <h2 className="mb-2 text-sm font-bold">
+              Actividad de hoy · {formatDate(today.day + "T12:00:00-05:00")}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { label: "Ventas en efectivo", n: today.sales },
+                { label: "Otras entradas", n: today.incoming },
+                { label: "Salidas", n: today.outgoing },
+              ].map(({ label, n }) => (
+                <div key={label} className="grow">
+                  <p className="text-xs text-neutral-600">{label}</p>
+                  <strong
+                    className={
+                      "text-sm " +
+                      (label === "Salidas" ? "text-rose-700" : "text-[#1F5A43]")
+                    }
+                  >
+                    {formatCOP(n)}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </section>
+          <LastCount key={historyRefreshKey} />
+        </div>
+      </div>
+      <section
+        aria-label="Acciones de caja"
+        className={
+          "grid gap-2 " +
+          (userRole === "OWNER"
+            ? "grid-cols-2 md:grid-cols-4"
+            : "grid-cols-2 sm:grid-cols-3")
+        }
+      >
+        <CajaDialog label="Registrar compra" icon={ShoppingBag}>
+          <PurchaseForm onPurchaseRecorded={refreshCashbox} />
+        </CajaDialog>
+        {userRole === "OWNER" && (
+          <CajaDialog label="Movimiento de caja" icon={ArrowRightLeft}>
+            <CashMovementForm onMovementRecorded={refreshCashbox} />
+          </CajaDialog>
+        )}
+        <CajaDialog label="Préstamo a técnica" icon={HandCoins}>
+          <TechnicianLoanForm onLoanRecorded={refreshCashbox} />
+        </CajaDialog>
+        <CajaDialog label="Contar efectivo" icon={Calculator}>
+          <CashCountForm
+            expectedBalance={cashbox.balance}
+            onCountRecorded={refreshCashbox}
+          />
+        </CajaDialog>
+      </section>
+      <CajaHistory key={historyRefreshKey} />
     </div>
   );
 }

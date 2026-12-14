@@ -1,3 +1,5 @@
+import { scheduleCashboxAlert } from "@/lib/cashbox/owner-alert";
+import { historyQuery } from "@/lib/cashbox/history";
 import { auth } from "@/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -15,7 +17,7 @@ const allowedTypes = [
 
 type MovementType = (typeof allowedTypes)[number];
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await auth();
 
   if (!session?.user) {
@@ -63,12 +65,30 @@ export async function GET() {
       });
     }
 
+    const query = historyQuery(new URL(request.url).searchParams);
+    if (!query)
+      return Response.json(
+        { error: "Revisa los filtros del historial." },
+        { status: 400 },
+      );
+    const { search, limit } = query;
     const movements = await prisma.cashMovement.findMany({
       where: {
         cashboxId: cashbox.id,
+        ...query.dates,
+        ...(query.type ? { type: query.type } : {}),
+        ...(search
+          ? {
+              OR: [
+                { description: search },
+                { recordedBy: { name: search } },
+                { employee: { name: search } },
+              ],
+            }
+          : {}),
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: 50,
+      ...query.paging,
       select: {
         id: true,
         type: true,
@@ -99,7 +119,8 @@ export async function GET() {
 
     return Response.json({
       initialized: true,
-      movements: movements.map((movement) => ({
+      nextCursor: movements.length > limit ? movements[limit - 1].id : null,
+      movements: movements.slice(0, limit).map((movement) => ({
         id: movement.id,
         type: movement.type,
         amount: movement.amount,
@@ -320,6 +341,8 @@ export async function POST(request: Request) {
         { status: result.httpStatus },
       );
     }
+
+    if (!result.duplicate) scheduleCashboxAlert();
 
     return Response.json(
       {

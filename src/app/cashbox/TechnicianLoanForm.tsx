@@ -472,7 +472,7 @@ export default function TechnicianLoanForm({
   }
 
   return (
-    <section className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+    <section data-pending={hasPendingLoan} data-saving={isSaving} className="bg-white p-4 sm:p-6">
       <h2 className="text-xl font-semibold text-black">Préstamos a técnicas</h2>
 
       <p className="mt-2 text-sm text-neutral-600">
