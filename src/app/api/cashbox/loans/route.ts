@@ -1,3 +1,4 @@
+import { scheduleCashboxAlert } from "@/lib/cashbox/owner-alert";
 import { auth } from "@/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -455,6 +456,8 @@ export async function POST(request: Request) {
         timeout: 15000,
       },
     );
+
+    if (!result.duplicate) scheduleCashboxAlert();
 
     return Response.json(
       {

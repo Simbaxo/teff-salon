@@ -150,6 +150,7 @@ model User {
 }
 
 model PushSubscription {
+  cashboxAlertToken String?
   id Int @id @default(autoincrement())
 
   userId Int

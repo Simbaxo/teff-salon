@@ -815,7 +815,7 @@ export default function PurchaseForm({
   }
 
   return (
-    <section className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+    <section data-pending={hasPendingPurchase || Boolean(recoveryError)} data-saving={isSaving || isUploadingReceipt} className="bg-white p-4 sm:p-6">
       <div>
         <h2 className="text-xl font-semibold text-black">Registrar compra</h2>
 

@@ -1,3 +1,4 @@
+import { scheduleCashboxAlert } from "@/lib/cashbox/owner-alert";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getExpenseStaff } from "@/lib/expenses/staff-auth";
@@ -300,6 +301,8 @@ export async function POST(request: Request) {
         { status: result.status, headers },
       );
     }
+
+    if (!result.duplicate && result.cashMovementId) scheduleCashboxAlert();
 
     return Response.json(
       {

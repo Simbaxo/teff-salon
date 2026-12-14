@@ -1,3 +1,5 @@
+import { scheduleCashboxAlert } from "@/lib/cashbox/owner-alert";
+import { getTeffToday, getTeffDayStart, addTeffDays } from "@/lib/datetime";
 import { auth } from "@/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -37,8 +39,35 @@ export async function GET() {
           };
         }
 
+        const day = getTeffToday();
+        const createdAt = {
+          gte: new Date(
+            Math.max(
+              getTeffDayStart(day).getTime(),
+              cashbox.openedAt.getTime(),
+            ),
+          ),
+          lt: getTeffDayStart(addTeffDays(day, 1)),
+        };
+        const payments = await tx.payment.aggregate({
+          where: { paymentMethod: "CASH", createdAt },
+          _sum: { amount: true },
+        });
+        const movementSum = async (amount: { gt: number } | { lt: number }) =>
+          (
+            await tx.cashMovement.aggregate({
+              where: { cashboxId: cashbox.id, createdAt, amount },
+              _sum: { amount: true },
+            })
+          )._sum.amount ?? 0;
         return {
           initialized: true as const,
+          today: {
+            day,
+            sales: payments._sum.amount ?? 0,
+            incoming: await movementSum({ gt: 0 }),
+            outgoing: Math.abs(await movementSum({ lt: 0 })),
+          },
           ...(await calculateCashboxBalance(tx, cashbox)),
         };
       },
@@ -180,6 +209,8 @@ export async function POST(request: Request) {
         { status: result.httpStatus ?? 409 },
       );
     }
+
+    scheduleCashboxAlert();
 
     return Response.json(result, {
       status: 201,
