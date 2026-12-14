@@ -1,3 +1,4 @@
+import { salarySelection, weeklySalaryDetails } from "@/lib/payroll/fixed-weekly-salary";
 
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -187,8 +188,12 @@ export async function DELETE(
                     },
                 });
 
+                const employee = await tx.employee.findUniqueOrThrow({
+                    where: { id: entry.employeeId },
+                    select: salarySelection(serviceStart),
+                });
                 const totals = calculatePayroll({
-                    salaryTotal: entry.salaryTotal,
+                    ...weeklySalaryDetails(employee, serviceStart),
                     commissions,
                     tips,
                     adjustments: remainingAdjustments,

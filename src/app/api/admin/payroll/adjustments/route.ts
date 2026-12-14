@@ -1,3 +1,4 @@
+import { salarySelection, weeklySalaryDetails } from "@/lib/payroll/fixed-weekly-salary";
 
 import { auth } from "@/auth";
 import { Prisma } from "@/generated/prisma/client";
@@ -76,6 +77,7 @@ export async function POST(request: Request) {
                     select: {
                         id: true,
                         active: true,
+                        ...salarySelection(startDate),
                     },
                 });
 
@@ -197,7 +199,7 @@ export async function POST(request: Request) {
 
                 // Recalculate the complete draft statement.
                 const totals = calculatePayroll({
-                    salaryTotal: entry.salaryTotal,
+                    ...weeklySalaryDetails(employee, startDate),
                     commissions,
                     tips,
                     adjustments,

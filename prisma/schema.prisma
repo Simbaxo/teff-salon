@@ -27,7 +27,18 @@ model Service {
   appointmentServices AppointmentService[]
 }
 
+model WeeklySalaryPlan {
+  employeeId         Int
+  effectiveWeek      DateTime @db.Date
+  basicSalary        Int
+  transportAllowance Int
+  employee           Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@id([employeeId, effectiveWeek])
+}
+
 model Employee {
+  weeklySalaryPlans WeeklySalaryPlan[]
   id     Int     @id @default(autoincrement())
   name   String
   active Boolean @default(true)
@@ -588,6 +599,10 @@ model PayrollEntry {
   // Fixed salary earned during this payroll week.
   // Stored permanently in the weekly financial snapshot.
   salaryTotal     Int @default(0)
+  // Transport is included in gross salary. Deductions are stored separately.
+  transportAllowance Int @default(0)
+  healthDeduction    Int @default(0)
+  pensionDeduction   Int @default(0)
   productionTotal Int @default(0)
   commissionTotal Int @default(0)
   tipsTotal       Int @default(0)

@@ -1,3 +1,4 @@
+import type { SalaryAmounts } from "./calculations";
 
 import {
     calculateWeeklyPayrollSummary,
@@ -31,11 +32,9 @@ type DraftAdjustment = {
     amount: number;
 };
 
-type DraftSummaryInput = {
+type DraftSummaryInput = SalaryAmounts & {
     employeeId: number;
     payrollEntryId: number | null;
-    // Fixed weekly salary, zero for commission-based employees.
-    salaryTotal?: number;
     commissions: DraftCommission[];
     tips: DraftTip[];
     adjustments: DraftAdjustment[];
@@ -51,7 +50,10 @@ export function calculatePayrollDraftSummary(
     const weekly = calculateWeeklyPayrollSummary({
         employeeId: input.employeeId,
         payrollEntryId: input.payrollEntryId,
-        salaryTotal: input.salaryTotal ?? 0,
+        salaryTotal: input.salaryTotal,
+        transportAllowance: input.transportAllowance,
+        healthDeduction: input.healthDeduction,
+        pensionDeduction: input.pensionDeduction,
         commissions: input.commissions,
         tips: input.tips,
         adjustments: input.adjustments,
