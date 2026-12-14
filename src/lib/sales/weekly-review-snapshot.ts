@@ -1,11 +1,8 @@
-
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { addTeffDays } from "@/lib/datetime";
 
-import {
-    calculateLoyaltyDiscount,
-} from "@/lib/loyalty/discounts";
+import { calculateLoyaltyDiscount } from "@/lib/loyalty/discounts";
 
 /**
  * Read the financial records belonging to a Monday–Sunday
@@ -18,7 +15,7 @@ import {
  */
 export async function getWeeklySalesSnapshot(
     tx: Prisma.TransactionClient,
-    week: string
+    week: string,
 ) {
     const start = new Date(`${week}T00:00:00.000Z`);
     const nextMonday = addTeffDays(week, 7);
@@ -140,8 +137,7 @@ export async function getWeeklySalesSnapshot(
 
         const crossWeek = sale.saleAppointments.some(
             ({ appointment }) =>
-                appointment.date < start ||
-                appointment.date >= end
+                appointment.date < start || appointment.date >= end,
         );
 
         if (crossWeek) {
@@ -153,23 +149,19 @@ export async function getWeeklySalesSnapshot(
         }
 
         const attributedCount = sale.lineItems.filter(
-            (item) => item.employeeId !== null
+            (item) => item.employeeId !== null,
         ).length;
 
         if (
             sale.lineItems.length === 0 ||
-            (
-                attributedCount > 0 &&
-                attributedCount !== sale.lineItems.length
-            )
+            (attributedCount > 0 && attributedCount !== sale.lineItems.length)
         ) {
             codes.push("ATRIBUCION_INCOMPLETA");
         }
 
         const productionTotal = sale.commissions.reduce(
-            (total, commission) =>
-                total + commission.commissionBase,
-            0
+            (total, commission) => total + commission.commissionBase,
+            0,
         );
 
         // Ordinary sales reconcile production against collected revenue.
@@ -183,11 +175,9 @@ export async function getWeeklySalesSnapshot(
             const reward = redemption.reward;
 
             const validRewardType =
-                reward.type === "WELCOME" ||
-                reward.type === "VISIT_MILESTONE";
+                reward.type === "WELCOME" || reward.type === "VISIT_MILESTONE";
 
-            const shouldProtectCommissions =
-                reward.type === "VISIT_MILESTONE";
+            const shouldProtectCommissions = reward.type === "VISIT_MILESTONE";
 
             const calculated = calculateLoyaltyDiscount(
                 redemption.eligibleSubtotal,
@@ -195,9 +185,8 @@ export async function getWeeklySalesSnapshot(
                     discountPercent: redemption.discountPercent,
                     maximumDiscount: redemption.maximumDiscount,
                     minimumPurchase: redemption.minimumPurchase,
-                    protectTechnicianCommissions:
-                        shouldProtectCommissions,
-                }
+                    protectTechnicianCommissions: shouldProtectCommissions,
+                },
             );
 
             if (
@@ -212,17 +201,13 @@ export async function getWeeklySalesSnapshot(
                 redemption.eligibleSubtotal > sale.subtotal ||
                 redemption.discountAmount !== sale.discountTotal ||
                 sale.subtotal - sale.discountTotal !== sale.finalTotal ||
-                (
-                    calculated.success &&
-                    (
-                        redemption.discountAmount !==
-                            calculated.data.discountAmount ||
+                (calculated.success &&
+                    (redemption.discountAmount !==
+                        calculated.data.discountAmount ||
                         redemption.finalEligibleAmount !==
                             calculated.data.finalEligibleAmount ||
                         redemption.protectedCommissionBaseAmount !==
-                            calculated.data.protectedCommissionBaseAmount
-                    )
-                )
+                            calculated.data.protectedCommissionBaseAmount))
             ) {
                 codes.push("FIDELIZACION_NO_CONCILIA");
             } else {
@@ -244,16 +229,14 @@ export async function getWeeklySalesSnapshot(
 
         if (attributedCount === sale.lineItems.length) {
             const technicianIds = new Set(
-                sale.commissions.map(
-                    (commission) => commission.employeeId
-                )
+                sale.commissions.map((commission) => commission.employeeId),
             );
 
             if (
                 sale.lineItems.some(
                     (item) =>
                         item.employeeId !== null &&
-                        !technicianIds.has(item.employeeId)
+                        !technicianIds.has(item.employeeId),
                 )
             ) {
                 codes.push("TECNICA_SIN_PRODUCCION");
@@ -265,18 +248,14 @@ export async function getWeeklySalesSnapshot(
         // Cash tips are paid directly to technicians.
         const paymentTotal = sale.payments.reduce(
             (total, payment) => total + payment.amount,
-            0
+            0,
         );
 
         const electronicTipTotal = sale.tips
             .filter((tip) => tip.paymentMethod !== "CASH")
-            .reduce(
-                (total, tip) => total + tip.amount,
-                0
-            );
+            .reduce((total, tip) => total + tip.amount, 0);
 
-        const expectedPaymentTotal =
-            sale.finalTotal + electronicTipTotal;
+        const expectedPaymentTotal = sale.finalTotal + electronicTipTotal;
 
         if (
             !Number.isSafeInteger(paymentTotal) ||
@@ -295,7 +274,7 @@ export async function getWeeklySalesSnapshot(
                     !Number.isSafeInteger(payment.amount) ||
                     payment.amount < 0 ||
                     !Number.isSafeInteger(payment.processingFee) ||
-                    payment.processingFee < 0
+                    payment.processingFee < 0,
             )
         ) {
             codes.push("PAGO_INVALIDO");
@@ -313,24 +292,42 @@ export async function getWeeklySalesSnapshot(
 
     const salesTotal = sales.reduce(
         (total, sale) => total + sale.finalTotal,
-        0
+        0,
     );
 
     // Preserve existing fingerprints for sales without loyalty.
     // Include redemption evidence only when a reward was applied.
 
-    const snapshotSales = sales.map(
-        ({ loyaltyRedemption, ...sale }) =>
-            loyaltyRedemption
-                ? { ...sale, loyaltyRedemption }
-                : sale
+    const snapshotSales = sales.map(({ loyaltyRedemption, ...sale }) =>
+        loyaltyRedemption ? { ...sale, loyaltyRedemption } : sale,
     );
 
     const snapshotHash = createHash("sha256")
         .update(JSON.stringify(snapshotSales))
         .digest("hex");
 
+    // Internal checklist keys only. Leave the payroll fingerprint unchanged.
+    const ids = new Set(
+        sales.flatMap((s) =>
+            [...s.commissions, ...s.tips].map((t) => t.employeeId),
+        ),
+    );
+    const technicians = [...ids].map((employeeId) => ({
+        employeeId,
+        fingerprint: createHash("sha256")
+            .update(
+                JSON.stringify(
+                    snapshotSales.filter((s) =>
+                        [...s.commissions, ...s.tips].some(
+                            (t) => t.employeeId === employeeId,
+                        ),
+                    ),
+                ),
+            )
+            .digest("hex"),
+    }));
     return {
+        technicians,
         salesCount,
         salesTotal,
         snapshotHash,

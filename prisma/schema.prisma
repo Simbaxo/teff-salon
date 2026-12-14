@@ -2352,3 +2352,29 @@ model BookingPhotoRateLimit {
 
   @@index([expiresAt])
 }
+
+model TechnicianSalesCheck {
+  weekStart DateTime @db.Date
+  employeeId Int
+  fingerprint String
+  verified Boolean
+  note String
+  reviewerId Int
+  reviewerName String
+  updatedAt DateTime @updatedAt
+
+  @@id([weekStart,employeeId])
+}
+
+model SaleCorrection {
+  id Int @id @default(autoincrement())
+  saleId Int
+  ownerId Int
+  ownerName String
+  reason String
+  before Json
+  after Json
+  createdAt DateTime @default(now())
+
+  @@index([saleId])
+}

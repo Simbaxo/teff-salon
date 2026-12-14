@@ -1,4 +1,4 @@
-
+import { checklist } from "@/lib/sales/checklist";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { validatePayrollWeek } from "@/lib/payroll/review-validation";
@@ -9,149 +9,139 @@ export async function GET(request: Request) {
     const session = await auth();
 
     if (!session?.user) {
-        return Response.json(
-            { error: "Unauthorized" },
-            { status: 401 }
-        );
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (
-        session.user.role !== "OWNER" &&
-        session.user.role !== "RECEPTIONIST"
-    ) {
-        return Response.json(
-            { error: "Forbidden" },
-            { status: 403 }
-        );
+    if (session.user.role !== "OWNER" && session.user.role !== "RECEPTIONIST") {
+        return Response.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const week = new URL(request.url).searchParams.get("week");
     const start = validatePayrollWeek(week);
 
     if (!start || !week) {
-        return Response.json(
-            { error: "Semana inválida." },
-            { status: 400 }
-        );
+        return Response.json({ error: "Semana inválida." }, { status: 400 });
     }
 
     const nextMonday = addTeffDays(week, 7);
     const end = new Date(`${nextMonday}T00:00:00.000Z`);
 
     try {
-        const { sales, snapshot } = await prisma.$transaction(
+        const { sales, snapshot, checks } = await prisma.$transaction(
             async (tx) => {
                 const sales = await tx.sale.findMany({
-            where: {
-                saleAppointments: {
-                    some: {
-                        appointment: {
-                            date: {
-                                gte: start,
-                                lt: end,
+                    where: {
+                        saleAppointments: {
+                            some: {
+                                appointment: {
+                                    date: {
+                                        gte: start,
+                                        lt: end,
+                                    },
+                                },
                             },
                         },
                     },
-                },
-            },
-            select: {
-                id: true,
-                createdAt: true,
-                subtotal: true,
-                discountTotal: true,
-                finalTotal: true,
-                lineItems: {
                     select: {
                         id: true,
-                        itemName: true,
-                        itemType: true,
-                        unitPrice: true,
-                        employeeId: true,
-                    },
-                },
-                payments: {
-                    select: {
-                        paymentMethod: true,
-                        amount: true,
-                        processingFee: true,
-                    },
-                },
-                tips: {
-                    select: {
-                        employeeId: true,
-                        amount: true,
-                        paymentMethod: true,
-                        employee: {
-                            select: {
-                                name: true,
-                            },
-                        },
-                    },
-                },
-                commissions: {
-                    select: {
-                        employeeId: true,
-                        commissionBase: true,
-                        employee: {
+                        createdAt: true,
+                        subtotal: true,
+                        discountTotal: true,
+                        finalTotal: true,
+                        lineItems: {
+                            orderBy: { id: "asc" },
                             select: {
                                 id: true,
-                                name: true,
+                                itemName: true,
+                                itemType: true,
+                                unitPrice: true,
+                                employeeId: true,
                             },
                         },
-                    },
-                },
-                saleAppointments: {
-                    select: {
-                        appointment: {
+                        payments: {
                             select: {
-                                date: true,
+                                paymentMethod: true,
+                                amount: true,
+                                processingFee: true,
+                            },
+                        },
+                        tips: {
+                            select: {
                                 employeeId: true,
+                                amount: true,
+                                paymentMethod: true,
+                                employee: {
+                                    select: {
+                                        name: true,
+                                    },
+                                },
+                            },
+                        },
+                        commissions: {
+                            select: {
+                                employeeId: true,
+                                commissionBase: true,
                                 employee: {
                                     select: {
                                         id: true,
                                         name: true,
                                     },
                                 },
-                                customer: {
+                            },
+                        },
+                        saleAppointments: {
+                            select: {
+                                appointment: {
                                     select: {
-                                        name: true,
+                                        date: true,
+                                        employeeId: true,
+                                        employee: {
+                                            select: {
+                                                id: true,
+                                                name: true,
+                                            },
+                                        },
+                                        customer: {
+                                            select: {
+                                                name: true,
+                                            },
+                                        },
                                     },
                                 },
                             },
                         },
                     },
-                },
-            },
                     orderBy: {
                         id: "asc",
                     },
                 });
 
-                const snapshot = await getWeeklySalesSnapshot(
-                    tx,
-                    week
-                );
+                const snapshot = await getWeeklySalesSnapshot(tx, week);
 
-                return { sales, snapshot };
+                const checks = checklist(
+                    snapshot.technicians,
+                    await tx.technicianSalesCheck.findMany({
+                        where: { weekStart: start },
+                    }),
+                );
+                return { sales, snapshot, checks };
             },
             {
                 isolationLevel: "Serializable",
-            }
+            },
         );
 
         const snapshotIssuesBySale = new Map(
-            snapshot.issues.map(
-                (issue) => [issue.saleId, issue.codes]
-            )
+            snapshot.issues.map((issue) => [issue.saleId, issue.codes]),
         );
 
         const results = sales.map((sale) => {
             const dates = sale.saleAppointments.map(
-                ({ appointment }) => appointment.date
+                ({ appointment }) => appointment.date,
             );
 
             const attributedCount = sale.lineItems.filter(
-                (item) => item.employeeId !== null
+                (item) => item.employeeId !== null,
             ).length;
 
             const attributionMode =
@@ -163,53 +153,45 @@ export async function GET(request: Request) {
                         ? "ATTRIBUTED"
                         : "PARTIAL";
 
-            const technicians = sale.commissions.map(
-                (commission) => ({
-                    employeeId: commission.employeeId,
-                    name: commission.employee.name,
-                    production: commission.commissionBase,
-                    services:
-                        attributionMode === "ATTRIBUTED"
-                            ? sale.lineItems
-                                  .filter(
-                                      (item) =>
-                                          item.employeeId ===
-                                          commission.employeeId
-                                  )
-                                  .map((item) => ({
-                                      id: item.id,
-                                      name: item.itemName,
-                                      type: item.itemType,
-                                      price: item.unitPrice,
-                                  }))
-                            : [],
-                })
-            );
+            const technicians = sale.commissions.map((commission) => ({
+                employeeId: commission.employeeId,
+                name: commission.employee.name,
+                production: commission.commissionBase,
+                services:
+                    attributionMode === "ATTRIBUTED"
+                        ? sale.lineItems
+                              .filter(
+                                  (item) =>
+                                      item.employeeId === commission.employeeId,
+                              )
+                              .map((item) => ({
+                                  id: item.id,
+                                  name: item.itemName,
+                                  type: item.itemType,
+                                  price: item.unitPrice,
+                              }))
+                        : [],
+            }));
 
             // Reuse the authoritative weekly snapshot validation.
             // Both audit display and weekly confirmation must
             // report the same financial reconciliation results.
 
-            const issues = [
-                ...(snapshotIssuesBySale.get(sale.id) ?? []),
-            ];
+            const issues = [...(snapshotIssuesBySale.get(sale.id) ?? [])];
 
             return {
                 saleId: sale.id,
                 saleDate: sale.createdAt,
                 serviceDates: [
                     ...new Set(
-                        dates.map((date) =>
-                            date.toISOString().slice(0, 10)
-                        )
+                        dates.map((date) => date.toISOString().slice(0, 10)),
                     ),
                 ],
                 customers: [
                     ...new Set(
                         sale.saleAppointments.map(
-                            ({ appointment }) =>
-                                appointment.customer.name
-                        )
+                            ({ appointment }) => appointment.customer.name,
+                        ),
                     ),
                 ],
                 subtotal: sale.subtotal,
@@ -217,6 +199,10 @@ export async function GET(request: Request) {
                 finalTotal: sale.finalTotal,
                 attributionMode,
                 technicians,
+                items: sale.lineItems.map((i) => ({
+                    name: i.itemName,
+                    price: i.unitPrice,
+                })),
                 payments: sale.payments,
                 tips: sale.tips.map((tip) => ({
                     employeeId: tip.employeeId,
@@ -231,20 +217,18 @@ export async function GET(request: Request) {
         return Response.json({
             week,
             readOnly: true,
+            checks,
             sales: results,
             snapshotHash: snapshot.snapshotHash,
             canReview: snapshot.canReview,
             reviewIssues: snapshot.issues,
         });
     } catch (error) {
-        console.error(
-            "Failed to load weekly sales audit:",
-            error
-        );
+        console.error("Failed to load weekly sales audit:", error);
 
         return Response.json(
             { error: "No se pudo cargar la revisión semanal." },
-            { status: 500 }
+            { status: 500 },
         );
     }
 }

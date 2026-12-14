@@ -1,4 +1,4 @@
-
+import { checklist } from "@/lib/sales/checklist";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { canManageStaff } from "@/lib/auth-roles";
@@ -8,48 +8,34 @@ import { getWeeklySalesSnapshot } from "@/lib/sales/weekly-review-snapshot";
 
 function getReviewStatus(
     review: { snapshotHash: string } | null,
-    currentHash: string
+    currentHash: string,
 ) {
     if (!review) return "PENDING";
 
-    return review.snapshotHash === currentHash
-        ? "REVIEWED"
-        : "OUTDATED";
+    return review.snapshotHash === currentHash ? "REVIEWED" : "OUTDATED";
 }
 
 export async function GET(request: Request) {
     const session = await auth();
 
     if (!session?.user) {
-        return Response.json(
-            { error: "Unauthorized" },
-            { status: 401 }
-        );
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     if (!canManageStaff(session.user.role)) {
-        return Response.json(
-            { error: "Forbidden" },
-            { status: 403 }
-        );
+        return Response.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const week = new URL(request.url).searchParams.get("week");
     const start = validatePayrollWeek(week);
 
     if (!week || !start) {
-        return Response.json(
-            { error: "Semana inválida." },
-            { status: 400 }
-        );
+        return Response.json({ error: "Semana inválida." }, { status: 400 });
     }
 
     try {
         const result = await prisma.$transaction(async (tx) => {
-            const snapshot = await getWeeklySalesSnapshot(
-                tx,
-                week
-            );
+            const snapshot = await getWeeklySalesSnapshot(tx, week);
 
             const review = await tx.weeklySalesReview.findUnique({
                 where: { weekStart: start },
@@ -68,10 +54,7 @@ export async function GET(request: Request) {
 
             return {
                 week,
-                status: getReviewStatus(
-                    review,
-                    snapshot.snapshotHash
-                ),
+                status: getReviewStatus(review, snapshot.snapshotHash),
                 canReview: snapshot.canReview,
                 issues: snapshot.issues,
                 salesCount: snapshot.salesCount,
@@ -88,7 +71,7 @@ export async function GET(request: Request) {
 
         return Response.json(
             { error: "No se pudo consultar la revisión." },
-            { status: 500 }
+            { status: 500 },
         );
     }
 }
@@ -97,26 +80,17 @@ export async function POST(request: Request) {
     const session = await auth();
 
     if (!session?.user) {
-        return Response.json(
-            { error: "Unauthorized" },
-            { status: 401 }
-        );
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     if (!canManageStaff(session.user.role)) {
-        return Response.json(
-            { error: "Forbidden" },
-            { status: 403 }
-        );
+        return Response.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const userId = Number(session.user.id);
 
     if (!Number.isSafeInteger(userId) || userId <= 0) {
-        return Response.json(
-            { error: "Usuario inválido." },
-            { status: 401 }
-        );
+        return Response.json({ error: "Usuario inválido." }, { status: 401 });
     }
 
     let body: unknown;
@@ -124,10 +98,7 @@ export async function POST(request: Request) {
     try {
         body = await request.json();
     } catch {
-        return Response.json(
-            { error: "Solicitud inválida." },
-            { status: 400 }
-        );
+        return Response.json({ error: "Solicitud inválida." }, { status: 400 });
     }
 
     if (
@@ -138,7 +109,7 @@ export async function POST(request: Request) {
     ) {
         return Response.json(
             { error: "Faltan datos de revisión." },
-            { status: 400 }
+            { status: 400 },
         );
     }
 
@@ -154,7 +125,7 @@ export async function POST(request: Request) {
     ) {
         return Response.json(
             { error: "Datos de revisión inválidos." },
-            { status: 400 }
+            { status: 400 },
         );
     }
 
@@ -169,15 +140,13 @@ export async function POST(request: Request) {
                     where: { id: userId },
                     select: {
                         id: true,
+                        name: true,
                         active: true,
                         role: true,
                     },
                 });
 
-                if (
-                    !reviewer?.active ||
-                    !canManageStaff(reviewer.role)
-                ) {
+                if (!reviewer?.active || !canManageStaff(reviewer.role)) {
                     return {
                         error: "Usuario no autorizado.",
                         status: 403,
@@ -185,12 +154,9 @@ export async function POST(request: Request) {
                 }
 
                 // Recalculate after acquiring the lock.
-                const snapshot = await getWeeklySalesSnapshot(
-                    tx,
-                    week
-                );
+                const snapshot = await getWeeklySalesSnapshot(tx, week);
 
-                if (!snapshot.canReview) {
+                if (!snapshot.canReview && !("check" in body)) {
                     return {
                         error: "Hay ventas pendientes de revisión.",
                         status: 409,
@@ -205,6 +171,65 @@ export async function POST(request: Request) {
                     };
                 }
 
+                const existing = await tx.weeklySalesReview.findUnique({
+                    where: { weekStart: start },
+                });
+                if (existing?.snapshotHash === snapshotHash)
+                    return {
+                        error: "La semana ya fue confirmada.",
+                        status: 409,
+                    };
+                const checks = checklist(
+                    snapshot.technicians,
+                    await tx.technicianSalesCheck.findMany({
+                        where: { weekStart: start },
+                    }),
+                );
+                if ("check" in body) {
+                    const c = body.check as {
+                        employeeId: number;
+                        verified: boolean;
+                        note: string;
+                        version: string;
+                    };
+                    const key = snapshot.technicians.find(
+                        (t) => t.employeeId === c?.employeeId,
+                    );
+                    const old = checks.find(
+                        (t) => t.employeeId === c?.employeeId,
+                    );
+                    if (
+                        !key ||
+                        !old ||
+                        typeof c.verified !== "boolean" ||
+                        typeof c.note !== "string" ||
+                        c.note.length > 500 ||
+                        c.version !== old.version
+                    )
+                        return {
+                            error: "Datos inválidos o cambiados. Actualiza la revisión.",
+                            status: 409,
+                        };
+                    const data = {
+                        verified: c.verified,
+                        note: c.note.trim(),
+                        fingerprint: key.fingerprint,
+                        reviewerId: userId,
+                        reviewerName: reviewer.name,
+                    };
+                    const id = { weekStart: start, employeeId: key.employeeId };
+                    await tx.technicianSalesCheck.upsert({
+                        where: { weekStart_employeeId: id },
+                        create: { ...id, ...data },
+                        update: data,
+                    });
+                    return { success: true, status: "SAVED" };
+                }
+                if (!checks.length || checks.some((c) => !c.verified))
+                    return {
+                        error: "Falta verificar la producción de cada técnica.",
+                        status: 409,
+                    };
                 const review = await tx.weeklySalesReview.upsert({
                     where: {
                         weekStart: start,
@@ -240,15 +265,12 @@ export async function POST(request: Request) {
                 isolationLevel: "Serializable",
                 maxWait: 5000,
                 timeout: 15000,
-            }
+            },
         );
 
         if ("error" in result) {
             return Response.json(result, {
-                status:
-                    typeof result.status === "number"
-                        ? result.status
-                        : 409,
+                status: typeof result.status === "number" ? result.status : 409,
             });
         }
 
@@ -258,10 +280,9 @@ export async function POST(request: Request) {
 
         return Response.json(
             {
-                error:
-                    "No se pudo confirmar la revisión. Actualiza e intenta nuevamente.",
+                error: "No se pudo confirmar la revisión. Actualiza e intenta nuevamente.",
             },
-            { status: 409 }
+            { status: 409 },
         );
     }
 }
