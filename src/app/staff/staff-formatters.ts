@@ -14,7 +14,7 @@ export function getStatusLabel(status: string) {
     case "NO_SHOW":
       return "No Asistió";
     case "CHECKED_IN":
-      return "Cliente llego";
+      return "Cliente llegó";
     case "IN_PROGRESS":
       return "En servicio";
     default:
@@ -25,7 +25,7 @@ export function getStatusLabel(status: string) {
 export function getStatusClasses(status: string) {
   switch (status) {
     case "BOOKED":
-      return "bg-neutral-100 text-neutral-700";
+      return "bg-emerald-50 text-emerald-800";
 
     case "REQUESTED":
       return "bg-yellow-100 text-yellow-800";

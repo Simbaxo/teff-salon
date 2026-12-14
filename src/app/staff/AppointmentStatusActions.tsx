@@ -26,25 +26,23 @@ export default function AppointmentStatusActions({
   return (
     <>
       {appointment.status === "REQUESTED" && (
-        <div className="mt-5">
-          <button
-            type="button"
-            onClick={() => onUpdateStatus(appointment.id, "BOOKED")}
-            className="rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white"
-          >
-            Confirmar Cita
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => onUpdateStatus(appointment.id, "BOOKED")}
+          className="rounded-xl bg-[#1F5A43] hover:bg-[#174632] min-h-11 px-4 py-2.5 text-sm font-semibold text-white"
+        >
+          Confirmar Cita
+        </button>
       )}
 
       {appointment.status === "BOOKED" && (
-        <div className="mt-5 flex flex-wrap gap-3">
+        <>
           {(appointment.bookingId === null ||
             bookingAppointmentCount === 1) && (
             <button
               type="button"
               onClick={() => onUpdateStatus(appointment.id, "CHECKED_IN")}
-              className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+              className="rounded-xl bg-blue-600 min-h-11 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
             >
               Cliente Llegó
             </button>
@@ -62,7 +60,7 @@ export default function AppointmentStatusActions({
                   onUpdateStatus(appointment.id, "NO_SHOW");
                 }
               }}
-              className="rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-black"
+              className="rounded-xl border border-neutral-300 bg-white min-h-11 px-4 py-2.5 text-sm font-semibold text-black"
             >
               No Asistió
             </button>
@@ -79,21 +77,21 @@ export default function AppointmentStatusActions({
                 onUpdateStatus(appointment.id, "CANCELLED");
               }
             }}
-            className="rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-black"
+            className="rounded-xl border border-red-200 bg-white min-h-11 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50"
           >
             {isMultiServiceBooking ? "Cancelar Servicio" : "Cancelar Cita"}
           </button>
-        </div>
+        </>
       )}
 
       {(appointment.status === "CHECKED_IN" ||
         appointment.status === "IN_PROGRESS") && (
-        <div className="mt-5 flex flex-wrap gap-3">
+        <>
           {!isMultiServiceBooking && (
             <>
               <Link
                 href={`/staff/checkout/${appointment.id}`}
-                className="inline-block rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white hover:bg-green-700"
+                className="inline-flex items-center rounded-xl bg-[#1F5A43] min-h-11 px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#174632]"
               >
                 Finalizar Servicio
               </Link>
@@ -109,7 +107,7 @@ export default function AppointmentStatusActions({
                     onUpdateStatus(appointment.id, "BOOKED");
                   }
                 }}
-                className="rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-black"
+                className="rounded-xl border border-neutral-300 bg-white min-h-11 px-4 py-2.5 text-sm font-semibold text-black"
               >
                 Deshacer Llegada
               </button>
@@ -127,11 +125,11 @@ export default function AppointmentStatusActions({
                 onUpdateStatus(appointment.id, "CANCELLED");
               }
             }}
-            className="rounded-xl border border-red-200 bg-white px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50"
+            className="rounded-xl border border-red-200 bg-white min-h-11 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50"
           >
             {isMultiServiceBooking ? "Cancelar Servicio" : "Cancelar Cita"}
           </button>
-        </div>
+        </>
       )}
     </>
   );

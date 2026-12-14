@@ -156,13 +156,14 @@ export async function GET(request: Request) {
 
     const rewardsCustomerIds = new Set<number>();
 
-    if (mode === "upcoming") {
+    if (mode === "upcoming" || mode === "agenda") {
       const today = getTeffToday();
       const currentMinutes = getTeffCurrentMinutes();
 
-      const upcomingCustomerIds = appointments
+      const badgeCustomerIds = appointments
         .filter((appointment) => {
           if (appointment.status === "COMPLETED") return false;
+          if (mode === "agenda") return true;
 
           const date = appointment.date.toISOString().slice(0, 10);
 
@@ -180,14 +181,14 @@ export async function GET(request: Request) {
       try {
         const activeIds = await getActiveRewardsCustomerIds(
           prisma,
-          upcomingCustomerIds,
+          badgeCustomerIds,
         );
 
         for (const id of activeIds) {
           rewardsCustomerIds.add(id);
         }
       } catch {
-        console.error("Unable to load upcoming Rewards badges.");
+        console.error("Unable to load staff Rewards badges.");
       }
     }
 
@@ -195,7 +196,7 @@ export async function GET(request: Request) {
       appointments.map(({ booking, ...appointment }) => ({
         ...appointment,
         hasDesignPhoto: Boolean(booking?.designPhotoPath),
-        ...(mode === "upcoming"
+        ...(mode === "upcoming" || mode === "agenda"
           ? {
               isRewardsMember: rewardsCustomerIds.has(appointment.customer.id),
             }
