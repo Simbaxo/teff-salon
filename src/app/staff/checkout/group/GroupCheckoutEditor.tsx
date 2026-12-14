@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRef, useState, type ComponentProps } from "react";
 
 import { calculateBoldProcessingFee } from "@/lib/checkout/bold-processing-fee";
-import CheckoutEditor, { type CheckoutPayload } from "../[id]/CheckoutEditor";
+import CheckoutEditor, {
+  type CheckoutDraft,
+  type CheckoutPayload,
+} from "../[id]/CheckoutEditor";
 
 export type GroupCheckoutVisit = Pick<
   ComponentProps<typeof CheckoutEditor>,
@@ -22,7 +25,77 @@ export type GroupCheckoutVisit = Pick<
 type StagedVisit = {
   visit: GroupCheckoutVisit;
   payload: CheckoutPayload;
+  draft: CheckoutDraft;
 };
+
+function groupError(status: number, detail: unknown, staged: StagedVisit[]) {
+  const data =
+    detail && typeof detail === "object"
+      ? (detail as Record<string, unknown>)
+      : {};
+  const item = staged.find(
+    ({ visit }) => visit.appointmentId === data.appointmentId,
+  );
+  const service = item?.draft.services.find(
+    (row) => row.service.id === data.serviceId,
+  );
+  const messages = new Map<string, string>([
+    [
+      "Payment total does not match amount due",
+      "Revisa los pagos. Deben cubrir el total y las propinas electrónicas.",
+    ],
+    ["Invalid payment information", "Revisa los métodos de pago y sus montos."],
+    [
+      "Invalid tip information",
+      "Revisa los montos y los métodos de las propinas.",
+    ],
+    [
+      "Tip recipient did not work on this customer visit",
+      "Revisa a qué técnica asignaste la propina.",
+    ],
+    [
+      "Customer visit has already been completed",
+      "Esta visita ya fue cobrada. Verifica la venta antes de continuar.",
+    ],
+    [
+      "One or more add-ons are not valid for the selected services",
+      "Revisa los adicionales de los servicios seleccionados.",
+    ],
+    [
+      "All services in this customer visit must be ready before checkout",
+      "Hay servicios que aún no están listos para cobrar.",
+    ],
+    [
+      "An inactive service cannot be added during checkout",
+      "Quita el servicio inactivo antes de cobrar.",
+    ],
+    ["Discount exceeds subtotal", "El descuento supera el subtotal."],
+  ]);
+  const fallback =
+    status === 409
+      ? "La cita o la venta cambió. Verifica su estado antes de volver a intentarlo."
+      : status === 401
+        ? "Inicia sesión para continuar."
+        : status === 403
+          ? "No tienes permiso para registrar este cobro."
+          : status === 404
+            ? "Una cita ya no está disponible."
+            : status >= 500
+              ? "No se pudo confirmar el cobro. Verifica las ventas antes de volver a intentarlo."
+              : "Revisa los servicios, las técnicas y los pagos de la visita.";
+  const error = typeof data.error === "string" ? data.error : "";
+  const reason =
+    messages.get(error) ??
+    (status < 500 &&
+    (typeof data.conflictType === "string" ||
+      error.startsWith("El pago por ")) &&
+    error
+      ? error
+      : fallback);
+  return [item?.visit.customerName, service?.service.nameEs, reason]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 function money(amount: number) {
   return `$${amount.toLocaleString("es-CO")} COP`;
@@ -91,11 +164,8 @@ export default function GroupCheckoutEditor({
       });
 
       if (!response.ok) {
-        setError(
-          response.status === 409
-            ? "Una cita cambió durante el cobro. Revisa el estado de las citas antes de volver a intentarlo."
-            : "No se pudo registrar el cobro grupal. Revisa las visitas y sus pagos.",
-        );
+        const detail: unknown = await response.json().catch(() => null);
+        setError(groupError(response.status, detail, staged));
         return;
       }
 
@@ -135,11 +205,21 @@ export default function GroupCheckoutEditor({
           attributedCheckoutEnabled={activeVisit.attributedCheckoutEnabled}
           loyaltyCheckoutEnabled={activeVisit.loyaltyCheckoutEnabled}
           qualifiedTechnicians={activeVisit.qualifiedTechnicians}
-          onStageVisit={(payload) => {
-            setStaged((current) => [
-              ...current,
-              { visit: activeVisit, payload },
-            ]);
+          initialDraft={
+            staged.find(
+              (item) => item.visit.customerId === activeVisit.customerId,
+            )?.draft
+          }
+          onStageVisit={(payload, draft) => {
+            setStaged((current) => {
+              const next = { visit: activeVisit, payload, draft };
+              const index = current.findIndex(
+                (item) => item.visit.customerId === activeVisit.customerId,
+              );
+              return index < 0
+                ? [...current, next]
+                : current.map((item, i) => (i === index ? next : item));
+            });
             setActiveVisit(null);
             setError("");
           }}
@@ -182,28 +262,40 @@ export default function GroupCheckoutEditor({
         {staged.map(({ visit, payload }) => (
           <div
             key={visit.appointmentId}
-            className="flex items-start justify-between gap-3 text-sm"
+            className="flex flex-wrap items-center justify-between gap-2 text-sm"
           >
             <div>
               <p className="font-medium">{visit.customerName}</p>
               <p className="text-neutral-600">{money(paymentTotal(payload))}</p>
             </div>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => {
-                setStaged((current) =>
-                  current.filter(
-                    (item) => item.visit.appointmentId !== visit.appointmentId,
-                  ),
-                );
-                setError("");
-              }}
-              className="min-h-10 px-2 font-semibold text-[#1F5A43] disabled:opacity-50"
-              aria-label={`Quitar a ${visit.customerName}`}
-            >
-              Quitar
-            </button>
+            <div className="ml-auto flex items-center gap-1">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setActiveVisit(visit)}
+                className="min-h-11 rounded-lg bg-emerald-50 px-3 font-semibold text-[#1F5A43] disabled:opacity-50"
+                aria-label={`Editar visita de ${visit.customerName}`}
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  setStaged((current) =>
+                    current.filter(
+                      (item) =>
+                        item.visit.appointmentId !== visit.appointmentId,
+                    ),
+                  );
+                  setError("");
+                }}
+                className="min-h-10 px-2 font-semibold text-[#1F5A43] disabled:opacity-50"
+                aria-label={`Quitar a ${visit.customerName}`}
+              >
+                Quitar
+              </button>
+            </div>
           </div>
         ))}
 
