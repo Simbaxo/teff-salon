@@ -809,9 +809,26 @@ export default function CheckoutEditor({
 
   // Add a service using a qualified technician when attribution is enabled.
   function addService(service: AvailableService) {
-    const originalEmployeeId = visitAppointments.find(
-      (item) => item.id === appointmentId,
-    )?.employeeId;
+    // A re-added service still belongs to its original appointment.
+    const matches = visitAppointments.filter((visit) =>
+      visit.appointmentServices.some((item) => item.service.id === service.id),
+    );
+
+    if (matches.length > 1) {
+      setCheckoutError(
+        `El servicio ${service.nameEs} aparece en varias citas. Revisa la reserva antes de cobrar.`,
+      );
+      return;
+    }
+
+    const originalVisit = matches[0];
+    const originalService = originalVisit?.appointmentServices.find(
+      (item) => item.service.id === service.id,
+    );
+
+    const originalEmployeeId =
+      originalVisit?.employeeId ??
+      visitAppointments.find((item) => item.id === appointmentId)?.employeeId;
 
     if (originalEmployeeId === undefined) {
       setCheckoutError("No se pudo identificar la técnica de la cita.");
@@ -847,6 +864,7 @@ export default function CheckoutEditor({
         employeeId = 0;
       }
     } else if (
+      !originalVisit &&
       new Set(visitAppointments.map((item) => item.employeeId)).size > 1
     ) {
       setCheckoutError(
@@ -863,9 +881,9 @@ export default function CheckoutEditor({
       return [
         ...current,
         {
-          appointmentId: null,
+          appointmentId: originalVisit?.id ?? null,
           employeeId,
-          bookedPrice: service.price,
+          bookedPrice: originalService?.bookedPrice ?? service.price,
           service: {
             id: service.id,
             nameEs: service.nameEs,
