@@ -49,6 +49,44 @@ export default function QuickBookingModal({
   onCancel,
   onConfirm,
 }: Props) {
+  const bookingRequirements: string[] = [];
+
+  if (!customer) {
+    bookingRequirements.push(
+      "Selecciona un cliente existente o registra uno nuevo.",
+    );
+  }
+
+  if (customer?.kind === "new") {
+    if (!customer.name.trim()) {
+      bookingRequirements.push("Ingresa el nombre del cliente.");
+    }
+
+    if (!customer.phone.trim()) {
+      bookingRequirements.push(
+        "Ingresa un número de celular válido y verifica el indicativo del país.",
+      );
+    }
+  }
+
+  if (services.length === 0) {
+    bookingRequirements.push("Agrega al menos un servicio.");
+  }
+
+  if (services.some((service) => service.employeeId == null)) {
+    bookingRequirements.push("Selecciona una técnica para cada servicio.");
+  }
+
+  if (!date) {
+    bookingRequirements.push("Selecciona la fecha de la cita.");
+  }
+
+  if (!time) {
+    bookingRequirements.push("Selecciona la hora de inicio.");
+  }
+
+  const canConfirmBooking = bookingRequirements.length === 0;
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 p-3 sm:p-6">
       <div
@@ -149,6 +187,44 @@ export default function QuickBookingModal({
               </label>
             )}
 
+            <div aria-live="polite">
+              {!canConfirmBooking && !saving && (
+                <div
+                  id="quick-booking-requirements"
+                  className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4"
+                >
+                  <div className="flex items-start gap-3">
+                    <svg
+                      className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="12" r="10" />
+                      <path d="M12 8v4" />
+                      <path d="M12 16h.01" />
+                    </svg>
+
+                    <div>
+                      <p className="text-sm font-bold text-amber-900">
+                        Para confirmar la reserva
+                      </p>
+
+                      <ul className="mt-2 list-disc space-y-1 pl-4 text-sm leading-relaxed text-amber-800">
+                        {bookingRequirements.map((requirement) => (
+                          <li key={requirement}>{requirement}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -161,15 +237,11 @@ export default function QuickBookingModal({
 
               <button
                 type="button"
-                disabled={
-                  saving ||
-                  !customer ||
-                  (customer?.kind === "new" &&
-                    (!customer.name.trim() || !customer.phone.trim())) ||
-                  services.length === 0 ||
-                  services.some((service) => service.employeeId == null) ||
-                  !date ||
-                  !time
+                disabled={saving || !canConfirmBooking}
+                aria-describedby={
+                  !canConfirmBooking && !saving
+                    ? "quick-booking-requirements"
+                    : undefined
                 }
                 onClick={onConfirm}
                 className="min-h-12 rounded-xl bg-[#1F5A43] px-6 py-3 font-semibold text-white hover:bg-[#174632] disabled:cursor-not-allowed disabled:opacity-50"
