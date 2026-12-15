@@ -45,6 +45,9 @@ export async function DELETE(_request: Request, context: RouteContext) {
       );
     }
 
+    if (existing.groupId?.startsWith("personal-")) {
+      return Response.json({error:"Gestiona esta ausencia desde Personal."},{status:409});
+    }
     await prisma.$transaction(async (tx) => {
       await tx.employeeScheduleBlock.delete({
         where: { id: blockId },

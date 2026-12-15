@@ -1,3 +1,4 @@
+import { getTeffToday } from "@/lib/datetime";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -13,6 +14,7 @@ export async function GET() {
   }
 
   try {
+    const today = new Date(getTeffToday());
     const employees = await prisma.employee.findMany({
       orderBy: [{ active: "desc" }, { name: "asc" }],
       select: {
@@ -23,10 +25,55 @@ export async function GET() {
         compensationType: true,
         weeklySalary: true,
         salaryStartDate: true,
+        staffFiles: {
+          where: { kind: "Foto", archived: false },
+          take: 1,
+          select: { id: true },
+        },
+        ratePlans: {
+          where: { effectiveWeek: { lte: today } },
+          orderBy: { effectiveWeek: "desc" },
+          take: 1,
+          select: { rate: true },
+        },
+        weeklySalaryPlans: {
+          where: { effectiveWeek: { lte: today } },
+          orderBy: { effectiveWeek: "desc" },
+          take: 1,
+          select: { basicSalary: true, transportAllowance: true },
+        },
+        employeeServices: {
+          where: { service: { active: true } },
+          select: { service: { select: { category: true, nameEs: true } } },
+        },
+        _count: {
+          select: {
+            appointments: {
+              where: {
+                status: {
+                  in: ["REQUESTED", "BOOKED", "CHECKED_IN", "IN_PROGRESS"],
+                },
+              },
+            },
+          },
+        },
       },
     });
 
-    return Response.json(employees);
+    return Response.json(
+      employees.map(({ staffFiles, ratePlans, weeklySalaryPlans, ...e }) => {
+        const plan = weeklySalaryPlans[0];
+        return {
+          ...e,
+          photo: staffFiles[0]?.id,
+          rate: ratePlans[0]?.rate ?? 50,
+          weeklySalary: plan
+            ? plan.basicSalary + plan.transportAllowance
+            : e.weeklySalary,
+        };
+      }),
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (error) {
     console.error("Failed to load employee management:", error);
 
@@ -152,6 +199,12 @@ export async function POST(request: Request) {
           compensationType:
             compensationType === "FIXED_WEEKLY" ? "FIXED_WEEKLY" : "COMMISSION",
           weeklySalary: weeklySalary as number,
+          staffEvents: {
+            create: {
+              actor: session.user.name ?? "Administrador",
+              action: "Alta de personal",
+            },
+          },
         },
         select: {
           id: true,

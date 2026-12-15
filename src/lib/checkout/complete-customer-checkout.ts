@@ -1,3 +1,4 @@
+import { pricedCommissions } from "@/lib/employees/rates";
 import { CheckoutServiceError } from "./validate-assignments";
 import { prisma } from "@/lib/prisma";
 import { completeLoyaltyCheckout } from "@/lib/checkout/complete-loyalty-checkout";
@@ -1302,14 +1303,14 @@ export async function completeCustomerCheckout(
               ),
             });
 
-      const transactionCommissions = transactionFinancials.commissions;
+      const transactionCommissions = await pricedCommissions(tx, transactionFinancials.commissions, monday);
 
       if (preparedLoyalty !== null) {
         validateFinancialReconciliation(
           subtotal,
           transactionDiscountTotal,
           transactionFinalTotal,
-          transactionCommissions,
+          transactionFinancials.commissions,
           protectedCommissionBaseAmount,
         );
       }

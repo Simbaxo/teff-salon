@@ -1,3 +1,4 @@
+import { pricedCommissions } from "@/lib/employees/rates";
 import { scheduleCashboxAlert } from "@/lib/cashbox/owner-alert";
 import { auth } from "@/auth";
 import { canCheckout } from "@/lib/auth-roles";
@@ -813,7 +814,7 @@ export async function POST(request: Request) {
 
         // Create technician commissions from the discounted attributed revenue.
         await tx.commission.createMany({
-          data: commissionsToCreate.map((commission) => ({
+          data: (await pricedCommissions(tx, commissionsToCreate, monday)).map((commission) => ({
             saleId: sale.id,
             employeeId: commission.employeeId,
             commissionBase: commission.commissionBase,

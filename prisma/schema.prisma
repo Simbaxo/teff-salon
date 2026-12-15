@@ -38,6 +38,11 @@ model WeeklySalaryPlan {
 }
 
 model Employee {
+  record EmployeeRecord?
+  staffFiles StaffFile[]
+  absences StaffLeave[]
+  ratePlans CommissionPlan[]
+  staffEvents StaffEvent[]
   weeklySalaryPlans WeeklySalaryPlan[]
   id     Int     @id @default(autoincrement())
   name   String
@@ -151,6 +156,7 @@ model User {
 }
 
 model PushSubscription {
+  staffReminderDay String?
   cashboxAlertToken String?
   id Int @id @default(autoincrement())
 
@@ -2415,4 +2421,69 @@ model FinanceBudget {
   revision    Int      @default(1)
   updatedById Int
   updatedAt   DateTime @updatedAt
+}
+
+model EmployeeRecord {
+ employeeId Int @id
+ employee Employee @relation(fields:[employeeId],references:[id],onDelete:Restrict)
+ phone String
+ email String
+ address String
+ contact String
+ emergencyPhone String
+ contract String
+ started DateTime? @db.Date
+ ended DateTime? @db.Date
+ notes String
+ checklist String[]
+ vacationDays Int
+ loanBalance Int?
+ uniformBalance Int?
+ updatedAt DateTime @updatedAt
+}
+
+model StaffFile {
+ id String @id @default(uuid())
+ employeeId Int
+ employee Employee @relation(fields:[employeeId],references:[id],onDelete:Restrict)
+ kind String
+ label String
+ path String @unique
+ mime String
+ expires DateTime? @db.Date
+ archived Boolean @default(false)
+ createdAt DateTime @default(now())
+ @@index([employeeId,archived])
+ @@index([expires])
+}
+
+model StaffLeave {
+ id String @id @default(uuid())
+ employeeId Int
+ employee Employee @relation(fields:[employeeId],references:[id],onDelete:Restrict)
+ kind String
+ start DateTime @db.Date
+ end DateTime @db.Date
+ days Int
+ status String @default("PENDING")
+ createdAt DateTime @default(now())
+ @@index([employeeId,start])
+}
+
+model CommissionPlan {
+ employeeId Int
+ employee Employee @relation(fields:[employeeId],references:[id],onDelete:Restrict)
+ effectiveWeek DateTime @db.Date
+ rate Int
+ @@id([employeeId,effectiveWeek])
+}
+
+model StaffEvent {
+ id Int @id @default(autoincrement())
+ employeeId Int
+ employee Employee @relation(fields:[employeeId],references:[id],onDelete:Restrict)
+ actor String
+ action String
+ createdAt DateTime @default(now())
+ @@index([employeeId,createdAt])
 }

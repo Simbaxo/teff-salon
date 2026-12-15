@@ -1,3 +1,4 @@
+import { pricedCommissions } from "@/lib/employees/rates";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
@@ -212,10 +213,12 @@ export async function POST(req: Request) {
               plan.reduce((n, i) => n + i.price, 0) === s.subtotal &&
               s.finalTotal === s.subtotal - s.discountTotal,
           );
-          const calc = calculateCheckoutCommissions(plan, s.discountTotal);
+          const week = new Date([...serviceWeeks][0]);
+          const original = await pricedCommissions(tx,s.commissions,week);
+          const calc = await pricedCommissions(tx,calculateCheckoutCommissions(plan, s.discountTotal),week);
           ensure(
             s.commissions.length &&
-              s.commissions.every((c) => c.commissionRate === 50) &&
+              s.commissions.every((c,i) => c.commissionRate === original[i].commissionRate && c.commissionAmount === original[i].commissionAmount) &&
               calc.reduce((n, c) => n + c.commissionBase, 0) === s.finalTotal,
             "Revisa la base de comisiones.",
           );

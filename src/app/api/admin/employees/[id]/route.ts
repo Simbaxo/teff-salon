@@ -107,6 +107,19 @@ export async function PATCH(request: Request, { params }: RouteContext) {
         return tx.employee.update({
           where: { id: employeeId },
           data: {
+            staffEvents: {
+              create: {
+                actor: session.user.name ?? "Administrador",
+                action:
+                  data.active !== undefined
+                    ? nextActive
+                      ? "Personal activado"
+                      : "Personal desactivado"
+                    : nextBookable
+                      ? "Reservas habilitadas"
+                      : "Reservas deshabilitadas",
+              },
+            },
             active: nextActive,
             isBookable: nextBookable,
           },

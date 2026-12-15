@@ -1,5 +1,6 @@
 {
   "crons": [
+    { "path": "/api/cron/staff-documents", "schedule": "0 15 * * *" },
     {
       "path": "/api/cron/whatsapp-send",
       "schedule": "*/10 * * * *"
