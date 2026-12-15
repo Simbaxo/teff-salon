@@ -9,6 +9,7 @@ export default async function StaffPage({
   searchParams,
 }: {
   searchParams: Promise<{
+    status?: string;
     repeat?: string;
     bookCustomerId?: string | string[];
   }>;
@@ -23,7 +24,7 @@ export default async function StaffPage({
     redirect("/login");
   }
 
-  const { bookCustomerId, repeat } = await searchParams;
+  const { bookCustomerId, repeat, status } = await searchParams;
 
   const customerId =
     typeof bookCustomerId === "string" && /^\d+$/.test(bookCustomerId)
@@ -86,6 +87,19 @@ export default async function StaffPage({
   });
   return (
     <StaffPageClient
+      initialStatus={
+        typeof status === "string" &&
+        [
+          "REQUESTED",
+          "BOOKED",
+          "COMPLETED",
+          "CHECKED_IN",
+          "ACTIVE",
+          "IN_PROGRESS",
+        ].includes(status)
+          ? status
+          : ""
+      }
       initialServices={initialServices}
       userName={session.user.name ?? "Usuario"}
       userRole={session.user.role}

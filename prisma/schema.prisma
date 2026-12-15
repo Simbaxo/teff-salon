@@ -2397,3 +2397,14 @@ model SaleCorrection {
 
   @@index([saleId])
 }
+
+model TeamGoalMonth {
+  month String @id
+  plan Json
+  revision Int @default(1)
+  updatedBy Int
+  updatedAt DateTime @updatedAt
+  result Json?
+  approvedAt DateTime?
+  approvedBy Int?
+}
