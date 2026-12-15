@@ -1,3 +1,4 @@
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { addTeffDays, getTeffToday } from "@/lib/datetime";
 import {
@@ -63,7 +64,9 @@ export function Weekly({
   open: (id: number) => void;
 }) {
   const now = monday();
+  const requested = useSearchParams().get("week") ?? "";
   const [week, setWeek] = useState(() =>
+    /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(requested) && validDate(requested) && monday(requested) === requested ? requested :
     getTeffToday() === now ? addTeffDays(now, -7) : now,
   );
   const [refresh, reload] = useState(0),
