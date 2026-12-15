@@ -6,6 +6,14 @@ export async function GET() {
       active: true,
       isBookable: true,
     },
+
+    // Return only the fields required for booking and scheduling.
+    select: {
+      id: true,
+      name: true,
+      active: true,
+    },
+
     orderBy: {
       id: "asc",
     },

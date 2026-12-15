@@ -7,7 +7,7 @@ TEFF is a custom salon-management and online-booking platform developed for TEFF
 The application connects customer bookings, technician scheduling, salon operations, checkout, financial records, inventory, payroll, customer history, and operational reporting.
 
 **Status:** Live in Production
-**Last documentation update:** December 7, 2026
+**Last documentation update:** December 15, 2026
 **Business timezone:** America/Bogota
 **Currency:** Colombian pesos (COP)
 
@@ -83,6 +83,44 @@ Route: `/book`
 - Private image storage with authenticated staff access
 - Bilingual upload error handling
 - Upload limits of 10 attempts per IP and 5 per phone per hour
+
+#### Public Booking Performance — December 15, 2026
+
+- Consolidated five public catalog requests into one endpoint:
+  `/api/booking/catalog`.
+- Added a conservative 30-second Vercel CDN cache for successful
+  public catalog responses.
+- Preserved live, uncached appointment availability through
+  `/api/booking/availability?date=YYYY-MM-DD`.
+- Load availability only when customers reach the scheduling stage.
+- Retrieve unavailable time intervals only for the selected date.
+- Cancel outdated availability requests when the selected date changes.
+- Clear previously selected times when changing dates or editing the
+  booking configuration.
+- Prevent customers from continuing with an unavailable selected time.
+- Restrict public employee responses to ID, name and active status.
+- Retire unrestricted public appointment and schedule-block
+  availability queries while preserving authenticated staff functionality.
+- Added bilingual catalog and availability loading and error states.
+- Reduced initial booking API requests from eight to two.
+- No additional dependencies, infrastructure subscriptions or database migrations.
+
+Verification:
+
+- TypeScript and Git whitespace checks passed.
+- 20 existing booking and confirmation tests passed.
+- Six additional isolated API checks with simulated database responses passed.
+- Local browser verification reached the final reservation review screen.
+- Date changes correctly cleared previously selected appointment times.
+- No test reservation was submitted and no production data was modified.
+
+Limitations:
+
+- CDN cache behavior must be verified after deployment.
+- Multi-technician switching was not verified in the browser because
+  the local fixtures contained limited technician assignments.
+- Catalog prices may briefly be outdated following a catalog update.
+  Reservation processing continues to use authoritative database prices.
 
 ### Upcoming Appointments
 

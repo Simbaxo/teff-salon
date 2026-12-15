@@ -8,39 +8,15 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const mode = searchParams.get("mode");
 
-  // Public booking availability only needs the blocked time range.
-  // Never expose the internal operational reason publicly.
+  // Retire the old unrestricted public availability query.
   if (mode === "availability") {
-    try {
-      const blocks = await prisma.employeeScheduleBlock.findMany({
-        select: {
-          id: true,
-          employeeId: true,
-          date: true,
-          startTime: true,
-          endTime: true,
-        },
-        orderBy: [
-          {
-            date: "asc",
-          },
-          {
-            startTime: "asc",
-          },
-        ],
-      });
-
-      return Response.json(blocks);
-    } catch (error) {
-      console.error("Failed to load schedule-block availability:", error);
-
-      return Response.json(
-        {
-          error: "Unable to load schedule-block availability",
-        },
-        { status: 500 },
-      );
-    }
+    return Response.json(
+      { error: "Use /api/booking/availability with a date." },
+      {
+        status: 410,
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
   }
 
   const session = await auth();
