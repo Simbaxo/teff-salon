@@ -9,9 +9,13 @@ export const focus =
 export function PeriodPicker({
   value,
   today,
+  heading = "Resumen",
+  path = "/admin",
 }: {
   value: ReturnType<typeof selection>;
   today: string;
+  heading?: string;
+  path?: string;
 }) {
   const { period, current, previous, invalid } = value;
   function label(range: typeof current) {
@@ -24,7 +28,7 @@ export function PeriodPicker({
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          Resumen
+          {heading}
         </h1>
         <nav
           aria-label="Período"
@@ -36,7 +40,8 @@ export function PeriodPicker({
               prefetch={false}
               scroll={false}
               href={
-                "/admin?period=" +
+                path +
+                "?period=" +
                 k +
                 (k === "custom"
                   ? "&from=" + current.from + "&to=" + current.to
