@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 
+import { categories as categoryNames, normalize } from "./directory";
 type Service = {
   id: number;
   nameEs: string;
@@ -26,16 +27,22 @@ type QualificationsResponse = {
 type Props = {
   employeeId: number;
   onClose: () => void;
+  onChange: (services: Service[]) => void;
 };
 
-const categoryNames: Record<string, string> = {
-  NAILS: "Uñas",
-  LASHES: "Pestañas",
-  BROWS: "Cejas y Depilación",
-  ESTHETICS: "Estética",
-};
-
-export default function EmployeeServicesEditor({ employeeId, onClose }: Props) {
+export default function EmployeeServicesEditor({
+  employeeId,
+  onClose,
+  onChange,
+}: Props) {
+  const modal = useRef<HTMLDialogElement>(null);
+  const [search, setSearch] = useState("");
+  const [only, setOnly] = useState(false);
+  useEffect(() => {
+    const dialog = modal.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
   const [data, setData] = useState<QualificationsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<number | null>(null);
@@ -128,17 +135,11 @@ export default function EmployeeServicesEditor({ employeeId, onClose }: Props) {
         );
       }
 
-      const refreshResponse = await fetch(url, { cache: "no-store" });
-      const refreshed = await refreshResponse.json();
-
-      if (!refreshResponse.ok) {
-        throw new Error(
-          refreshed.error ??
-            "El cambio se guardó, pero no se pudo actualizar la lista.",
-        );
-      }
-
-      setData(refreshed);
+      const services = data.services.map((item) =>
+        item.id === service.id ? { ...item, assigned: !removing } : item,
+      );
+      setData({ ...data, services });
+      onChange(services.filter((s) => s.active && s.assigned));
       setSuccess(
         removing
           ? `Servicio quitado: ${service.nameEs}`
@@ -155,8 +156,16 @@ export default function EmployeeServicesEditor({ employeeId, onClose }: Props) {
     }
   }
 
+  const visible =
+    data?.services.filter(
+      (s) =>
+        (!only || s.assigned) &&
+        normalize(
+          s.nameEs + " " + (categoryNames[s.category] ?? s.category),
+        ).includes(normalize(search)),
+    ) ?? [];
   const categories = data
-    ? [...new Set(data.services.map((service) => service.category))]
+    ? [...new Set(visible.map((service) => service.category))]
     : [];
 
   const assignedCount =
@@ -167,119 +176,153 @@ export default function EmployeeServicesEditor({ employeeId, onClose }: Props) {
     data.employee.compensationType === "COMMISSION";
 
   return (
-    <div className="mt-4 rounded-xl border border-green-200 bg-green-50/40 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h4 className="font-semibold text-neutral-900">Editar servicios</h4>
+    <dialog
+      ref={modal}
+      aria-label="Editar servicios"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (savingId === null) onClose();
+      }}
+      className="m-auto w-[94vw] max-w-xl rounded-2xl bg-white text-neutral-900 shadow-xl backdrop:bg-black/50"
+    >
+      <div className="flex max-h-[85dvh] flex-col">
+        <div className="border-b border-neutral-200 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h4 className="font-semibold text-neutral-900">
+                Editar servicios
+              </h4>
 
-          <p className="mt-1 text-sm text-neutral-600">
-            {data?.employee.name ?? "Cargando empleado..."}
-          </p>
-        </div>
+              <p className="mt-1 text-sm text-neutral-600">
+                {data?.employee.name ?? "Cargando empleado..."}
+              </p>
+            </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={savingId !== null}
-          className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
-        >
-          Cerrar
-        </button>
-      </div>
-
-      {loading && (
-        <p className="mt-4 text-sm text-neutral-500">Cargando servicios...</p>
-      )}
-
-      {error && (
-        <p role="alert" className="mt-4 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-
-      {success && (
-        <p role="status" className="mt-4 text-sm text-green-800">
-          {success}
-        </p>
-      )}
-
-      {!loading && data && (
-        <div className="mt-4 space-y-4">
-          <div className="rounded-lg bg-white px-3 py-2 text-sm text-neutral-700">
-            <span className="font-semibold text-green-800">
-              {assignedCount} servicios asignados
-            </span>
-
-            <p className="mt-1 text-xs text-neutral-500">
-              Las reservas se administran por separado.
-            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={savingId !== null}
+              className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+            >
+              Cerrar
+            </button>
           </div>
 
-          {categories.map((category) => (
-            <div key={category} className="space-y-2">
-              <h5 className="text-sm font-semibold text-neutral-900">
-                {categoryNames[category] ?? category}
-              </h5>
-
-              <div className="space-y-2">
-                {data.services
-                  .filter((service) => service.category === category)
-                  .map((service) => {
-                    const isSaving = savingId === service.id;
-
-                    const disabled =
-                      savingId !== null ||
-                      (!service.assigned && (!canAssign || !service.active));
-
-                    return (
-                      <label
-                        key={service.id}
-                        className="flex items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-3"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={service.assigned}
-                          disabled={disabled}
-                          onChange={() => {
-                            void toggleService(service);
-                          }}
-                          className="h-4 w-4 accent-green-800 disabled:opacity-60"
-                        />
-
-                        <span className="min-w-0 flex-1 text-sm text-neutral-800">
-                          {service.nameEs}
-
-                          {!service.active && (
-                            <span className="ml-2 text-xs text-neutral-500">
-                              (Inactivo)
-                            </span>
-                          )}
-
-                          {isSaving && (
-                            <span className="ml-2 text-xs text-green-700">
-                              Guardando...
-                            </span>
-                          )}
-                        </span>
-                      </label>
-                    );
-                  })}
-              </div>
+          {data && (
+            <div className="mt-3 space-y-2">
+              <p className="text-xs text-neutral-600">
+                Cada cambio se guarda al instante. Las reservas se gestionan por
+                separado.
+              </p>
+              <input
+                type="search"
+                className="min-h-11 w-full rounded-xl border border-neutral-300 px-3"
+                aria-label="Buscar servicio"
+                placeholder="Buscar servicio o categoría"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <label className="flex min-h-10 items-center gap-2 text-sm font-semibold text-[#205943]">
+                <input
+                  className="size-5 accent-[#205943]"
+                  type="checkbox"
+                  checked={only}
+                  onChange={(e) => setOnly(e.target.checked)}
+                />
+                Solo asignados ({assignedCount})
+              </label>
             </div>
-          ))}
-
-          {!canAssign && (
-            <p className="text-xs text-amber-700">
-              Este empleado no está habilitado para recibir nuevas asignaciones.
+          )}
+          {loading && (
+            <p className="mt-4 text-sm text-neutral-500">
+              Cargando servicios...
             </p>
           )}
 
-          <p className="text-xs text-neutral-500">
-            Marca un servicio para asignarlo. Los servicios ya asignados no se
-            pueden quitar desde esta pantalla por ahora.
-          </p>
+          {error && (
+            <p role="alert" className="mt-4 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+
+          {success && (
+            <p role="status" className="mt-4 text-sm text-green-800">
+              {success}
+            </p>
+          )}
         </div>
-      )}
-    </div>
+        {!loading && data && (
+          <div className="space-y-4 overflow-y-auto overscroll-contain bg-neutral-50 p-4">
+            {!categories.length && (
+              <p className="text-sm">No hay servicios para esta selección.</p>
+            )}
+            {categories.map((category) => (
+              <div key={category} className="space-y-2">
+                <h5 className="text-sm font-semibold text-neutral-900">
+                  {categoryNames[category] ?? category}
+                </h5>
+
+                <div className="space-y-2">
+                  {visible
+                    .filter((service) => service.category === category)
+                    .map((service) => {
+                      const isSaving = savingId === service.id;
+
+                      const disabled =
+                        savingId !== null ||
+                        (!service.assigned && (!canAssign || !service.active));
+
+                      return (
+                        <label
+                          key={service.id}
+                          className={
+                            "flex cursor-pointer items-center gap-3 rounded-xl border p-3 " +
+                            (service.assigned
+                              ? "bg-emerald-50 border-emerald-200"
+                              : "bg-white border-neutral-200")
+                          }
+                        >
+                          <input
+                            type="checkbox"
+                            checked={service.assigned}
+                            disabled={disabled}
+                            onChange={() => {
+                              void toggleService(service);
+                            }}
+                            className="h-5 w-5 accent-green-800 disabled:opacity-60"
+                          />
+
+                          <span className="min-w-0 flex-1 text-sm text-neutral-800">
+                            {service.nameEs}
+
+                            {!service.active && (
+                              <span className="ml-2 text-xs text-neutral-500">
+                                (Inactivo)
+                              </span>
+                            )}
+
+                            {isSaving && (
+                              <span className="ml-2 text-xs text-green-700">
+                                Guardando...
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
+            ))}
+
+            {!canAssign && (
+              <p className="text-xs text-amber-700">
+                Este empleado no está habilitado para recibir nuevas
+                asignaciones.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </dialog>
   );
 }

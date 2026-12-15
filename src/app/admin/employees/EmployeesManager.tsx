@@ -1,15 +1,26 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import EmployeeServicesEditor from "./EmployeeServicesEditor";
 
-type Employee = {
-  id: number;
-  name: string;
-  active: boolean;
-  isBookable: boolean;
-  compensationType: "COMMISSION" | "FIXED_WEEKLY";
+import {
+  Search,
+  RefreshCw,
+  UserPlus,
+  ChevronDown,
+  CalendarCheck,
+  Users,
+  UserRoundMinus,
+  ClipboardList,
+} from "lucide-react";
+import { categories, matches, type Member } from "./directory";
+
+type Employee = Member & {
+  _count: { appointments: number };
   weeklySalary: number;
+  photo?: string;
+  rate: number;
   salaryStartDate: string | null;
 };
 
@@ -29,6 +40,18 @@ export default function EmployeesManager() {
   >("COMMISSION");
   const [newWeeklySalary, setNewWeeklySalary] = useState("");
 
+  const [filter, setFilter] = useState<Group>("active");
+  const [query, setQuery] = useState("");
+  const [pay, setPay] = useState("");
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const [message, setMessage] = useState("");
+  const busy = creating || updatingId !== null || loading;
+  function reset() {
+    setFilter("active");
+    setQuery("");
+    setPay("");
+    setExpanded(null);
+  }
   async function updateEmployeeStatus(
     employee: Employee,
     changes: { active?: boolean; isBookable?: boolean },
@@ -45,6 +68,7 @@ export default function EmployeesManager() {
       if (!confirmed) return;
     }
 
+    setMessage("");
     setUpdatingId(employee.id);
     setError("");
 
@@ -73,6 +97,17 @@ export default function EmployeesManager() {
               }
             : item,
         ),
+      );
+      setMessage(
+        employee.name +
+          " · " +
+          (changes.active !== undefined
+            ? result.active
+              ? "Empleado activado"
+              : "Empleado desactivado"
+            : result.isBookable
+              ? "Reservas habilitadas"
+              : "Reservas deshabilitadas"),
       );
     } catch (error) {
       setError(
@@ -148,6 +183,7 @@ export default function EmployeesManager() {
       return;
     }
 
+    setMessage("");
     setCreating(true);
     setError("");
 
@@ -171,6 +207,9 @@ export default function EmployeesManager() {
       setNewWeeklySalary("");
       setShowCreateForm(false);
 
+      reset();
+      setExpanded(result.id);
+      setMessage(name + " · Empleado creado con reservas deshabilitadas.");
       await loadEmployees();
     } catch (error) {
       setError(
@@ -181,242 +220,428 @@ export default function EmployeesManager() {
     }
   }
 
+  const filtered = employees.filter(
+    (e) => (!pay || e.compensationType === pay) && matches(e, query),
+  );
+  const visible = filtered.filter((e) => groups[filter].test(e));
+  const selected = employees.find((e) => e.id === editingServicesId);
   return (
-    <section className="space-y-4">
-      <div className="rounded-xl border border-neutral-200 bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-neutral-900">
-              Gestión de empleados
-            </h2>
-            <p className="text-sm text-neutral-600">
-              Registra nuevos integrantes del equipo.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowCreateForm((current) => !current)}
-            disabled={creating}
-            className="rounded-lg bg-green-800 px-4 py-2 text-sm font-semibold text-white hover:bg-green-900 disabled:opacity-50"
-          >
-            {showCreateForm ? "Cancelar" : "+ Agregar empleado"}
-          </button>
+    <section className="space-y-4 [&_button]:cursor-pointer [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-50 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[#205943]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+        <div>
+          <p className="mb-1 text-xs font-bold uppercase tracking-[.18em] text-[#205943]">
+            TEFF · Administración
+          </p>
+          <h1 className="text-3xl font-bold tracking-tight">Personal</h1>
         </div>
-
-        {showCreateForm && (
-          <form onSubmit={createEmployee} className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor="employee-name"
-                className="mb-1 block text-sm font-medium text-neutral-800"
-              >
-                Nombre
-              </label>
-              <input
-                id="employee-name"
-                required
-                maxLength={100}
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-                className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-neutral-900"
-                placeholder="Nombre del empleado"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="employee-compensation"
-                className="mb-1 block text-sm font-medium text-neutral-800"
-              >
-                Tipo de compensación
-              </label>
-              <select
-                id="employee-compensation"
-                value={newCompensationType}
-                onChange={(event) =>
-                  setNewCompensationType(
-                    event.target.value as "COMMISSION" | "FIXED_WEEKLY",
-                  )
-                }
-                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900"
-              >
-                <option value="COMMISSION">Comisión (50%)</option>
-                <option value="FIXED_WEEKLY">Salario semanal fijo</option>
-              </select>
-            </div>
-
-            {newCompensationType === "FIXED_WEEKLY" && (
-              <div>
-                <label
-                  htmlFor="employee-salary"
-                  className="mb-1 block text-sm font-medium text-neutral-800"
-                >
-                  Salario semanal (COP)
-                </label>
-                <input
-                  id="employee-salary"
-                  type="number"
-                  min="1"
-                  step="1"
-                  required
-                  value={newWeeklySalary}
-                  onChange={(event) => setNewWeeklySalary(event.target.value)}
-                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-neutral-900"
-                />
-              </div>
-            )}
-
-            <p className="text-sm text-neutral-600">
-              El empleado se creará activo, pero con las reservas deshabilitadas
-              hasta que se autoricen.
-            </p>
-
-            <button
-              type="submit"
-              disabled={creating}
-              className="rounded-lg bg-green-800 px-5 py-2 text-sm font-semibold text-white hover:bg-green-900 disabled:opacity-50"
-            >
-              {creating ? "Guardando..." : "Guardar empleado"}
-            </button>
-          </form>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-neutral-900">Empleados</h2>
-
         <button
-          type="button"
-          onClick={() => void loadEmployees()}
-          disabled={loading}
-          className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
+          className={primary}
+          disabled={busy}
+          aria-expanded={showCreateForm}
+          onClick={() => {
+            setError("");
+            setShowCreateForm(!showCreateForm);
+          }}
         >
-          Actualizar
+          {!showCreateForm && <UserPlus size={18} />}
+          {showCreateForm ? "Cancelar" : "Agregar empleado"}
         </button>
       </div>
-
-      {loading && (
-        <p className="text-sm text-neutral-500">Cargando empleados...</p>
-      )}
-
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      )}
-
-      {!loading && !error && employees.length === 0 && (
-        <p className="text-sm text-neutral-500">
-          No hay empleados registrados.
-        </p>
-      )}
-
-      {!loading && !error && employees.length > 0 && (
-        <div className="grid gap-5 md:grid-cols-2">
-          {employees.map((employee) => (
-            <article
-              key={employee.id}
-              className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-100"
+      {showCreateForm && (
+        <form
+          onSubmit={createEmployee}
+          className="rounded-2xl bg-white p-5 shadow-sm space-y-4"
+        >
+          <div>
+            <label
+              htmlFor="employee-name"
+              className="mb-1 block text-sm font-medium text-neutral-800"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold text-neutral-900">
-                    {employee.name}
-                  </h3>
+              Nombre
+            </label>
+            <input
+              id="employee-name"
+              required
+              minLength={2}
+              maxLength={100}
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-neutral-900"
+              placeholder="Nombre del empleado"
+            />
+          </div>
 
-                  <p className="mt-1 text-sm text-neutral-600">
-                    {employee.compensationType === "COMMISSION"
-                      ? "Comisión · 50%"
-                      : `Salario semanal · ${employee.weeklySalary.toLocaleString("es-CO")} COP`}
-                  </p>
-                </div>
+          <div>
+            <label
+              htmlFor="employee-compensation"
+              className="mb-1 block text-sm font-medium text-neutral-800"
+            >
+              Tipo de compensación
+            </label>
+            <select
+              id="employee-compensation"
+              value={newCompensationType}
+              onChange={(event) =>
+                setNewCompensationType(
+                  event.target.value as "COMMISSION" | "FIXED_WEEKLY",
+                )
+              }
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-neutral-900"
+            >
+              <option value="COMMISSION">Comisión (50%)</option>
+              <option value="FIXED_WEEKLY">Salario semanal fijo</option>
+            </select>
+          </div>
 
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                    employee.active
-                      ? "bg-green-100 text-green-800"
-                      : "bg-neutral-100 text-neutral-600"
-                  }`}
-                >
-                  {employee.active ? "Activo" : "Inactivo"}
-                </span>
-              </div>
+          {newCompensationType === "FIXED_WEEKLY" && (
+            <div>
+              <label
+                htmlFor="employee-salary"
+                className="mb-1 block text-sm font-medium text-neutral-800"
+              >
+                Salario semanal (COP)
+              </label>
+              <input
+                id="employee-salary"
+                type="number"
+                min="1"
+                step="1"
+                required
+                value={newWeeklySalary}
+                onChange={(event) => setNewWeeklySalary(event.target.value)}
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-neutral-900"
+              />
+            </div>
+          )}
 
-              <div className="mt-4 border-t border-neutral-100 pt-3">
-                <p className="text-sm text-neutral-600">
-                  Reservas:{" "}
-                  <span className="font-medium text-neutral-900">
-                    {employee.active && employee.isBookable
-                      ? "Habilitadas"
-                      : "Deshabilitadas"}
-                  </span>
-                </p>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={updatingId !== null}
-                  onClick={() =>
-                    void updateEmployeeStatus(employee, {
-                      active: !employee.active,
-                    })
+          <p className="text-sm text-neutral-600">
+            El empleado se creará activo, pero con las reservas deshabilitadas
+            hasta que se autoricen.
+          </p>
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-lg bg-[#205943] px-5 py-2 text-sm font-semibold text-white hover:bg-green-900 disabled:opacity-50"
+          >
+            {creating ? "Guardando..." : "Guardar empleado"}
+          </button>
+        </form>
+      )}
+
+      <div
+        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+        aria-label="Filtrar personal"
+      >
+        {(Object.keys(groups) as Group[]).map((key) => {
+          const { title, icon: Icon, test } = groups[key];
+          return (
+            <button
+              key={key}
+              aria-pressed={key === filter}
+              onClick={() => setFilter(key)}
+              className={
+                "rounded-2xl p-3 text-left shadow-sm transition sm:p-4 " +
+                (key === filter
+                  ? "bg-[#205943] text-white shadow-[inset_0_-4px_0_#e5c780]"
+                  : "bg-white text-neutral-700 hover:bg-emerald-50")
+              }
+            >
+              <span className="flex items-center justify-between text-2xl font-bold">
+                {loading ? "…" : filtered.filter(test).length}
+                <Icon
+                  size={20}
+                  className={
+                    key === filter ? "text-[#f4d990]" : "text-[#205943]"
                   }
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50 ${
-                    employee.active
-                      ? "border-red-200 text-red-700 hover:bg-red-50"
-                      : "border-green-300 text-green-800 hover:bg-green-50"
-                  }`}
-                >
-                  {updatingId === employee.id
-                    ? "Guardando..."
-                    : employee.active
-                      ? "Desactivar"
-                      : "Activar"}
-                </button>
-
-                {employee.active && (
-                  <button
-                    type="button"
-                    disabled={updatingId !== null}
-                    onClick={() =>
-                      void updateEmployeeStatus(employee, {
-                        isBookable: !employee.isBookable,
-                      })
-                    }
-                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
-                  >
-                    {employee.isBookable
-                      ? "Deshabilitar reservas"
-                      : "Habilitar reservas"}
-                  </button>
-                )}
-                {employee.compensationType === "COMMISSION" && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditingServicesId((current) =>
-                        current === employee.id ? null : employee.id,
-                      )
-                    }
-                    className="rounded-lg border border-green-300 px-3 py-2 text-sm font-medium text-green-800 hover:bg-green-50"
-                  >
-                    {editingServicesId === employee.id
-                      ? "Cerrar servicios"
-                      : "Editar servicios"}
-                  </button>
-                )}
-              </div>
-
-              {editingServicesId === employee.id && (
-                <EmployeeServicesEditor
-                  employeeId={employee.id}
-                  onClose={() => setEditingServicesId(null)}
                 />
-              )}
-            </article>
-          ))}
+              </span>
+              <span className="text-sm font-semibold">{title}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="rounded-2xl bg-white shadow-sm">
+        <div className="flex flex-wrap gap-2 border-b border-neutral-100 p-4">
+          <label className="flex min-h-11 min-w-0 basis-full items-center gap-2 rounded-xl border border-neutral-300 px-3 focus-within:ring-2 focus-within:ring-[#205943] sm:flex-1">
+            <Search size={18} className="shrink-0 text-neutral-500" />
+            <input
+              className="w-full min-w-0 outline-none"
+              type="search"
+              aria-label="Buscar por nombre o servicio"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar por nombre o servicio"
+            />
+          </label>
+          <select
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-2 text-sm sm:flex-none"
+            value={pay}
+            aria-label="Tipo de pago"
+            onChange={(e) => setPay(e.target.value)}
+          >
+            <option value="">Todos los pagos</option>
+            <option value="COMMISSION">Comisión</option>
+            <option value="FIXED_WEEKLY">Salario fijo</option>
+          </select>
+          <button
+            className={secondary}
+            disabled={busy}
+            onClick={() => {
+              setMessage("");
+              void loadEmployees();
+            }}
+            aria-label="Actualizar personal"
+          >
+            <RefreshCw size={17} className={loading ? "animate-spin" : ""} />
+          </button>
         </div>
+        {error && (
+          <p role="alert" className="bg-red-50 p-4 text-sm text-red-800">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p role="status" className="bg-emerald-50 p-4 text-sm text-[#205943]">
+            {message}
+          </p>
+        )}
+        {loading ? (
+          <p className="p-5">Cargando personal…</p>
+        ) : visible.length === 0 ? (
+          <div className="p-6 text-center">
+            <p className="mb-3 text-neutral-600">
+              No hay empleados en esta selección.
+            </p>
+            <button className={secondary} onClick={reset}>
+              Ver activos
+            </button>
+          </div>
+        ) : (
+          <div className="divide-y divide-neutral-100">
+            {visible.map((e) => {
+              const fixed = e.compensationType === "FIXED_WEEKLY",
+                open = expanded === e.id;
+              const services = e.employeeServices.length;
+              const specialties = [
+                ...new Set(
+                  e.employeeServices.map(
+                    ({ service }) =>
+                      categories[service.category] ?? service.category,
+                  ),
+                ),
+              ];
+              const pending = e._count.appointments;
+              return (
+                <article key={e.id}>
+                  <button
+                    className="flex w-full items-center gap-3 p-4 text-left hover:bg-neutral-50 sm:p-5"
+                    aria-expanded={open}
+                    onClick={() => setExpanded(open ? null : e.id)}
+                  >
+                    {e.photo ? (
+                      <img
+                        alt=""
+                        className="size-11 shrink-0 rounded-full object-cover"
+                        src={
+                          "/api/admin/employees/" +
+                          e.id +
+                          "/record?file=" +
+                          e.photo
+                        }
+                      />
+                    ) : (
+                      <span className="hidden size-11 shrink-0 items-center justify-center rounded-full bg-[#e5f0e9] font-bold text-[#205943] sm:flex">
+                        {e.name
+                          .trim()
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((n) => n[0])
+                          .join("")
+                          .toUpperCase()}
+                      </span>
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <span className="min-w-0">
+                        <strong className="block break-words text-base">
+                          {e.name}
+                        </strong>
+                        <span className="block text-sm text-neutral-600">
+                          {fixed
+                            ? "Salario semanal · $" +
+                              e.weeklySalary.toLocaleString("es-CO")
+                            : "Comisión · " + e.rate + "%"}
+                        </span>
+                        {!fixed && (
+                          <span
+                            className={
+                              "block text-xs " +
+                              (services ? "text-neutral-600" : "text-amber-800")
+                            }
+                          >
+                            {services
+                              ? services +
+                                (services === 1 ? " servicio" : " servicios") +
+                                " · " +
+                                specialties.join(" · ")
+                              : "Sin servicios activos"}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={
+                          "w-fit shrink-0 rounded-full px-3 py-1 text-xs font-bold " +
+                          (!e.active
+                            ? "bg-neutral-100 text-neutral-600"
+                            : fixed
+                              ? "bg-blue-50 text-blue-800"
+                              : e.isBookable
+                                ? "bg-emerald-50 text-emerald-800"
+                                : "bg-amber-50 text-amber-800")
+                        }
+                      >
+                        {!e.active
+                          ? "Inactivo"
+                          : fixed
+                            ? "Activo · Sin agenda"
+                            : e.isBookable
+                              ? "Reservas habilitadas"
+                              : "Reservas deshabilitadas"}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      size={19}
+                      className={
+                        "shrink-0 text-[#205943] " + (open ? "rotate-180" : "")
+                      }
+                    />
+                  </button>
+                  {open && (
+                    <div className="space-y-3 bg-neutral-50 p-4 text-sm">
+                      {pending > 0 && (
+                        <p className="text-amber-900">
+                          {pending === 1
+                            ? "1 cita sin finalizar"
+                            : pending + " citas sin finalizar"}
+                          . Resuelve las citas antes de desactivar.
+                        </p>
+                      )}
+                      {fixed ? (
+                        <p>
+                          El personal con salario fijo no recibe reservas.
+                          Consulta las deducciones en Nómina.
+                        </p>
+                      ) : (
+                        e.active &&
+                        !services && (
+                          <p>
+                            Asigna servicios activos para que se puedan reservar
+                            con esta persona.
+                          </p>
+                        )
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <Link
+                          prefetch={false}
+                          className={primary}
+                          href={"/admin/employees/" + e.id}
+                        >
+                          Ver perfil
+                        </Link>
+                        {!fixed && (
+                          <button
+                            className={secondary}
+                            disabled={busy}
+                            onClick={() => setEditingServicesId(e.id)}
+                          >
+                            Editar servicios
+                          </button>
+                        )}
+                        {!fixed && e.active && (
+                          <button
+                            className={secondary}
+                            disabled={busy}
+                            onClick={() =>
+                              void updateEmployeeStatus(e, {
+                                isBookable: !e.isBookable,
+                              })
+                            }
+                          >
+                            {e.isBookable
+                              ? "Deshabilitar reservas"
+                              : "Habilitar reservas"}
+                          </button>
+                        )}
+                        <button
+                          className={e.active ? danger : secondary}
+                          disabled={busy || (e.active && pending > 0)}
+                          onClick={() =>
+                            void updateEmployeeStatus(e, { active: !e.active })
+                          }
+                        >
+                          {updatingId === e.id
+                            ? "Guardando…"
+                            : e.active
+                              ? "Desactivar"
+                              : "Activar"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {selected && (
+        <EmployeeServicesEditor
+          employeeId={selected.id}
+          onClose={() => setEditingServicesId(null)}
+          onChange={(services) =>
+            setEmployees((all) =>
+              all.map((e) =>
+                e.id === selected.id
+                  ? {
+                      ...e,
+                      employeeServices: services.map((service) => ({
+                        service,
+                      })),
+                    }
+                  : e,
+              ),
+            )
+          }
+        />
       )}
     </section>
   );
 }
+const base =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition active:translate-y-px ";
+const primary = base + "bg-[#205943] text-white hover:bg-[#16402f]";
+const secondary =
+  base +
+  "border border-neutral-300 bg-white text-[#205943] hover:bg-emerald-50";
+const danger =
+  base + "border border-red-200 bg-white text-red-700 hover:bg-red-50";
+const groups = {
+  active: { title: "Activos", icon: Users, test: (e: Member) => e.active },
+  enabled: {
+    title: "Con reservas habilitadas",
+    icon: CalendarCheck,
+    test: (e: Member) => e.active && e.isBookable,
+  },
+  paused: {
+    title: "Reservas deshabilitadas",
+    icon: ClipboardList,
+    test: (e: Member) =>
+      e.active && !e.isBookable && e.compensationType === "COMMISSION",
+  },
+  inactive: {
+    title: "Exempleados",
+    icon: UserRoundMinus,
+    test: (e: Member) => !e.active,
+  },
+};
+type Group = keyof typeof groups;

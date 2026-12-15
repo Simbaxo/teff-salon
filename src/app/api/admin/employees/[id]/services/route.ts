@@ -138,7 +138,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     );
   }
 
-    const serviceId = data.serviceId as number;
+  const serviceId = data.serviceId as number;
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -171,11 +171,19 @@ export async function POST(request: Request, { params }: RouteContext) {
         return { error: "El servicio está inactivo.", status: 409 };
       }
 
-      await tx.employeeService.createMany({
+      const added = await tx.employeeService.createMany({
         data: [{ employeeId, serviceId }],
         skipDuplicates: true,
       });
 
+      if (added.count)
+        await tx.staffEvent.create({
+          data: {
+            employeeId,
+            actor: session.user.name ?? "Administrador",
+            action: "Servicio asignado #" + serviceId,
+          },
+        });
       return { success: true };
     });
 
@@ -194,10 +202,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
 }
 
-export async function DELETE(
-  request: Request,
-  { params }: RouteContext,
-) {
+export async function DELETE(request: Request, { params }: RouteContext) {
   const session = await auth();
 
   if (!session?.user) {
@@ -226,15 +231,8 @@ export async function DELETE(
     return Response.json({ error: "JSON inválido." }, { status: 400 });
   }
 
-  if (
-    typeof body !== "object" ||
-    body === null ||
-    Array.isArray(body)
-  ) {
-    return Response.json(
-      { error: "Información inválida." },
-      { status: 400 },
-    );
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return Response.json({ error: "Información inválida." }, { status: 400 });
   }
 
   const data = body as Record<string, unknown>;
@@ -257,13 +255,11 @@ export async function DELETE(
       prisma,
       employeeId,
       serviceId,
+      session.user.name ?? "Administrador",
     );
 
     if ("error" in result) {
-      return Response.json(
-        { error: result.error },
-        { status: result.status },
-      );
+      return Response.json({ error: result.error }, { status: result.status });
     }
 
     return Response.json({ success: true });

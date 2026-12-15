@@ -56,6 +56,7 @@ export async function removeEmployeeQualification(
   prisma: PrismaClient,
   employeeId: number,
   serviceId: number,
+  actor?: string,
 ): Promise<QualificationRemovalResult> {
   if (
     !Number.isSafeInteger(employeeId) ||
@@ -145,6 +146,7 @@ export async function removeEmployeeQualification(
             },
           });
 
+          if(actor) await tx.staffEvent.create({data:{employeeId,actor,action:"Servicio retirado #"+serviceId}});
           return { status: 200, success: true };
         },
         {
