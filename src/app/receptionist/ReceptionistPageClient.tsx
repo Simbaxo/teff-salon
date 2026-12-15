@@ -3,7 +3,18 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { getTeffToday } from "@/lib/datetime";
+import Goals from "./Goals";
+import {
+  CalendarPlus,
+  CalendarDays,
+  Users,
+  Wallet,
+  ArrowUpRight,
+  Clock3,
+  Bell,
+  Activity,
+} from "lucide-react";
+import { getTeffCurrentMinutes, getTeffToday } from "@/lib/datetime";
 import {
   countReceptionBookings,
   groupReceptionBookings,
@@ -12,76 +23,13 @@ import {
 type Appointment = {
   id: number;
   bookingId: number | null;
-  employeeId: number;
   date: string;
   startTime: string;
-  duration: number;
   status: string;
-  notes: string | null;
   createdAt: string;
-
-  customer: {
-    id: number;
-    name: string;
-    phone: string;
-    email: string | null;
-  };
-
-  employee: {
-    id: number;
-    name: string;
-  };
-
-  appointmentServices: {
-    bookedPrice: number;
-    bookedDuration: number;
-    service: {
-      id: number;
-      nameEs: string;
-      nameEn: string;
-    };
-  }[];
-
-  appointmentAddons: {
-    bookedPrice: number;
-    bookedDuration: number;
-    addon: {
-      id: number;
-      nameEs: string;
-      nameEn: string;
-    };
-  }[];
+  customer: { id: number; name: string };
+  appointmentServices: { service: { nameEs: string } }[];
 };
-
-type WeeklyTechnicianSummary = {
-  id: number;
-  name: string;
-  sales: number;
-  customers: number;
-};
-
-type ReceptionistPageClientProps = {
-  todaysSalesTotal: number;
-
-  weeklySalesTotal: number;
-  weeklySalesGoal: number;
-  weeklyGoalProgress: number;
-  weeklyTechnicianSummary: WeeklyTechnicianSummary[];
-
-  monthlySalesTotal: number;
-  monthlySalesGoal: number;
-  monthlyGoalProgress: number;
-  monthlyTechnicianSummary: WeeklyTechnicianSummary[];
-};
-
-
-
-
-
-
-
-
-
 function formatTime(time: string) {
   const [hours, minutes] = time.split(":").map(Number);
 
@@ -124,22 +72,19 @@ type BookingNotification = {
 };
 
 export default function ReceptionistPageClient({
-  todaysSalesTotal,
-  weeklySalesTotal,
-  weeklySalesGoal,
-  weeklyGoalProgress,
-  weeklyTechnicianSummary,
-  monthlySalesTotal,
-  monthlySalesGoal,
-  monthlyGoalProgress,
-  monthlyTechnicianSummary,
-}: ReceptionistPageClientProps) {
+  owner,
+  name,
+}: {
+  owner: boolean;
+  name: string;
+}) {
+  const [todaysSalesTotal, setTotal] = useState(0);
+  const [minutes, tick] = useState(getTeffCurrentMinutes);
+  const loading = useRef(false);
   const router = useRouter();
   const today = getTeffToday();
 
-  const [activeTab, setActiveTab] = useState<
-    "resumen" | "agenda" | "rendimiento"
-  >("resumen");
+  const [activeTab, setActiveTab] = useState<"resumen" | "goals">("resumen");
 
   // Unread online reservations for the authenticated staff member.
   const [unreadBookingCount, setUnreadBookingCount] = useState<number | null>(
@@ -176,9 +121,6 @@ export default function ReceptionistPageClient({
 
   const notificationPageControllerRef = useRef<AbortController | null>(null);
 
-  // Reception opens on today, but staff can review previous appointment dates.
-
-
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -196,61 +138,6 @@ export default function ReceptionistPageClient({
   const [pushEnabled, setPushEnabled] = useState(false);
 
   const [pushError, setPushError] = useState("");
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // Keep the schedule-blocking form collapsed until needed.
-
-
-  // Expand individual bookings, not all bookings for one customer.
-
-
-  // Load the current appointment data for Reception.
-  async function loadAppointments() {
-    try {
-      const response = await fetch("/api/appointments");
-
-      if (response.status === 401) {
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error("No se pudieron cargar las citas");
-      }
-
-      const data: Appointment[] = await response.json();
-
-      setAppointments(data);
-      setLoadError(false);
-    } catch (error) {
-      console.error(error);
-      setLoadError(true);
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-
-
-
 
   // Register TEFF's service worker and detect Web Push support
   // Permission is NOT requested here; staff must explicitly enable it
@@ -293,24 +180,39 @@ export default function ReceptionistPageClient({
     registerServiceWorker();
   }, []);
 
-  // Load reception data asynchronously after the effect starts.
-  // Preserve the existing refresh functions and error handling.
-  useEffect(() => {
-    let active = true;
-
-    void Promise.resolve().then(() => {
-      if (!active) return;
-
-      void loadAppointments();
-
-
-    });
-
-    return () => {
-      active = false;
-    };
+  // Load the current appointment data for Reception.
+  const loadAppointments = useCallback(async () => {
+    if (loading.current) return;
+    loading.current = true;
+    try {
+      const res = await fetch("/api/receptionist/day", { cache: "no-store" });
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      setAppointments(data.appointments);
+      setTotal(data.sales);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    } finally {
+      loading.current = false;
+      setIsLoading(false);
+    }
   }, []);
-
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden && activeTab === "resumen") {
+        tick(getTeffCurrentMinutes());
+        void loadAppointments();
+      }
+    };
+    const timer = setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    void Promise.resolve().then(refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [loadAppointments, activeTab]);
   // Fetch the current staff member's unread reservations.
   const refreshBookingNotifications = useCallback(async () => {
     const generation = ++notificationGenerationRef.current;
@@ -415,43 +317,10 @@ export default function ReceptionistPageClient({
     };
   }, [refreshBookingNotifications, cancelNotificationRequests]);
 
-
-
-
-
-  // Reassign an appointment to another qualified technician.
-  // Appointment overlaps can be intentionally overridden after confirmation.
-
-
-  // Update the operational status of an appointment.
-
-
-  // Delete an appointment after explicit confirmation.
-
-
-  // Change the date/time of one appointment block.
-  // Appointment overlaps can be intentionally overridden after confirmation.
-
-
   const todaysAppointments = appointments
     .filter((appointment) => appointment.date.slice(0, 10) === today)
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
 
-  // Appointment list can display today or a previous date independently
-  // from the dashboard's "today" KPI cards.
-
-
-  // Count bookings separately from their scheduled service blocks.
-  // Legacy appointments without bookingId remain independent.
-
-
-
-
-  // Group appointments by booking while preserving individual
-  // service blocks and their scheduling controls.
-
-
-  // Count active customer bookings rather than service blocks.
   const todaysAppointmentCount = countReceptionBookings(
     todaysAppointments.filter(
       (appointment) => !["CANCELLED", "NO_SHOW"].includes(appointment.status),
@@ -464,10 +333,36 @@ export default function ReceptionistPageClient({
       .map((appointment) => appointment.customer.id),
   ).size;
 
-  const todaysInService = todaysAppointments.filter(
-    (appointment) => appointment.status === "IN_PROGRESS",
-  ).length;
-
+  const groups = groupReceptionBookings(
+    todaysAppointments.filter((a) => a.status !== "COMPLETED"),
+  );
+  const active = groups.filter((g) =>
+    g.appointments.some((a) =>
+      ["IN_PROGRESS", "CHECKED_IN"].includes(a.status),
+    ),
+  );
+  const pending = groups.filter((g) =>
+    g.appointments.some((a) => a.status === "REQUESTED"),
+  );
+  const waiting = groups.filter(
+    (g) =>
+      g.appointments.some((a) => a.status === "CHECKED_IN") &&
+      !g.appointments.some((a) => a.status === "IN_PROGRESS"),
+  );
+  function delta(a: Appointment) {
+    const [h, m] = a.startTime.split(":").map(Number);
+    return h * 60 + m - minutes;
+  }
+  const booked = groups.filter(
+    (g) => !active.includes(g) && g.appointments[0].status === "BOOKED",
+  );
+  const late = booked.filter((g) => delta(g.appointments[0]) < 0);
+  const next = booked.filter((g) => delta(g.appointments[0]) >= 0).slice(0, 3);
+  function agenda(a: Appointment) {
+    return a.bookingId
+      ? "/staff?date=" + today + "&bookingId=" + a.bookingId
+      : "/staff?status=" + a.status;
+  }
   async function enablePushNotifications() {
     setPushError("");
 
@@ -574,7 +469,7 @@ export default function ReceptionistPageClient({
     })
     .filter((group) => Number.isFinite(group.createdAt))
     .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, 5);
+    .slice(0, 3);
 
   async function loadMoreBookingNotifications() {
     if (
@@ -702,21 +597,20 @@ export default function ReceptionistPageClient({
   async function reviewBookingNotification(notification: BookingNotification) {
     if (reviewingBookingId !== null) return;
 
-    const bookingExists = appointments.some(
-      (appointment) => appointment.bookingId === notification.bookingId,
-    );
-
-    if (!bookingExists) {
-      setNotificationActionError(
-        "Esta reserva no está disponible en la agenda.",
-      );
-      return;
-    }
-
     setReviewingBookingId(notification.bookingId);
     setNotificationActionError("");
 
     try {
+      const check = await fetch(
+        "/api/receptionist/day?booking=" + notification.bookingId,
+      );
+      if (!check.ok) throw Error();
+      const { date } = await check.json();
+      if (!date) {
+        setNotificationActionError("Esta reserva ya no está disponible.");
+        return;
+      }
+
       const response = await fetch("/api/booking-notifications", {
         method: "POST",
         headers: {
@@ -748,7 +642,7 @@ export default function ReceptionistPageClient({
       // Open the reservation in the main Staff Agenda.
       // The booking was already marked as read successfully.
       const params = new URLSearchParams({
-        date: notification.date.slice(0, 10),
+        date,
         bookingId: String(notification.bookingId),
       });
 
@@ -764,7 +658,7 @@ export default function ReceptionistPageClient({
     }
   }
 
-  if (isLoading) {
+  if (isLoading && activeTab === "resumen") {
     return (
       <div className="mt-8 rounded-xl bg-white p-5 shadow-sm">
         <p className="font-semibold text-black">Cargando citas...</p>
@@ -776,7 +670,7 @@ export default function ReceptionistPageClient({
     );
   }
 
-  if (loadError) {
+  if (loadError && activeTab === "resumen") {
     return (
       <div className="mt-8 rounded-xl bg-white p-5 shadow-sm">
         <p className="font-semibold text-red-700">
@@ -801,15 +695,38 @@ export default function ReceptionistPageClient({
     );
   }
 
-
-
-
-
-  // A client can only be marked as a no-show after the appointment starts.
-
-
   return (
-    <div className="mt-8">
+    <div className="mt-6 text-neutral-900">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs uppercase tracking-[.18em] font-bold text-[#1f5a43]">
+            TEFF · Recepción
+          </p>
+          <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight">
+            {minutes < 720
+              ? "Buenos días"
+              : minutes < 1080
+                ? "Buenas tardes"
+                : "Buenas noches"}
+            {name && ", " + name}
+          </h1>
+          <p className="text-sm text-neutral-600">
+            {new Date(today + "T12:00:00Z").toLocaleDateString("es-CO", {
+              dateStyle: "full",
+              timeZone: "America/Bogota",
+            })}
+          </p>
+        </div>
+        {activeTab === "resumen" && (
+          <Link
+            className="inline-flex gap-2 rounded-xl px-4 py-3 bg-[#1f5a43] text-sm font-bold text-white"
+            href="/staff?newBooking=true"
+          >
+            <CalendarPlus size={18} />
+            Nueva cita
+          </Link>
+        )}
+      </div>
       {/* Receptionist dashboard navigation */}
       <div
         role="tablist"
@@ -819,7 +736,7 @@ export default function ReceptionistPageClient({
         {(
           [
             ["resumen", "Resumen"],
-            ["rendimiento", "Rendimiento"],
+            ["goals", "Metas del equipo"],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -858,230 +775,324 @@ export default function ReceptionistPageClient({
           aria-labelledby="tab-resumen"
           className="mt-6"
         >
-          {/* Web Push notification controls */}
-          {pushSupported && (
-            <div className="mb-6 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-bold text-black">🔔 Notificaciones</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {(
+              [
+                ["Citas de hoy", todaysAppointmentCount, "/staff"],
+                [
+                  "Clientes atendidos",
+                  todaysCompletedCustomers,
+                  "/staff?status=COMPLETED",
+                ],
+                ["En salón", active.length, "/staff?status=ACTIVE"],
+                ["Por confirmar", pending.length, "/staff?status=REQUESTED"],
+                ["Ventas de hoy", formatCOP(todaysSalesTotal), "/sales"],
+              ] as const
+            ).map(([label, value, href], i) => (
+              <Link
+                key={label}
+                href={href}
+                className={
+                  "rounded-2xl p-4 shadow-sm hover:ring-2 hover:ring-emerald-600 " +
+                  (i === 4
+                    ? "col-span-2 sm:col-span-1 bg-[#174d3b] text-white"
+                    : "bg-white text-[#174d3b]")
+                }
+              >
+                <div className="flex justify-between gap-1 text-sm">
+                  {label}
+                  <ArrowUpRight size={16} className="shrink-0" />
+                </div>
+                <div className="font-bold mt-2 text-xl [overflow-wrap:anywhere]">
+                  {value}
+                </div>
+              </Link>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-2 my-4">
+            {(
+              [
+                ["Agenda", "/staff", CalendarDays],
+                ["Clientes", "/staff/customers", Users],
+                ["Cobro grupal", "/staff/checkout/group?date=" + today, Wallet],
+              ] as const
+            ).map(([label, href, Icon]) => (
+              <Link
+                key={href}
+                href={href}
+                className="flex flex-col sm:flex-row items-center justify-center gap-2 bg-white border border-neutral-200 py-3 rounded-xl text-xs sm:text-sm font-bold text-[#1f5a43]"
+              >
+                <Icon size={17} />
+                {label}
+              </Link>
+            ))}
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <section className="p-4 bg-white rounded-2xl shadow-sm">
+              <h2 className="flex items-center gap-2 font-bold mb-2">
+                <Clock3 size={18} /> Próximas citas de hoy
+              </h2>
+              {!next.length && (
+                <p className="text-sm text-neutral-500">
+                  No quedan llegadas confirmadas.
+                </p>
+              )}
+              {next.map((g) => {
+                const a = g.appointments[0];
+                return (
+                  <Link
+                    key={g.groupKey}
+                    href={agenda(a)}
+                    className="flex justify-between items-center border-t border-neutral-100 gap-3 py-3 text-sm"
+                  >
+                    <div>
+                      <b className="text-[#1f5a43]">
+                        {formatTime(a.startTime)}
+                      </b>{" "}
+                      · {g.customer.name}
+                      <div className="text-neutral-600">
+                        {g.appointments
+                          .flatMap((x) =>
+                            x.appointmentServices.map((i) => i.service.nameEs),
+                          )
+                          .join(" · ")}
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-1 font-bold text-[#1f5a43]">
+                      {delta(a) ? "En " + delta(a) + " min" : "Ahora"}
+                    </span>
+                  </Link>
+                );
+              })}
+            </section>
+            <section className="rounded-2xl bg-white shadow-sm p-4">
+              <h2 className="font-bold flex items-center gap-2 mb-2">
+                <Activity size={18} />
+                Atención requerida
+              </h2>
+              {!pending.length && !waiting.length && !late.length && (
+                <p className="text-sm text-neutral-500">Todo al día.</p>
+              )}
+              {(
+                [
+                  ["Por confirmar", pending],
+                  ["En espera", waiting],
+                  ["Sin registrar llegada", late],
+                ] as const
+              ).map(
+                ([label, list]) =>
+                  list.length > 0 && (
+                    <div
+                      key={label}
+                      className="border-t border-neutral-100 py-2 text-sm"
+                    >
+                      <p className="text-amber-800 font-bold">
+                        {label} · {list.length}
+                      </p>
+                      <div className="max-h-32 overflow-auto">
+                        {list.map((g) => (
+                          <Link
+                            key={g.groupKey}
+                            className="flex justify-between items-center py-3"
+                            href={agenda(
+                              g.appointments.find(
+                                (a) =>
+                                  a.status ===
+                                  (label === "Por confirmar"
+                                    ? "REQUESTED"
+                                    : label === "En espera"
+                                      ? "CHECKED_IN"
+                                      : "BOOKED"),
+                              ) ?? g.appointments[0],
+                            )}
+                          >
+                            {g.customer.name} ·{" "}
+                            {formatTime(g.appointments[0].startTime)}
+                            <ArrowUpRight size={16} />
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  ),
+              )}
+            </section>
+          </div>
+          <details className="mt-4 bg-white p-4 rounded-2xl shadow-sm">
+            <summary className="cursor-pointer font-bold">
+              <Bell size={17} className="inline mx-1" /> Notificaciones ·{" "}
+              {unreadBookingCount ?? "…"} sin leer
+            </summary>
+            {/* Web Push notification controls */}
+            {pushSupported && (
+              <div className="mb-6 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-bold text-black">🔔 Notificaciones</p>
 
-                  <p className="mt-1 text-sm text-neutral-600">
-                    {pushEnabled
-                      ? "Este dispositivo recibirá alertas de nuevas reservas."
-                      : notificationPermission === "denied"
-                        ? "Las notificaciones están bloqueadas en este dispositivo."
-                        : "Activa las alertas de nuevas reservas en este dispositivo."}
-                  </p>
+                    <p className="mt-1 text-sm text-neutral-600">
+                      {pushEnabled
+                        ? "Este dispositivo recibirá alertas de nuevas reservas."
+                        : notificationPermission === "denied"
+                          ? "Las notificaciones están bloqueadas en este dispositivo."
+                          : "Activa las alertas de nuevas reservas en este dispositivo."}
+                    </p>
+                  </div>
+
+                  {pushEnabled ? (
+                    <span className="inline-flex rounded-lg bg-green-100 px-4 py-2 text-sm font-semibold text-green-800">
+                      ✓ Activadas
+                    </span>
+                  ) : (
+                    notificationPermission !== "denied" && (
+                      <button
+                        type="button"
+                        onClick={enablePushNotifications}
+                        disabled={isEnablingPush || !serviceWorkerReady}
+                        className="rounded-lg bg-black px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isEnablingPush
+                          ? "Activando..."
+                          : serviceWorkerReady
+                            ? "Activar notificaciones"
+                            : "Preparando..."}
+                      </button>
+                    )
+                  )}
                 </div>
 
-                {pushEnabled ? (
-                  <span className="inline-flex rounded-lg bg-green-100 px-4 py-2 text-sm font-semibold text-green-800">
-                    ✓ Activadas
-                  </span>
-                ) : (
-                  notificationPermission !== "denied" && (
-                    <button
-                      type="button"
-                      onClick={enablePushNotifications}
-                      disabled={isEnablingPush || !serviceWorkerReady}
-                      className="rounded-lg bg-black px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {isEnablingPush
-                        ? "Activando..."
-                        : serviceWorkerReady
-                          ? "Activar notificaciones"
-                          : "Preparando..."}
-                    </button>
-                  )
+                {pushError && (
+                  <p className="mt-3 text-sm font-medium text-red-700">
+                    {pushError}
+                  </p>
                 )}
               </div>
+            )}
 
-              {pushError && (
-                <p className="mt-3 text-sm font-medium text-red-700">
-                  {pushError}
+            {notificationActionError && (
+              <p
+                role="alert"
+                className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700"
+              >
+                {notificationActionError}
+              </p>
+            )}
+
+            {/* Unread online reservations */}
+            <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-lg font-bold text-black">
+                  🔔 Reservas sin leer
+                </h2>
+
+                <button
+                  type="button"
+                  onClick={() => void dismissBookingNotifications()}
+                  disabled={
+                    isClearingNotifications ||
+                    reviewingBookingId !== null ||
+                    !unreadBookingCount
+                  }
+                  className="text-sm font-semibold text-[#1F5A43] disabled:opacity-40"
+                >
+                  Limpiar todas
+                </button>
+
+                <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-800">
+                  {unreadBookingCount ?? 0} nuevas
+                </span>
+              </div>
+
+              {bookingNotifications.filter(
+                (notification) => !notification.isRead,
+              ).length === 0 ? (
+                <p className="rounded-lg bg-neutral-50 p-4 text-sm text-neutral-500">
+                  {unreadBookingCount === null
+                    ? "Cargando notificaciones..."
+                    : unreadBookingCount > 0
+                      ? "Hay reservas sin leer fuera de las más recientes."
+                      : "No tienes reservas pendientes por revisar."}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {bookingNotifications
+                    .filter((notification) => !notification.isRead)
+                    .map((notification) => (
+                      <div
+                        key={notification.bookingId}
+                        className="rounded-lg border border-green-200 bg-green-50/40 p-3"
+                      >
+                        <p className="font-semibold text-black">
+                          {notification.customerName}
+                        </p>
+
+                        <p className="mt-1 text-sm text-neutral-600">
+                          {notification.serviceNames.slice(0, 2).join(", ")}
+                        </p>
+
+                        <p className="mt-1 text-xs text-neutral-500">
+                          {notification.date}
+                          {notification.startTime &&
+                            ` · ${formatTime(notification.startTime)}`}
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void reviewBookingNotification(notification)
+                          }
+                          disabled={reviewingBookingId !== null}
+                          className="mt-3 rounded-lg bg-[#1F5A43] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#174632] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {reviewingBookingId === notification.bookingId
+                            ? "Abriendo..."
+                            : "Revisar reserva →"}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={
+                            isClearingNotifications ||
+                            reviewingBookingId !== null
+                          }
+                          onClick={() =>
+                            void dismissBookingNotifications(
+                              notification.bookingId,
+                            )
+                          }
+                          className="ml-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Descartar
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              )}
+              {nextNotificationCursor !== null && (
+                <button
+                  type="button"
+                  onClick={() => void loadMoreBookingNotifications()}
+                  disabled={
+                    isLoadingMoreNotifications || reviewingBookingId !== null
+                  }
+                  className="mt-4 w-full rounded-lg border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-black transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isLoadingMoreNotifications
+                    ? "Cargando reservas..."
+                    : "Cargar más reservas"}
+                </button>
+              )}
+
+              {loadMoreNotificationsError && (
+                <p role="alert" className="mt-3 text-sm text-red-700">
+                  {loadMoreNotificationsError}
                 </p>
               )}
             </div>
-          )}
-
-          {/* Today's reception snapshot */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-4">
-              <p className="text-xs font-medium text-neutral-500 sm:text-sm">
-                Citas de Hoy
-              </p>
-
-              <p className="mt-1 text-xl font-bold text-black sm:text-2xl">
-                {todaysAppointmentCount}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-4">
-              <p className="text-xs font-medium text-neutral-500 sm:text-sm">
-                Clientes Atendidos
-              </p>
-
-              <p className="mt-1 text-xl font-bold text-black sm:text-2xl">
-                {todaysCompletedCustomers}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-4">
-              <p className="text-xs font-medium text-neutral-500 sm:text-sm">
-                En Servicio
-              </p>
-
-              <p className="mt-1 text-xl font-bold text-black sm:text-2xl">
-                {todaysInService}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-4">
-              <p className="text-xs font-medium text-neutral-500 sm:text-sm">
-                Ventas de Hoy
-              </p>
-
-              <p className="mt-1 text-xl font-bold text-black sm:text-2xl">
-                {formatCOP(todaysSalesTotal)}
-              </p>
-            </div>
-          </div>
-
-          {notificationActionError && (
-            <p
-              role="alert"
-              className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700"
-            >
-              {notificationActionError}
-            </p>
-          )}
-
-          {/* Unread online reservations */}
-          <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-black">
-                🔔 Reservas sin leer
-              </h2>
-
-              <button
-                type="button"
-                onClick={() => void dismissBookingNotifications()}
-                disabled={
-                  isClearingNotifications ||
-                  reviewingBookingId !== null ||
-                  !unreadBookingCount
-                }
-                className="text-sm font-semibold text-[#1F5A43] disabled:opacity-40"
-              >
-                Limpiar todas
-              </button>
-
-              <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-800">
-                {unreadBookingCount ?? 0} nuevas
-              </span>
-            </div>
-
-            {bookingNotifications.filter((notification) => !notification.isRead)
-              .length === 0 ? (
-              <p className="rounded-lg bg-neutral-50 p-4 text-sm text-neutral-500">
-                {unreadBookingCount === null
-                  ? "Cargando notificaciones..."
-                  : unreadBookingCount > 0
-                    ? "Hay reservas sin leer fuera de las más recientes."
-                    : "No tienes reservas pendientes por revisar."}
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {bookingNotifications
-                  .filter((notification) => !notification.isRead)
-                  .map((notification) => (
-                    <div
-                      key={notification.bookingId}
-                      className="rounded-lg border border-green-200 bg-green-50/40 p-3"
-                    >
-                      <p className="font-semibold text-black">
-                        {notification.customerName}
-                      </p>
-
-                      <p className="mt-1 text-sm text-neutral-600">
-                        {notification.serviceNames.slice(0, 2).join(", ")}
-                      </p>
-
-                      <p className="mt-1 text-xs text-neutral-500">
-                        {notification.date}
-                        {notification.startTime &&
-                          ` · ${formatTime(notification.startTime)}`}
-                      </p>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void reviewBookingNotification(notification)
-                        }
-                        disabled={reviewingBookingId !== null}
-                        className="mt-3 rounded-lg bg-[#1F5A43] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#174632] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {reviewingBookingId === notification.bookingId
-                          ? "Abriendo..."
-                          : "Revisar reserva →"}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={
-                          isClearingNotifications || reviewingBookingId !== null
-                        }
-                        onClick={() =>
-                          void dismissBookingNotifications(
-                            notification.bookingId,
-                          )
-                        }
-                        className="ml-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        Descartar
-                      </button>
-                    </div>
-                  ))}
-              </div>
-            )}
-            {nextNotificationCursor !== null && (
-              <button
-                type="button"
-                onClick={() => void loadMoreBookingNotifications()}
-                disabled={
-                  isLoadingMoreNotifications || reviewingBookingId !== null
-                }
-                className="mt-4 w-full rounded-lg border border-neutral-300 bg-white px-4 py-3 text-sm font-semibold text-black transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isLoadingMoreNotifications
-                  ? "Cargando reservas..."
-                  : "Cargar más reservas"}
-              </button>
-            )}
-
-            {loadMoreNotificationsError && (
-              <p role="alert" className="mt-3 text-sm text-red-700">
-                {loadMoreNotificationsError}
-              </p>
-            )}
-          </div>
-
-          <div className="mt-6 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-black">
-                  Reservas Recientes
-                </h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                  Últimas reservas registradas
-                </p>
-              </div>
-
-              <span className="text-sm text-neutral-500">
-                {recentBookings.length} reservas
-              </span>
-            </div>
-
+          </details>
+          <details className="mt-3 rounded-2xl bg-white p-4 shadow-sm">
+            <summary className="cursor-pointer font-bold">
+              Actividad reciente · Últimas reservas
+            </summary>
             {recentBookings.length === 0 ? (
               <p className="rounded-lg bg-neutral-50 p-4 text-sm text-neutral-500">
                 No hay reservas recientes para mostrar.
@@ -1148,237 +1159,17 @@ export default function ReceptionistPageClient({
                 ))}
               </div>
             )}
-          </div>
+          </details>
         </section>
       )}
-
-      {activeTab === "rendimiento" && (
+      {activeTab === "goals" && (
         <section
-          id="panel-rendimiento"
+          id="panel-goals"
           role="tabpanel"
-          aria-labelledby="tab-rendimiento"
+          aria-labelledby="tab-goals"
+          className="mt-5"
         >
-          {/* Weekly salon performance */}
-          <div className="mt-8">
-            <h2 className="text-xl font-bold text-black">Esta Semana</h2>
-
-            {/* Weekly goal */}
-            <div className="mt-4 rounded-xl bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-neutral-500">Ventas</p>
-
-                  <p className="mt-1 text-xl font-bold text-black">
-                    {formatCOP(weeklySalesTotal)}
-                  </p>
-                </div>
-
-                <div className="text-right">
-                  <p className="text-sm font-medium text-neutral-500">
-                    Meta Semanal
-                  </p>
-
-                  <p className="mt-1 text-xl font-bold text-black">
-                    {formatCOP(weeklySalesGoal)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 h-3 overflow-hidden rounded-full bg-neutral-200">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    weeklyGoalProgress < 40
-                      ? "bg-[#D97777]"
-                      : weeklyGoalProgress < 75
-                        ? "bg-[#D9A441]"
-                        : weeklyGoalProgress < 100
-                          ? "bg-[#1F5A43]"
-                          : "bg-[#329D7B]"
-                  }`}
-                  style={{ width: `${weeklyGoalProgress}%` }}
-                />
-              </div>
-
-              <div className="mt-3 flex justify-between text-sm text-neutral-500">
-                <span>{weeklyGoalProgress}% completado</span>
-
-                <span>
-                  Faltan{" "}
-                  {formatCOP(Math.max(weeklySalesGoal - weeklySalesTotal, 0))}
-                </span>
-              </div>
-            </div>
-
-            {/* Technician production */}
-            <div className="mt-6">
-              <h3 className="text-lg font-bold text-black">
-                Producción por Técnica
-              </h3>
-
-              <div className="mt-3 overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
-                <table className="w-full min-w-[420px] text-sm">
-                  <thead className="bg-neutral-50 text-neutral-600">
-                    <tr>
-                      <th
-                        scope="col"
-                        className="px-4 py-3 text-left font-semibold"
-                      >
-                        Técnica
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-4 py-3 text-right font-semibold"
-                      >
-                        Clientes
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-4 py-3 text-right font-semibold"
-                      >
-                        Producción
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-100">
-                    {weeklyTechnicianSummary.map((employee) => (
-                      <tr key={employee.id}>
-                        <td className="px-4 py-3">
-                          <Link
-                            href={`/receptionist/technicians/${employee.id}`}
-                            className="font-semibold text-black hover:underline"
-                          >
-                            {employee.name}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-3 text-right text-neutral-600">
-                          {employee.customers}
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold text-black">
-                          {formatCOP(employee.sales)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {weeklyTechnicianSummary.length === 0 && (
-                  <p className="p-4 text-sm text-neutral-500">
-                    No hay técnicas para mostrar.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Monthly salon performance */}
-          <div className="mt-8">
-            <h2 className="text-xl font-bold text-black">Este Mes</h2>
-
-            {/* Monthly goal */}
-            <div className="mt-4 rounded-xl bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-neutral-500">Ventas</p>
-
-                  <p className="mt-1 text-xl font-bold text-black">
-                    {formatCOP(monthlySalesTotal)}
-                  </p>
-                </div>
-
-                <div className="text-right">
-                  <p className="text-sm font-medium text-neutral-500">
-                    Meta Mensual
-                  </p>
-
-                  <p className="mt-1 text-xl font-bold text-black">
-                    {formatCOP(monthlySalesGoal)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 h-3 overflow-hidden rounded-full bg-neutral-200">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    monthlyGoalProgress < 40
-                      ? "bg-[#D97777]"
-                      : monthlyGoalProgress < 75
-                        ? "bg-[#D9A441]"
-                        : monthlyGoalProgress < 100
-                          ? "bg-[#1F5A43]"
-                          : "bg-[#329D7B]"
-                  }`}
-                  style={{ width: `${monthlyGoalProgress}%` }}
-                />
-              </div>
-
-              <div className="mt-3 flex justify-between text-sm text-neutral-500">
-                <span>{monthlyGoalProgress}% completado</span>
-
-                <span>
-                  Faltan{" "}
-                  {formatCOP(Math.max(monthlySalesGoal - monthlySalesTotal, 0))}
-                </span>
-              </div>
-            </div>
-
-            {/* Monthly technician production */}
-            <div className="mt-6">
-              <h3 className="text-lg font-bold text-black">
-                Producción por Técnica
-              </h3>
-
-              <div className="mt-3 overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
-                <table className="w-full min-w-[420px] text-sm">
-                  <thead className="bg-neutral-50 text-neutral-600">
-                    <tr>
-                      <th
-                        scope="col"
-                        className="px-4 py-3 text-left font-semibold"
-                      >
-                        Técnica
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-4 py-3 text-right font-semibold"
-                      >
-                        Clientes
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-4 py-3 text-right font-semibold"
-                      >
-                        Producción
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-100">
-                    {monthlyTechnicianSummary.map((employee) => (
-                      <tr key={employee.id}>
-                        <td className="px-4 py-3">
-                          <Link
-                            href={`/receptionist/technicians/${employee.id}`}
-                            className="font-semibold text-black hover:underline"
-                          >
-                            {employee.name}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-3 text-right text-neutral-600">
-                          {employee.customers}
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold text-black">
-                          {formatCOP(employee.sales)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {monthlyTechnicianSummary.length === 0 && (
-                  <p className="p-4 text-sm text-neutral-500">
-                    No hay técnicas para mostrar.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
+          <Goals owner={owner} />
         </section>
       )}
     </div>

@@ -103,6 +103,7 @@ type Employee = {
 type StaffPageClientProps = {
   userName: string;
   userRole: "OWNER" | "RECEPTIONIST" | "TECHNICIAN";
+  initialStatus?: string;
   initialServices?: QuickBookingServiceSelection[];
   initialBookingCustomer?: QuickBookingCustomer | null;
 };
@@ -110,6 +111,7 @@ type StaffPageClientProps = {
 export default function StaffPage({
   userName,
   userRole,
+  initialStatus = "",
   initialServices = [],
   initialBookingCustomer = null,
 }: StaffPageClientProps) {
@@ -135,7 +137,7 @@ export default function StaffPage({
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(initialStatus);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
 
   const [showQuickBooking, setShowQuickBooking] = useState(
@@ -599,7 +601,10 @@ export default function StaffPage({
         matchesSearch(item) &&
         (!selectedEmployeeId ||
           String(item.employeeId) === selectedEmployeeId) &&
-        (!status || item.status === status) &&
+        (!status ||
+          item.status === status ||
+          (status === "ACTIVE" &&
+            ["CHECKED_IN", "IN_PROGRESS"].includes(item.status))) &&
         (!category ||
           item.appointmentServices.some(
             (entry) => entry.service.category === category,
@@ -1014,6 +1019,7 @@ export default function StaffPage({
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="">Estados</option>
+              <option value="ACTIVE">En salón</option>
               {[
                 "REQUESTED",
                 "BOOKED",
