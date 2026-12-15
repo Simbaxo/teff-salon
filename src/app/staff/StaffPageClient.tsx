@@ -103,12 +103,14 @@ type Employee = {
 type StaffPageClientProps = {
   userName: string;
   userRole: "OWNER" | "RECEPTIONIST" | "TECHNICIAN";
+  initialServices?: QuickBookingServiceSelection[];
   initialBookingCustomer?: QuickBookingCustomer | null;
 };
 
 export default function StaffPage({
   userName,
   userRole,
+  initialServices = [],
   initialBookingCustomer = null,
 }: StaffPageClientProps) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -153,9 +155,8 @@ export default function StaffPage({
   const [quickBookingCustomer, setQuickBookingCustomer] =
     useState<QuickBookingCustomer | null>(initialBookingCustomer);
 
-  const [quickBookingServices, setQuickBookingServices] = useState<
-    QuickBookingServiceSelection[]
-  >([]);
+  const [quickBookingServices, setQuickBookingServices] =
+    useState<QuickBookingServiceSelection[]>(initialServices);
 
   const [quickBookingDate, setQuickBookingDate] = useState(selectedDate);
   const [quickBookingTime, setQuickBookingTime] = useState("10:00");
@@ -189,6 +190,7 @@ export default function StaffPage({
     // Remove booking parameters so refreshing does not reopen the modal.
     if (url.searchParams.has("bookCustomerId") || openNewBooking) {
       url.searchParams.delete("bookCustomerId");
+      url.searchParams.delete("repeat");
       url.searchParams.delete("newBooking");
 
       window.history.replaceState(

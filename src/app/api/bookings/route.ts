@@ -934,7 +934,14 @@ export async function POST(request: Request) {
 
             return {
               booking,
-              customer,
+              // Never expose internal preferences or follow-up flags to guests.
+              customer: {
+                id: customer.id,
+                name: customer.name,
+                phone: customer.phone,
+                email: customer.email,
+                createdAt: customer.createdAt,
+              },
               appointments: createdAppointments,
             };
           },

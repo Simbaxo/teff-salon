@@ -1,3 +1,4 @@
+import { visitsFor } from "@/lib/customers/directory";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -8,6 +9,7 @@ export default async function StaffPage({
   searchParams,
 }: {
   searchParams: Promise<{
+    repeat?: string;
     bookCustomerId?: string | string[];
   }>;
 }) {
@@ -21,7 +23,7 @@ export default async function StaffPage({
     redirect("/login");
   }
 
-  const { bookCustomerId } = await searchParams;
+  const { bookCustomerId, repeat } = await searchParams;
 
   const customerId =
     typeof bookCustomerId === "string" && /^\d+$/.test(bookCustomerId)
@@ -46,8 +48,45 @@ export default async function StaffPage({
         })
       : null;
 
+  const items =
+    customer && repeat === "1"
+      ? (await visitsFor(customer.id))[0]?.items || []
+      : [];
+  const available = items.length
+    ? await prisma.service.findMany({
+        where: { id: { in: items.map((i) => i.id || 0) }, active: true },
+        select: {
+          id: true,
+          employeeServices: {
+            where: {
+              employee: {
+                active: true,
+                isBookable: true,
+                compensationType: "COMMISSION",
+              },
+            },
+            select: { employeeId: true },
+          },
+        },
+      })
+    : [];
+  const initialServices = items.flatMap((i, index) => {
+    if (items.findIndex((item) => item.id === i.id) !== index) return [];
+    const options = available.find((s) => s.id === i.id)?.employeeServices;
+    return options?.length && i.id
+      ? [
+          {
+            serviceId: i.id,
+            employeeId: options.some((e) => e.employeeId === i.employeeId)
+              ? i.employeeId
+              : null,
+          },
+        ]
+      : [];
+  });
   return (
     <StaffPageClient
+      initialServices={initialServices}
       userName={session.user.name ?? "Usuario"}
       userRole={session.user.role}
       initialBookingCustomer={

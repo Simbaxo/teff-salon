@@ -101,6 +101,7 @@ model EmployeeScheduleBlock {
 
 // Login accounts for people who can access the internal TEFF system
 model User {
+  customerEvents CustomerEvent[]
   id           Int      @id @default(autoincrement())
   email        String   @unique
   passwordHash String
@@ -221,7 +222,25 @@ model ServiceAddon {
   @@id([serviceId, addonId])
 }
 
+model CustomerEvent {
+  id Int @id @default(autoincrement())
+  customerId Int
+  actorId Int
+  kind String
+  note String
+  due String?
+  audit Json?
+  createdAt DateTime @default(now())
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([customerId, id])
+}
+
 model Customer {
+  preferences Json?
+  noOutreach Boolean @default(false)
+  events CustomerEvent[]
   id        Int      @id @default(autoincrement())
   name      String
   // Normalized phone number uniquely identifies a customer
