@@ -1,483 +1,616 @@
 import Link from "next/link";
 import Image from "next/image";
-
 import { redirect } from "next/navigation";
+import {
+  ChartNoAxesCombined,
+  Users,
+  HeartHandshake,
+  Gift,
+  Wallet,
+  Activity,
+  Settings,
+  ArrowUpRight,
+} from "lucide-react";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
+import InternalHeader from "@/components/InternalHeader";
+import AdminNav from "@/components/AdminNav";
+import { resolveRewardsReportingPeriod } from "@/lib/loyalty/owner-reporting-period";
+import { loadOwnerRewardsSummary } from "@/lib/loyalty/owner-rewards-summary";
+import { getRewardsLaunchBlockers } from "@/lib/loyalty/owner-program-launch";
+import { getLoyaltyLocalDate } from "@/lib/loyalty/dates";
+import { directory, comparisons } from "@/lib/loyalty/owner-directory";
+import { filters, segment, type Segment } from "@/lib/loyalty/owner-insights";
+import { notificationStatusLabels } from "@/lib/loyalty/owner-notification-labels";
 import RewardsAnalytics from "./RewardsAnalytics";
 import RewardsCampaigns from "./RewardsCampaigns";
 import RewardsFinancials from "./RewardsFinancials";
-import RewardsAdministration from "./RewardsAdministration";
-
-import { isLoyaltyAuthEnabled } from "@/lib/loyalty/auth-enabled";
-
-import {
-  Users,
-  UserPlus,
-  Gift,
-  CheckCircle,
-  CalendarCheck,
-  Clock,
-  Wallet,
-  RefreshCw,
-} from "lucide-react";
-
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-
-import { Prisma } from "@/generated/prisma/client";
-
-import InternalHeader from "@/components/InternalHeader";
-import AdminNav from "@/components/AdminNav";
-
-import {
-  resolveRewardsReportingPeriod,
-  type RewardsReportingPeriod,
-} from "@/lib/loyalty/owner-reporting-period";
-
-import { loadOwnerRewardsSummary } from "@/lib/loyalty/owner-rewards-summary";
-
+import Simulator from "./Simulator";
 export const dynamic = "force-dynamic";
-
-type Props = {
-  searchParams: Promise<{
-    period?: string | string[];
-    from?: string | string[];
-    to?: string | string[];
-  }>;
-};
-
-function money(value: number) {
-  return `$${value.toLocaleString("es-CO")}`;
-}
-
-function number(value: number) {
-  return value.toLocaleString("es-CO");
-}
-
-function calendarDate(value: string) {
-  return new Intl.DateTimeFormat("es-CO", {
+const tabs = [
+  ["summary", "Resumen", ChartNoAxesCombined],
+  ["members", "Miembros", Users],
+  ["retention", "Retención", HeartHandshake],
+  ["campaigns", "Campañas", Gift],
+  ["finance", "Rentabilidad", Wallet],
+  ["ops", "Operaciones", Activity],
+  ["settings", "Configuración", Settings],
+] as const;
+const panel =
+  "rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5";
+const button =
+  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 py-3 text-sm font-semibold text-[#20563f] hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[.98]";
+const selected =
+  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#20563f] px-3 py-3 text-sm font-bold text-white shadow-[inset_0_-3px_0_#cfab64] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#20563f]";
+const money = (n: number) => "$" + n.toLocaleString("es-CO");
+const date = (d: Date) =>
+  d.toLocaleDateString("es-CO", {
+    timeZone: "America/Bogota",
     day: "numeric",
     month: "short",
     year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${value}T00:00:00.000Z`));
-}
-
-const periods: {
-  value: RewardsReportingPeriod;
-  label: string;
-}[] = [
-  { value: "today", label: "Hoy" },
-  { value: "week", label: "Esta semana" },
-  { value: "month", label: "Este mes" },
-  { value: "custom", label: "Rango" },
-];
-
-export default async function OwnerRewardsPage({ searchParams }: Props) {
-  const session = await auth();
-
-  // Financial analytics and administrative
-  // controls are strictly OWNER-only.
-
-  if (!session?.user || session.user.role !== "OWNER") {
-    redirect("/login");
-  }
-
-  const params = await searchParams;
-
-  const range = resolveRewardsReportingPeriod(params);
-
-  const summary = await prisma.$transaction(
-    (tx) => loadOwnerRewardsSummary(tx, range),
-    {
-      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-
-      maxWait: 5000,
-      timeout: 10000,
-    },
-  );
-
+  });
+function Cards({ rows }: { rows: [string, string | number, string?][] }) {
   return (
-    <main className="min-h-screen bg-neutral-100 px-4 py-6 text-neutral-900 sm:px-6">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <InternalHeader
-          userRole={session.user.role}
-          userName={session.user.name}
-        />
-
-        <AdminNav userRole={session.user.role} />
-
-        <header className="rounded-2xl bg-[#254F3B] p-5 text-white sm:p-7">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-xs tracking-[0.16em] text-[#E8D3A0]">
-                ADMINISTRACIÓN DEL PROGRAMA
-              </p>
-
-              <h1 className="mt-2 text-3xl font-semibold text-[#E8D3A0] sm:text-4xl">
-                TEFF Rewards
-              </h1>
-
-              <p className="mt-2 text-sm text-white/80">
-                Fidelización, crecimiento y rentabilidad.
-              </p>
-            </div>
-
-            <Image
-              src="/images/brand/teff-emblem-gold.png"
-              alt=""
-              width={76}
-              height={76}
-              className="h-14 w-14 shrink-0 object-contain sm:h-20 sm:w-20"
-            />
-          </div>
-
-          {summary.available && (
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-medium text-white">
-                {summary.program.status === "ACTIVE"
-                  ? "Programa activo"
-                  : summary.program.status === "PAUSED"
-                    ? "Programa pausado"
-                    : "Programa en borrador"}
-              </span>
-
-              <span className="text-xs text-white/70">
-                Versión {summary.program.version}
-              </span>
-            </div>
-          )}
-        </header>
-
-        {!summary.available ? (
-          <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-900">
-            <h2 className="font-semibold">Programa no configurado</h2>
-
-            <p className="mt-2 text-sm">{summary.message}</p>
-
-            <p className="mt-2 text-xs">
-              No se realizaron cambios en la configuración.
-            </p>
-          </section>
-        ) : (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {rows.map(([label, value, href]) => {
+        const content = (
           <>
-            <RewardsAdministration
-              pendingReviewCases={summary.administration.pendingReviewCases}
-              membershipDirectoryEnabled={
-                isLoyaltyAuthEnabled() && summary.program.status !== "DRAFT"
-              }
-            />
-            {/* Reporting period */}
-
-            <section className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold text-[#254F3B]">
-                    Período del reporte
-                  </h2>
-
-                  <p className="mt-1 text-xs text-neutral-600">
-                    {calendarDate(range.startDate)}
-                    {" — "}
-                    {calendarDate(range.endDate)}
-                  </p>
-                </div>
-
-                <Link
-                  href={`/admin/rewards?${new URLSearchParams({
-                    period: range.period,
-                    ...(range.period === "custom"
-                      ? {
-                          from: range.startDate,
-                          to: range.endDate,
-                        }
-                      : {}),
-                  })}`}
-                  prefetch={false}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-neutral-200 px-3 text-xs font-medium text-[#254F3B]"
-                >
-                  <RefreshCw size={15} />
-                  Actualizar
-                </Link>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {periods
-                  .filter((item) => item.value !== "custom")
-                  .map((item) => (
-                    <Link
-                      key={item.value}
-                      href={`/admin/rewards?period=${item.value}`}
-                      prefetch={false}
-                      className={`rounded-full px-4 py-2 text-sm font-medium ${
-                        range.period === item.value
-                          ? "bg-[#254F3B] text-white"
-                          : "bg-[#F0F2E9] text-[#254F3B]"
-                      }`}
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
-              </div>
-
-              <details
-                open={range.period === "custom"}
-                className="rounded-xl border border-neutral-200 p-3"
-              >
-                <summary className="cursor-pointer text-sm font-medium text-[#254F3B]">
-                  Rango personalizado
-                </summary>
-
-                <form
-                  action="/admin/rewards"
-                  method="get"
-                  className="mt-4 grid gap-3 sm:grid-cols-2"
-                >
-                  <input type="hidden" name="period" value="custom" />
-
-                  <label className="space-y-1 text-xs font-medium">
-                    <span>Desde</span>
-
-                    <input
-                      type="date"
-                      name="from"
-                      defaultValue={range.startDate}
-                      required
-                      className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm"
-                    />
-                  </label>
-
-                  <label className="space-y-1 text-xs font-medium">
-                    <span>Hasta</span>
-
-                    <input
-                      type="date"
-                      name="to"
-                      defaultValue={range.endDate}
-                      required
-                      className="min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm"
-                    />
-                  </label>
-
-                  <button
-                    type="submit"
-                    className="min-h-11 rounded-xl bg-[#254F3B] px-4 text-sm font-medium text-white sm:col-span-2"
-                  >
-                    Aplicar rango
-                  </button>
-                </form>
-              </details>
-            </section>
-
-            {/* Main program metrics */}
-
-            <section className="space-y-4">
-              <h2 className="text-xl font-semibold">Resumen del programa</h2>
-
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                {[
-                  {
-                    label: "Miembros activos",
-                    value: summary.membership.activeMembers,
-                    note: "Estado actual",
-                    Icon: Users,
-                  },
-                  {
-                    label: "Nuevas inscripciones",
-                    value: summary.membership.newMembers,
-                    note: "Durante el período",
-                    Icon: UserPlus,
-                  },
-                  {
-                    label: "Sellos acumulados",
-                    value: summary.activity.stampsEarned,
-                    note: "Durante el período",
-                    Icon: null,
-                  },
-                  {
-                    label: "Recompensas emitidas",
-                    value: summary.activity.totalRewardsIssued,
-                    note: "Durante el período",
-                    Icon: Gift,
-                  },
-                  {
-                    label: "Recompensas utilizadas",
-                    value: summary.activity.rewardsRedeemed,
-                    note: "Redenciones completadas sin devolución",
-                    Icon: CheckCircle,
-                  },
-                  {
-                    label: "Compras elegibles",
-                    value: summary.activity.qualifyingVisits,
-                    note: "Visitas calificadas",
-                    Icon: CalendarCheck,
-                  },
-                ].map((item) => (
-                  <article
-                    key={item.label}
-                    className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5"
-                  >
-                    {item.Icon ? (
-                      <item.Icon size={24} className="text-[#254F3B]" />
-                    ) : (
-                      <Image
-                        src="/images/brand/teff-emblem.png"
-                        alt=""
-                        width={24}
-                        height={24}
-                      />
-                    )}
-
-                    <p className="mt-3 text-xs leading-relaxed text-neutral-600 sm:text-sm">
-                      {item.label}
-                    </p>
-
-                    <p className="mt-2 text-2xl font-semibold text-[#254F3B] sm:text-3xl">
-                      {number(item.value)}
-                    </p>
-
-                    <p className="mt-2 text-xs text-neutral-500">{item.note}</p>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            <RewardsCampaigns
-              campaigns={summary.campaigns}
-              birthday={summary.analytics.utilization.birthday}
-            />
-
-            <RewardsAnalytics analytics={summary.analytics} />
-
-            {/* Reward issuance breakdown */}
-
-            <section className="rounded-2xl border border-neutral-200 bg-white p-5">
-              <h2 className="text-lg font-semibold text-[#254F3B]">
-                Recompensas emitidas
-              </h2>
-
-              <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                {[
-                  ["Bienvenida", summary.activity.welcomeRewardsIssued],
-                  ["Fidelidad", summary.activity.milestoneRewardsIssued],
-                  ["Cumpleaños", summary.activity.birthdayRewardsIssued],
-                  ["Referidos", summary.activity.referralRewardsIssued],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-xl bg-[#F0F2E9] p-4 text-[#254F3B]">
-                    <p className="text-sm">{label}</p>
-                    <p className="mt-1 text-2xl font-semibold">{value.toLocaleString("es-CO")}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <RewardsFinancials
-              financials={summary.financials}
-              recorded={summary.financial}
-            />
-
-            {/* Preliminary outstanding exposure */}
-
-            <section className="rounded-2xl border border-neutral-200 bg-white p-5">
-              <h2 className="text-lg font-semibold text-[#254F3B]">
-                Beneficios pendientes
-              </h2>
-
-              <p className="mt-1 text-xs text-neutral-500">
-                Estado actual, independiente del período.
-              </p>
-
-              <div className="mt-5 space-y-4 text-sm">
-                <div className="flex justify-between gap-3">
-                  <span className="text-neutral-600">
-                    Recompensas vigentes registradas
-                  </span>
-
-                  <span className="font-semibold">
-                    {summary.outstanding.recordedRewards}
-                  </span>
-                </div>
-
-                <div className="flex justify-between gap-3">
-                  <span className="text-neutral-600">
-                    Descuento máximo potencial
-                  </span>
-
-                  <span className="font-semibold">
-                    {money(summary.outstanding.maximumPotentialDiscount)}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F3EBDD] p-3 text-[#806330]">
-                  <span className="flex items-center gap-2">
-                    <Clock size={18} className="shrink-0" />
-                    Vencen en los próximos 7 días
-                  </span>
-
-                  <span className="font-semibold">
-                    {summary.outstanding.expiringRewards}
-                  </span>
-                </div>
-              </div>
-
-              <p className="mt-4 text-xs leading-relaxed text-neutral-500">
-                Estimación máxima basada en registros vigentes de miembros
-                activos. No es un gasto realizado ni una garantía de
-                elegibilidad.
-              </p>
-            </section>
-
-            {/* Program membership directory */}
-
-            <section className="rounded-2xl border border-neutral-200 bg-white p-5">
-              <h2 className="text-lg font-semibold text-[#254F3B]">
-                Membresías
-              </h2>
-
-              <div className="mt-4 space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span>Total de miembros</span>
-
-                  <span className="font-semibold">
-                    {summary.membership.totalMembers}
-                  </span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span>Miembros activos</span>
-
-                  <span className="font-semibold text-[#254F3B]">
-                    {summary.membership.activeMembers}
-                  </span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span>Miembros suspendidos</span>
-
-                  <span className="font-semibold">
-                    {summary.membership.suspendedMembers}
-                  </span>
-                </div>
-              </div>
-
-              <Link
-                href="/staff/customers?filter=members"
-                prefetch={false}
-                className="mt-5 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#254F3B] px-4 text-sm font-medium text-white"
-              >
-                <Users size={18} />
-                Consultar miembros
-              </Link>
-            </section>
-
-            <footer className="pb-4 text-center text-xs text-neutral-500">
-              Última consulta:{" "}
-              {new Intl.DateTimeFormat("es-CO", {
-                dateStyle: "medium",
-                timeStyle: "short",
-                timeZone: "America/Bogota",
-              }).format(summary.calculatedAt)}
-            </footer>
+            <span className="flex justify-between gap-1 text-sm text-neutral-600">
+              {label}
+              {href && <ArrowUpRight size={16} className="shrink-0" />}
+            </span>
+            <strong className="mt-2 block break-words text-xl text-[#20563f] sm:text-2xl">
+              {value.toLocaleString("es-CO")}
+            </strong>
           </>
+        );
+        return href ? (
+          <Link
+            prefetch={false}
+            key={label}
+            className={panel + " hover:border-emerald-700 hover:bg-emerald-50"}
+            href={href}
+          >
+            {content}
+          </Link>
+        ) : (
+          <div key={label} className={panel}>
+            {content}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+const names = {
+  WELCOME: "Bienvenida",
+  VISIT_MILESTONE: "Por sellos",
+  MANUAL: "Manual",
+  BIRTHDAY: "Cumpleaños",
+  REFERRAL: "Referidos",
+};
+function Members({
+  rows,
+  q,
+  filter,
+  page,
+  goal,
+}: {
+  rows: Awaited<ReturnType<typeof directory>>;
+  q: string;
+  filter: Segment;
+  page: number;
+  goal: number;
+}) {
+  const pages = Math.max(1, Math.ceil(rows.length / 12)),
+    current = Math.min(page, pages);
+  const query = new URLSearchParams({ q, filter }).toString();
+  return (
+    <section className={panel + " space-y-4"}>
+      <form className="flex flex-wrap gap-2">
+        <input type="hidden" name="tab" value="members" />
+        <input
+          className="min-w-0 grow rounded-xl border border-neutral-300 p-3"
+          aria-label="Nombre o número de miembro"
+          placeholder="Nombre o # de miembro"
+          name="q"
+          maxLength={80}
+          defaultValue={q}
+        />
+        <select
+          className="max-w-full rounded-xl border border-neutral-300 p-3"
+          aria-label="Segmento"
+          name="filter"
+          defaultValue={filter}
+        >
+          {Object.entries(filters).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <button className={selected}>Buscar</button>
+        <Link href="?tab=members" className={button}>
+          Limpiar
+        </Link>
+      </form>
+      <div className="flex items-center justify-between gap-2">
+        <b>{rows.length} resultados</b>
+        <a href={"/api/admin/rewards/export?" + query} className={button}>
+          Exportar a Excel ↗
+        </a>
+      </div>
+      <p className="text-xs text-neutral-600">
+        Saldos registrados al consultar. La elegibilidad se valida al cobrar.
+        Los plazos de vencimiento son acumulativos.
+      </p>
+      {rows.slice((current - 1) * 12, current * 12).map((m) => (
+        <article
+          key={m.id}
+          className="grid gap-3 border-t border-neutral-200 pt-4 text-sm sm:grid-cols-[1.3fr_1fr_1.3fr_auto] sm:items-center"
+        >
+          <div>
+            <strong className="text-base">{m.name}</strong> · #{m.id}
+            <p className="text-neutral-600">
+              {m.flags.paused
+                ? "Suspendido"
+                : m.flags.review
+                  ? "En revisión"
+                  : m.flags.near
+                    ? "A un sello"
+                    : "Activo"}{" "}
+              {m.apple ? " · Apple" : ""}
+              {m.google ? " · Google" : ""}
+            </p>
+          </div>
+          <div>
+            <b className="text-[#20563f]">
+              {m.stamps} / {goal} sellos
+            </b>
+            <p>{m.visits} visitas válidas</p>
+            {m.last && <p>Última · {date(m.last)}</p>}
+          </div>
+          <div>
+            {m.rewards.length
+              ? m.rewards.map((r, i) => (
+                  <p key={i}>
+                    {names[r.type]} · vence el {date(r.expiresAt)}
+                  </p>
+                ))
+              : "Sin recompensas vigentes"}
+          </div>
+          <Link
+            prefetch={false}
+            className={button}
+            href={"/staff/customers/" + m.customer}
+          >
+            Ver perfil ↗
+          </Link>
+        </article>
+      ))}
+      {pages > 1 && (
+        <div className="flex items-center justify-center gap-4">
+          {current > 1 && (
+            <Link
+              className={button}
+              href={"?tab=members&" + query + "&page=" + (current - 1)}
+            >
+              Anterior
+            </Link>
+          )}
+          {current} / {pages}
+          {current < pages && (
+            <Link
+              className={button}
+              href={"?tab=members&" + query + "&page=" + (current + 1)}
+            >
+              Siguiente
+            </Link>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const session = await auth();
+  if (session?.user?.role !== "OWNER") redirect("/login");
+  const params = await searchParams,
+    tab = tabs.find(([key]) => params.tab === key)?.[0] ?? "summary",
+    range = resolveRewardsReportingPeriod(params),
+    now = new Date();
+  const q = typeof params.q === "string" ? params.q.slice(0, 80) : "",
+    filter = segment(params.filter),
+    page = Math.max(1, Math.trunc(Number(params.page)) || 1);
+  const period = new URLSearchParams({
+    period: range.period,
+    from: range.startDate,
+    to: range.endDate,
+  }).toString();
+  const data = await prisma.$transaction(
+    async (tx) => {
+      const p = await tx.loyaltyProgram.findUnique({ where: { id: 1 } });
+      if (!p) return null;
+      const people = ["members", "summary", "retention"].includes(tab)
+        ? await directory(
+            tx,
+            p,
+            now,
+            tab === "members" ? q : "",
+            tab === "members" ? filter : "all",
+          )
+        : [];
+      const comparison = tab === "summary" ? await comparisons(tx, now) : null;
+      const messages =
+        tab === "ops"
+          ? await tx.loyaltyNotification.groupBy({
+              by: ["status"],
+              where: {
+                channel: "WHATSAPP",
+                createdAt: {
+                  gte: range.start,
+                  lt: range.endExclusive,
+                  lte: now,
+                },
+              },
+              _count: { _all: true },
+            })
+          : [];
+      const summary = ["members", "settings"].includes(tab)
+        ? null
+        : await loadOwnerRewardsSummary(tx, range, now, tab);
+      return { p, people, comparison, messages, summary };
+    },
+    { isolationLevel: "RepeatableRead", timeout: 15000 },
+  );
+  if (!data)
+    return (
+      <main className={panel}>
+        Programa sin configurar.{" "}
+        <Link href="/admin/rewards/settings">Ver configuración</Link>
+      </main>
+    );
+  const { p, people, comparison, messages, summary: s } = data;
+  const blockers = getRewardsLaunchBlockers(p, now);
+  const active = people.filter((m) => !m.flags.paused);
+  const total = (key: Segment) => people.filter((m) => m.flags[key]).length;
+  const list = (key: Segment) => "?tab=members&filter=" + key;
+  const notes = "/admin/rewards/notifications?channel=WHATSAPP&" + period;
+  const status =
+    p.status === "DRAFT"
+      ? "Borrador"
+      : p.status === "ACTIVE"
+        ? "Activo"
+        : "En pausa";
+  return (
+    <main className="min-h-screen bg-neutral-100 px-3 py-5 text-neutral-900 sm:px-6">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <InternalHeader userRole="OWNER" userName={session.user.name} />
+        <AdminNav userRole="OWNER" />
+        <header className="flex items-center justify-between rounded-2xl bg-[#183f32] p-5 text-white sm:px-7">
+          <div>
+            <p className="text-xs uppercase tracking-[.2em] text-[#e9d299]">
+              Fidelización · {status}
+            </p>
+            <h1 className="mt-1 text-3xl font-bold">TEFF Rewards</h1>
+            <p className="mt-1 text-sm text-white/85">
+              {p.status === "DRAFT"
+                ? "Lanzamiento previsto para el 2 de enero de 2027"
+                : date(now)}{" "}
+              ·{" "}
+              <Link
+                className="underline underline-offset-4"
+                href="?tab=settings"
+              >
+                {p.status === "DRAFT" && blockers.length
+                  ? blockers.length + " pendientes"
+                  : "Ver configuración"}
+              </Link>
+            </p>
+          </div>
+          <Image
+            src="/images/brand/teff-emblem-gold.png"
+            width={66}
+            height={66}
+            alt=""
+            className="w-14 sm:w-16"
+          />
+        </header>
+        <nav
+          aria-label="Secciones de Rewards"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7"
+        >
+          {tabs.map(([key, label, Icon]) => (
+            <Link
+              key={key}
+              prefetch={false}
+              aria-current={key === tab ? "page" : undefined}
+              className={key === tab ? selected : button}
+              href={"?tab=" + key + "&" + period}
+            >
+              <Icon size={16} />
+              {label}
+            </Link>
+          ))}
+        </nav>
+        {!["members", "settings"].includes(tab) && (
+          <section className={panel + " flex flex-wrap items-center gap-2"}>
+            {[
+              ["today", "Hoy"],
+              ["week", "Esta semana"],
+              ["month", "Este mes"],
+            ].map(([key, label]) => (
+              <Link
+                prefetch={false}
+                key={key}
+                className={range.period === key ? selected : button}
+                href={"?tab=" + tab + "&period=" + key}
+              >
+                {label}
+              </Link>
+            ))}
+            <details key={period} className="group open:w-full">
+              <summary
+                className={
+                  (range.period === "custom" ? selected : button) +
+                  " cursor-pointer"
+                }
+              >
+                Rango ▾
+              </summary>
+              <form className="mt-3 flex flex-wrap items-end gap-2">
+                <input type="hidden" name="tab" value={tab} />
+                <input type="hidden" name="period" value="custom" />
+                {["from", "to"].map((name, i) => (
+                  <label key={name} className="text-sm">
+                    {i ? "Hasta" : "Desde"}
+                    <input
+                      required
+                      name={name}
+                      type="date"
+                      max={getLoyaltyLocalDate(now)}
+                      defaultValue={i ? range.endDate : range.startDate}
+                      className="block rounded-xl border p-2"
+                    />
+                  </label>
+                ))}
+                <button className={selected}>Aplicar</button>
+              </form>
+            </details>
+            <span className="text-sm text-neutral-600 sm:ml-auto">
+              {range.startDate} — {range.endDate}
+            </span>
+            {params.period === "custom" && range.period !== "custom" && (
+              <p role="alert" className="w-full text-amber-800">
+                Rango inválido. Se muestra el mes actual. Elige hasta 366 días
+                en los últimos dos años.
+              </p>
+            )}
+          </section>
+        )}
+        {s && !s.available && <p role="alert">{s.message}</p>}
+        {tab === "summary" && s?.available && comparison && (
+          <>
+            <Cards
+              rows={[
+                ["Nuevos miembros", s.membership.newMembers],
+                ["Visitas válidas", s.activity.qualifyingVisits],
+                ["Sellos ganados", s.activity.stampsEarned],
+                ["Redenciones", s.activity.rewardsRedeemed],
+              ]}
+            />
+            <h2 className="text-lg font-bold">Estado actual</h2>
+            <Cards
+              rows={[
+                ["Miembros activos", active.length, list("active")],
+                ["Recompensas vigentes", s.outstanding.recordedRewards],
+                ["A un sello", total("near"), list("near")],
+                [
+                  "Casos pendientes",
+                  s.administration.pendingReviewCases,
+                  "/admin/rewards/reviews",
+                ],
+              ]}
+            />
+            <div className="grid gap-4 md:grid-cols-2">
+              <section className={panel}>
+                <h2 className="font-bold">Vencimientos próximos</h2>
+                <p className="mb-2 text-sm text-neutral-600">
+                  Recompensas vigentes · plazos acumulativos
+                </p>
+                {(["week", "half", "month"] as const).map((key) => (
+                  <Link
+                    prefetch={false}
+                    key={key}
+                    className="flex justify-between border-b border-neutral-100 py-3 font-semibold text-[#20563f] hover:underline"
+                    href={list(key)}
+                  >
+                    {filters[key]}
+                    <span>{active.reduce((a, m) => a + m[key], 0)} ↗</span>
+                  </Link>
+                ))}
+              </section>
+              <section className={panel}>
+                <h2 className="font-bold">Comparación mensual</h2>
+                <p className="text-sm text-neutral-600">
+                  Mes en curso frente al mismo tramo del mes anterior
+                </p>
+                <div className="mt-3 grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-3 text-right text-sm">
+                  <span />
+                  <b>Anterior</b>
+                  <b>Actual</b>
+                  {["Inscripciones", "Visitas válidas", "Redenciones"].map(
+                    (label, i) => (
+                      <div key={label} className="contents">
+                        <span className="text-left">{label}</span>
+                        <span>{comparison[1][i]}</span>
+                        <b className="text-[#20563f]">{comparison[0][i]}</b>
+                      </div>
+                    ),
+                  )}
+                </div>
+              </section>
+            </div>
+            <h2 className="text-lg font-bold">Wallet · miembros activos</h2>
+            <Cards
+              rows={[
+                ["Con pase activo", total("wallet"), list("wallet")],
+                ["Pase Apple", active.filter((m) => m.apple).length],
+                [
+                  "Apple con dispositivo registrado",
+                  active.filter((m) => m.registered).length,
+                ],
+                ["Pase Google", active.filter((m) => m.google).length],
+              ]}
+            />
+            <p className="text-sm text-neutral-600">
+              Un miembro puede tener ambos pases. Generar un pase no confirma su
+              instalación.
+            </p>
+          </>
+        )}
+        {tab === "members" && (
+          <Members
+            key={q + ":" + filter}
+            rows={people}
+            q={q}
+            filter={filter}
+            page={page}
+            goal={p.stampsRequired}
+          />
+        )}
+        {tab === "retention" && s?.available && s.analytics && (
+          <>
+            <h2 className="font-bold">Miembros activos hoy</h2>
+            <Cards
+              rows={(["new", "repeat", "risk", "near"] as const).map((k) => [
+                filters[k],
+                total(k),
+                list(k),
+              ])}
+            />
+            <RewardsAnalytics analytics={s.analytics} />
+          </>
+        )}
+        {tab === "campaigns" && s?.available && s.campaigns && s.analytics && (
+          <>
+            <h2 className="font-bold">Recompensas emitidas en el período</h2>
+            <Cards
+              rows={[
+                ["Bienvenida", s.activity.welcomeRewardsIssued],
+                ["Por sellos", s.activity.milestoneRewardsIssued],
+                ["Cumpleaños", s.activity.birthdayRewardsIssued],
+                ["Referidos", s.activity.referralRewardsIssued],
+              ]}
+            />
+            <RewardsCampaigns
+              campaigns={s.campaigns}
+              birthday={s.analytics.utilization.birthday}
+            />
+          </>
+        )}
+        {tab === "finance" && s?.available && s.financials && (
+          <>
+            <Cards
+              rows={[
+                ["Venta elegible", money(s.financial.eligibleSubtotal)],
+                ["Descuentos", money(s.financial.discountsGranted)],
+                ["Venta neta elegible", money(s.financial.finalEligibleAmount)],
+                [
+                  "Tope potencial vigente",
+                  money(s.outstanding.maximumPotentialDiscount),
+                ],
+              ]}
+            />
+            <Simulator
+              plans={[
+                {
+                  minimumPurchase: p.welcomeMinimumPurchase,
+                  maximumDiscount: p.welcomeMaximumDiscount,
+                  discountPercent: p.welcomeDiscountPercent,
+                  protectTechnicianCommissions: false,
+                },
+                {
+                  minimumPurchase: p.rewardMinimumPurchase,
+                  maximumDiscount: p.rewardMaximumDiscount,
+                  discountPercent: p.rewardDiscountPercent,
+                  protectTechnicianCommissions: p.protectTechnicianCommissions,
+                },
+              ]}
+            />
+            <RewardsFinancials
+              financials={s.financials}
+              recorded={s.financial}
+            />
+          </>
+        )}
+        {tab === "ops" && s?.available && (
+          <>
+            <section className={panel + " space-y-4"}>
+              <h2 className="text-lg font-bold">
+                WhatsApp · estado actual de mensajes creados en el período
+              </h2>
+              <Cards
+                rows={Object.entries(notificationStatusLabels).map(
+                  ([key, label]) => [
+                    label,
+                    messages.find((m) => m.status === key)?._count._all ?? 0,
+                    notes + "&status=" + key,
+                  ],
+                )}
+              />
+            </section>
+            <div className="flex flex-wrap gap-3">
+              <Link className={selected} href="/admin/rewards/reviews">
+                Revisar casos ({s.administration.pendingReviewCases})
+              </Link>
+              <Link className={button} href="/admin/rewards/notifications">
+                Todas las notificaciones
+              </Link>
+              <Link className={button} href="/admin/rewards/audit">
+                Auditoría
+              </Link>
+            </div>
+          </>
+        )}
+        {tab === "settings" && (
+          <section className={panel + " space-y-4"}>
+            <h2 className="text-xl font-bold">
+              Preparación del lanzamiento · {status}
+            </h2>
+            <p>
+              Se verifican acceso, cobro, clave y documentos. En producción
+              también se validan la fecha y la configuración de WhatsApp.
+            </p>
+            {blockers.length ? (
+              blockers.map((b) => (
+                <p
+                  key={b}
+                  className="rounded-xl bg-amber-50 p-3 text-amber-900"
+                >
+                  Pendiente · {b}
+                </p>
+              ))
+            ) : (
+              <p>✓ Sin bloqueos de lanzamiento en este entorno.</p>
+            )}
+            <Cards
+              rows={[
+                ["Compra mínima por sello", money(p.minimumQualifyingPurchase)],
+                ["Sellos requeridos", p.stampsRequired],
+                ["Bienvenida", p.welcomeDiscountPercent + "%"],
+                ["Por sellos", p.rewardDiscountPercent + "%"],
+              ]}
+            />
+            <Link className={selected} href="/admin/rewards/settings">
+              Administrar reglas y estado ↗
+            </Link>
+          </section>
         )}
       </div>
     </main>
