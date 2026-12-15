@@ -1,3 +1,9 @@
+import {
+  income,
+  cashFlow,
+  validMonth,
+  type FinanceData,
+} from "@/lib/expenses/finance";
 import { prisma } from "@/lib/prisma";
 import { getExpenseOwner } from "@/lib/expenses/owner-auth";
 import {
@@ -25,7 +31,7 @@ export async function GET(request: Request) {
 
   const month = new URL(request.url).searchParams.get("month");
 
-  if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+  if (!validMonth(month)) {
     return Response.json(
       { error: "Mes inválido. Usa YYYY-MM." },
       { status: 400, headers },
@@ -54,78 +60,144 @@ export async function GET(request: Request) {
   payrollStart.setUTCDate(payrollStart.getUTCDate() - 6);
 
   try {
-    const [sales, expenses, payrollEntries, payrollPeriods] = await Promise.all(
-      [
-        prisma.sale.findMany({
-          where: {
-            createdAt: {
-              gte: saleStart,
-              lt: saleEnd,
+    const calendar = { gte: calendarStart, lt: calendarEnd };
+    const [
+      sales,
+      expenses,
+      payrollEntries,
+      payrollPeriods,
+      categories,
+      budget,
+      recurring,
+      paid,
+      manual,
+      historical,
+      refunds,
+      pending,
+    ] = await Promise.all([
+      prisma.sale.findMany({
+        where: {
+          createdAt: {
+            gte: saleStart,
+            lt: saleEnd,
+          },
+        },
+        select: {
+          id: true,
+          createdAt: true,
+          discountTotal: true,
+          payments: {
+            select: { paymentMethod: true, amount: true, processingFee: true },
+          },
+          tips: { select: { paymentMethod: true, amount: true } },
+          saleAppointments: {
+            select: { appointment: { select: { customerId: true } } },
+          },
+          finalTotal: true,
+          commissions: {
+            select: {
+              commissionAmount: true,
             },
           },
-          select: {
-            finalTotal: true,
-            commissions: {
-              select: {
-                commissionAmount: true,
-              },
-            },
-          },
-        }),
+        },
+      }),
 
-        prisma.expense.findMany({
-          where: {
-            reviewStatus: "APPROVED",
-            expenseDate: {
-              gte: calendarStart,
-              lt: calendarEnd,
-            },
+      prisma.expense.findMany({
+        where: {
+          reviewStatus: "APPROVED",
+          expenseDate: {
+            gte: calendarStart,
+            lt: calendarEnd,
           },
-          select: {
-            amount: true,
-          },
-        }),
+        },
+        select: {
+          amount: true,
+          categoryId: true,
+          paymentStatus: true,
+        },
+      }),
 
-        prisma.payrollEntry.findMany({
-          where: {
-            period: {
-              startDate: {
-                gte: payrollStart,
-                lt: calendarEnd,
-              },
-            },
-          },
-          select: {
-            salaryTotal: true,
-            bonusesTotal: true,
-            status: true,
-            period: {
-              select: {
-                startDate: true,
-              },
-            },
-          },
-        }),
-        prisma.payrollPeriod.findMany({
-          where: {
+      prisma.payrollEntry.findMany({
+        where: {
+          period: {
             startDate: {
               gte: payrollStart,
               lt: calendarEnd,
             },
           },
-          select: {
-            startDate: true,
-            status: true,
-            _count: {
-              select: {
-                entries: true,
-              },
+        },
+        select: {
+          salaryTotal: true,
+          bonusesTotal: true,
+          status: true,
+          period: {
+            select: {
+              startDate: true,
             },
           },
-        }),
-      ],
-    );
-
+        },
+      }),
+      prisma.payrollPeriod.findMany({
+        where: {
+          startDate: {
+            gte: payrollStart,
+            lt: calendarEnd,
+          },
+        },
+        select: {
+          startDate: true,
+          status: true,
+          _count: {
+            select: {
+              entries: true,
+            },
+          },
+        },
+      }),
+      prisma.expenseCategory.findMany({
+        select: { id: true, name: true, active: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      }),
+      prisma.financeBudget.findUnique({
+        where: { month },
+        select: { revision: true, limits: true },
+      }),
+      prisma.recurringExpense.aggregate({
+        where: {
+          active: true,
+          startMonth: { lte: calendarStart },
+          category: { active: true },
+        },
+        _sum: { amount: true },
+      }),
+      prisma.expense.aggregate({
+        where: {
+          paidAt: calendar,
+          reviewStatus: "APPROVED",
+          paymentStatus: "PAID",
+        },
+        _sum: { amount: true },
+      }),
+      prisma.payrollManualPayment.aggregate({
+        where: { paymentDate: calendar },
+        _sum: { amount: true },
+      }),
+      prisma.payrollHistoricalPayment.aggregate({
+        where: { paymentDate: calendar },
+        _sum: { amount: true },
+      }),
+      prisma.saleRefund.aggregate({
+        where: { refundedAt: { gte: saleStart, lt: saleEnd } },
+        _sum: { refundedAmount: true },
+      }),
+      prisma.expense.count({
+        where: { expenseDate: calendar, reviewStatus: "PENDING_REVIEW" },
+      }),
+    ]);
+    const report = income(sales);
+    const spent = new Map<number, number>();
+    for (const e of expenses)
+      spent.set(e.categoryId, (spent.get(e.categoryId) ?? 0) + e.amount);
     const today = getTeffToday();
 
     const monthStartDate = `${month}-01`;
@@ -241,6 +313,27 @@ export async function GET(request: Request) {
       {
         month,
         salesCount: sales.length,
+        income: report,
+        pending,
+        unpaid: expenses.reduce(
+          (sum, e) => sum + (e.paymentStatus === "UNPAID" ? e.amount : 0),
+          0,
+        ),
+        flow: cashFlow(
+          report.paid,
+          paid._sum.amount ?? 0,
+          (manual._sum.amount ?? 0) + (historical._sum.amount ?? 0),
+          refunds._sum.refundedAmount ?? 0,
+        ),
+        recurring: recurring._sum.amount ?? 0,
+        categories: categories.map((c) => ({
+          ...c,
+          spent: spent.get(c.id) ?? 0,
+        })),
+        budget: {
+          revision: budget?.revision ?? 0,
+          limits: (budget?.limits ?? {}) as Record<string, number>,
+        },
         confirmed,
         projected,
         payrollCompleteness: {
@@ -271,7 +364,7 @@ export async function GET(request: Request) {
             ? ["Existen costos de nómina provisionales pendientes de revisión."]
             : []),
         ],
-      },
+      } satisfies FinanceData,
       { headers },
     );
   } catch (error) {

@@ -1,6 +1,7 @@
+import { getTeffToday } from "@/lib/datetime";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
-import InternalNav from "@/components/InternalNav";
+import InternalHeader from "@/components/InternalHeader";
 import AdminNav from "@/components/AdminNav";
 import ExpensesWorkspace from "./ExpensesWorkspace";
 
@@ -13,22 +14,13 @@ export default async function ExpensesPage() {
 
   return (
     <main className="min-h-screen bg-neutral-100 p-4 md:p-6">
-      <div className="mx-auto max-w-6xl">
-        <h1 className="text-3xl font-bold text-black">Finanzas TEFF</h1>
-
-        <p className="mt-2 text-neutral-600">
-          Consulta ingresos, gastos y utilidad estimada del salón.
-        </p>
-
-        <div className="mt-4">
-          <InternalNav userRole={session.user.role} />
-        </div>
-
-        <div className="mt-6">
-          <AdminNav userRole={session.user.role} />
-        </div>
-
-        <ExpensesWorkspace />
+      <div className="mx-auto max-w-6xl space-y-4 text-neutral-900">
+        <InternalHeader
+          userRole={session.user.role}
+          userName={session.user.name}
+        />
+        <AdminNav userRole={session.user.role} />
+        <ExpensesWorkspace today={getTeffToday()} />
       </div>
     </main>
   );

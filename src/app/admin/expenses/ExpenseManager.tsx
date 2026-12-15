@@ -10,6 +10,7 @@ type Category = {
 };
 
 type Expense = {
+  receipts: { id: number; originalName: string }[];
   id: number;
   description: string;
   supplier: string | null;
@@ -32,13 +33,17 @@ function getToday() {
 }
 
 export default function ExpenseManager({
+  month,
   refreshKey,
   onFinancialChange,
 }: {
+  month: string;
   refreshKey: number;
   onFinancialChange: () => void;
 }) {
-  const [month, setMonth] = useState(() => getToday().slice(0, 7));
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const initialDate = getToday().startsWith(month) ? getToday() : month + "-01";
   const [categories, setCategories] = useState<Category[]>([]);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [savingCategory, setSavingCategory] = useState(false);
@@ -47,12 +52,12 @@ export default function ExpenseManager({
   const [description, setDescription] = useState("");
   const [supplier, setSupplier] = useState("");
   const [amount, setAmount] = useState("");
-  const [expenseDate, setExpenseDate] = useState(getToday);
+  const [expenseDate, setExpenseDate] = useState(initialDate);
   const [paymentStatus, setPaymentStatus] = useState<"PAID" | "UNPAID">(
     "UNPAID",
   );
   const [paymentMethod, setPaymentMethod] = useState("CASH");
-  const [paidDate, setPaidDate] = useState(getToday);
+  const [paidDate, setPaidDate] = useState(initialDate);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reviewingExpenseId, setReviewingExpenseId] = useState<number | null>(
@@ -273,10 +278,23 @@ export default function ExpenseManager({
     }
   }
 
+  const visible = expenses.filter(
+    (e) =>
+      (!filter ||
+        e.reviewStatus === filter ||
+        e.paymentStatus === filter ||
+        (filter === "receipt" && e.receipts.length > 0)) &&
+      [e.description, e.supplier, e.category.name]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  );
   return (
     <section className="mt-6 space-y-6">
-      <div className="rounded-xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-bold text-black">Categorías de gastos</h2>
+      <details className="rounded-xl bg-white p-4 shadow-sm">
+        <summary className="cursor-pointer font-bold text-[#205943]">
+          Categorías de gastos
+        </summary>
 
         <p className="mt-1 text-sm text-neutral-600">
           Organiza los gastos del salón por categoría.
@@ -317,10 +335,11 @@ export default function ExpenseManager({
             ))}
           </div>
         )}
-      </div>
-
-      <div className="rounded-xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-bold text-black">Registrar gasto</h2>
+      </details>
+      <details className="rounded-xl bg-white p-4 shadow-sm">
+        <summary className="cursor-pointer font-bold text-[#205943]">
+          Registrar gasto
+        </summary>
 
         <p className="mt-1 text-sm text-neutral-600">
           Los gastos nuevos requieren aprobación antes de aparecer en el estado
@@ -452,40 +471,53 @@ export default function ExpenseManager({
             </button>
           </div>
         </form>
-
-        {error && (
-          <p role="alert" className="mt-4 text-sm text-red-700">
-            {error}
-          </p>
-        )}
-
-        {success && (
-          <p role="status" className="mt-4 text-sm text-green-700">
-            {success}
-          </p>
-        )}
-      </div>
-
+      </details>{" "}
+      {error && (
+        <p role="alert" className="mt-4 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {success && (
+        <p role="status" className="mt-4 text-sm text-green-700">
+          {success}
+        </p>
+      )}
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <h2 className="text-xl font-bold text-black">Gastos del mes</h2>
 
-        <input
-          type="month"
-          aria-label="Mes de gastos"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-          className="mt-2 block w-full min-w-0 max-w-full rounded-lg border border-neutral-300 bg-white px-3 py-3 text-base font-medium text-black [color-scheme:light]"
-        />
-
+        <div className="my-3 flex flex-wrap gap-2">
+          <input
+            className="min-w-0 flex-auto rounded-xl border border-neutral-300 p-3"
+            type="search"
+            aria-label="Buscar gastos"
+            placeholder="Concepto, categoría o proveedor"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            aria-label="Filtrar gastos"
+            className="rounded-xl border border-neutral-300 p-3"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="">Todos</option>
+            <option value="PENDING_REVIEW">Por revisar</option>
+            <option value="APPROVED">Aprobados</option>
+            <option value="REJECTED">Rechazados</option>
+            <option value="UNPAID">Sin pagar</option>
+            <option value="receipt">Con recibo</option>
+          </select>
+        </div>
+        {expenses.length === 500 && <p>Se muestran los últimos 500 gastos.</p>}
         {loading ? (
           <p className="mt-4 text-sm text-neutral-600">Cargando gastos...</p>
-        ) : expenses.length === 0 ? (
+        ) : visible.length === 0 ? (
           <p className="mt-4 text-sm text-neutral-600">
-            No hay gastos registrados para este mes.
+            No hay gastos que coincidan.
           </p>
         ) : (
           <div className="mt-4 space-y-3">
-            {expenses.map((expense) => (
+            {visible.map((expense) => (
               <div
                 key={expense.id}
                 className="rounded-lg border border-neutral-200 p-4"
@@ -499,8 +531,19 @@ export default function ExpenseManager({
                       {expense.category.name}
                     </p>
                     <p className="mt-1 text-xs text-neutral-500">
-                      {expense.expenseDate.slice(0, 10)}
+                      {expense.expenseDate.slice(0, 10)} · {expense.supplier}
                     </p>
+                    {expense.receipts.map((r) => (
+                      <a
+                        className="block break-all text-sm font-bold text-[#205943] underline"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        key={r.id}
+                        href={"/api/expenses/receipts/" + r.id}
+                      >
+                        Ver recibo · {r.originalName}
+                      </a>
+                    ))}
                   </div>
 
                   <div className="text-right">

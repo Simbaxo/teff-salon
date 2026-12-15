@@ -2408,3 +2408,11 @@ model TeamGoalMonth {
   approvedAt DateTime?
   approvedBy Int?
 }
+
+model FinanceBudget {
+  month       String   @id
+  limits      Json
+  revision    Int      @default(1)
+  updatedById Int
+  updatedAt   DateTime @updatedAt
+}
