@@ -1,3 +1,4 @@
+import { btn, primary, field, tabBar, customerTab } from "./customer-controls";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
@@ -13,10 +14,6 @@ import CustomerSearchForm from "./CustomerSearchForm";
 import { Follow } from "./CareActions";
 const panel =
     "rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5",
-  btn =
-    "inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm bg-emerald-50 font-semibold text-[#205943] aria-current:bg-[#205943] aria-current:text-white",
-  field =
-    "w-full min-w-0 rounded-xl border border-neutral-200 min-h-11 px-3 bg-white",
   base = "/staff/customers";
 type Data = Awaited<ReturnType<typeof directory>>;
 export default async function Customers({
@@ -41,6 +38,7 @@ export default async function Customers({
     ["follow", "Seguimiento"],
     ...(owner ? [["stats", "Estadísticas"]] : []),
   ];
+  const activeTab = follow ? "follow" : p.tab === "stats" ? "stats" : "";
   const stats = [
     ["Clientes", rows.length],
     [
@@ -138,13 +136,13 @@ export default async function Customers({
           </p>
           <h1 className="text-3xl font-bold tracking-tight">Clientes</h1>
         </div>
-        <nav className="flex flex-wrap gap-1 rounded-2xl bg-white p-1">
+        <nav aria-label="Secciones de clientes" className={tabBar}>
           {tabs.map(([k, v]) => (
             <Link
               prefetch={false}
-              className={btn + " flex-1"}
+              className={customerTab(activeTab === k)}
               key={k}
-              aria-current={(p.tab || "") === k ? "page" : undefined}
+              aria-current={activeTab === k ? "page" : undefined}
               href={k ? base + "?tab=" + k : base}
             >
               {v}
@@ -231,7 +229,7 @@ export default async function Customers({
                   )
                 }
               >
-                <summary className="cursor-pointer py-2 text-sm font-semibold text-[#205943]">
+                <summary className="min-h-11 w-fit cursor-pointer rounded-xl border border-neutral-300 px-3 text-sm font-semibold leading-[42px] text-[#205943] hover:border-[#205943] hover:bg-emerald-50 focus-visible:outline-2 active:bg-emerald-100">
                   Filtros y orden
                 </summary>
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -310,7 +308,7 @@ export default async function Customers({
                 {filtered.length}{" "}
                 {filtered.length === 1 ? "resultado" : "resultados"}
               </b>
-              <a className={btn} href={follow ? base + "?tab=follow" : base}>
+              <a className="inline-flex min-h-11 items-center rounded-lg px-2 font-semibold text-[#205943] underline underline-offset-4 hover:bg-emerald-50 focus-visible:outline-2 active:bg-emerald-100" href={follow ? base + "?tab=follow" : base}>
                 Limpiar filtros
               </a>
             </div>
@@ -384,7 +382,7 @@ export default async function Customers({
                       Ver perfil
                     </Link>
                     <Link
-                      className={btn}
+                      className={primary}
                       prefetch={false}
                       href={"/staff?bookCustomerId=" + r.id}
                     >
@@ -465,13 +463,13 @@ function Analysis({
       <form className="flex flex-wrap gap-2">
         <input type="hidden" name="tab" value="stats" />
         <input
-          className={btn}
+          className="min-h-11 min-w-0 max-w-full rounded-xl border border-neutral-300 bg-white px-3 focus:outline-[#205943]"
           aria-label="Mes"
           type="month"
           name="month"
           defaultValue={month}
         />
-        <button className={btn}>Comparar</button>
+        <button className={primary}>Comparar</button>
         <a href={"/api/customers/export?month=" + month} className={btn}>
           Excel ↓
         </a>
