@@ -156,6 +156,42 @@ Verify all three scheduled workers after production deployment.
 - The temporary Rewards schedule reductions apply only before launch.
 - WhatsApp delivery frequency remains unchanged.
 
+### Database Index Optimization — December 15, 2026
+
+Added six B-tree indexes to frequently queried database fields:
+
+- Appointment: date.
+- Appointment: employeeId and date.
+- Appointment: bookingId.
+- Appointment: customerId and status.
+- EmployeeScheduleBlock: date.
+- Sale: createdAt.
+
+These indexes support appointment availability, technician
+scheduling, customer history, reservations and sales reporting.
+
+Verification:
+
+- All 86 migrations successfully applied to local PostgreSQL.
+- All six new indexes verified in the database.
+- PostgreSQL used the new schedule-block date index.
+- Synthetic benchmark using 100,000 appointment records:
+  - Without index: 5.148 ms.
+  - With index: 0.122 ms.
+  - Approximately 42.2 times faster.
+  - Both queries returned the same 46 matching records.
+- Synthetic benchmark data was rolled back.
+- TypeScript, production build and legal verification passed.
+
+Limitations and deployment requirements:
+
+- Synthetic benchmark results do not represent production latency.
+- Existing business logic and historical records remain unchanged.
+- Indexes introduce some additional storage and write overhead.
+- Apply the index migration during a low-traffic period.
+- Verify production migration status and index creation.
+- No additional infrastructure subscriptions are required.
+
 ### Upcoming Appointments
 
 Route: `/staff/upcoming`
