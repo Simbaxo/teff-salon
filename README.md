@@ -122,6 +122,40 @@ Limitations:
 - Catalog prices may briefly be outdated following a catalog update.
   Reservation processing continues to use authoritative database prices.
 
+### Background Automation Optimization — December 15, 2026
+
+- Temporarily removed three disabled TEFF Rewards cron schedules
+  before the January 2, 2027 program launch.
+- Preserved all worker endpoints, authorization checks, execution
+  flags and database safety controls.
+- Changed Google Calendar fallback synchronization from every
+  15 minutes to every 20 minutes.
+- Preserved event-triggered Google Calendar synchronization.
+- Aligned Calendar fallback execution with the existing
+  10-minute WhatsApp schedule.
+- Reduced scheduled cron invocations from 918 to 222 per day.
+- No additional dependencies, infrastructure subscriptions
+  or database migrations.
+
+#### Required before TEFF Rewards activation
+
+Restore the following schedules in vercel.json before enabling
+the corresponding production workers:
+
+- `/api/cron/loyalty-notifications` — `*/5 * * * *`
+- `/api/cron/loyalty-wallet-sync` — `*/5 * * * *`
+- `/api/cron/loyalty-wallet-reconciliation` — `*/15 * * * *`
+
+Verify all three scheduled workers after production deployment.
+
+#### Limitations
+
+- Scheduled Google Calendar recovery may take up to five
+  additional minutes.
+- Actual Neon compute savings must be measured following deployment.
+- The temporary Rewards schedule reductions apply only before launch.
+- WhatsApp delivery frequency remains unchanged.
+
 ### Upcoming Appointments
 
 Route: `/staff/upcoming`

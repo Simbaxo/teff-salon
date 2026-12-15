@@ -7,7 +7,7 @@
     },
     {
       "path": "/api/cron/google-calendar",
-      "schedule": "*/15 * * * *"
+      "schedule": "*/20 * * * *"
     },
     {
       "path": "/api/cron/google-reviews",
@@ -16,18 +16,6 @@
     {
       "path": "/api/cron/loyalty-reminders",
       "schedule": "0 14 * * *"
-    },
-    {
-      "path": "/api/cron/loyalty-notifications",
-      "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/cron/loyalty-wallet-sync",
-      "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/cron/loyalty-wallet-reconciliation",
-      "schedule": "*/15 * * * *"
     }
   ],
   "redirects": [
