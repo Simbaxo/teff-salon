@@ -14,6 +14,7 @@ export async function loadOwnerRewardsSummary(
   tx: Prisma.TransactionClient,
   range: RewardsReportingRange,
   now: Date = new Date(),
+  section = "all",
 ) {
   const configuration = await loadLoyaltyProgram(tx, "SHARED");
 
@@ -177,11 +178,17 @@ export async function loadOwnerRewardsSummary(
     },
   });
 
-  const analytics = await loadOwnerRewardsAnalytics(tx, range, now);
+  const analytics = ["all", "retention", "campaigns"].includes(section)
+    ? await loadOwnerRewardsAnalytics(tx, range, now)
+    : null;
 
-  const campaigns = await loadOwnerRewardsCampaigns(tx, range, now);
+  const campaigns = ["all", "campaigns"].includes(section)
+    ? await loadOwnerRewardsCampaigns(tx, range, now)
+    : null;
 
-  const financials = await loadOwnerRewardsFinancials(tx, range, now);
+  const financials = ["all", "finance"].includes(section)
+    ? await loadOwnerRewardsFinancials(tx, range, now)
+    : null;
 
   const pendingReviewCases = await tx.loyaltyReviewCase.count({
     where: {
@@ -230,7 +237,10 @@ export async function loadOwnerRewardsSummary(
       birthdayRewardsIssued,
       referralRewardsIssued,
 
-      totalRewardsIssued: issuedRewards.reduce((total, row) => total + row._count._all, 0),
+      totalRewardsIssued: issuedRewards.reduce(
+        (total, row) => total + row._count._all,
+        0,
+      ),
 
       rewardsRedeemed: redemptionSummary._count._all,
     },

@@ -1,4 +1,5 @@
 import "server-only";
+import { isLoyaltyCheckoutEnabled } from "@/lib/checkout/is-loyalty-checkout-enabled";
 
 import { getWaiaAuthenticationConfig } from "@/lib/whatsapp/waia-config";
 import { isLoyaltyAuthEnabled } from "./auth-enabled";
@@ -20,6 +21,12 @@ export function getRewardsLaunchBlockers(
     );
   }
 
+  if (!isLoyaltyCheckoutEnabled()) {
+    blockers.push(
+      "Habilita TEFF Rewards en el cobro antes de activar el programa.",
+    );
+  }
+
   const terms = validateCompleteRewardsTermsConsistency(
     program,
     process.env.TEFF_LOYALTY_TERMS_VERSION,
@@ -34,7 +41,9 @@ export function getRewardsLaunchBlockers(
     );
   }
 
-  if (Buffer.byteLength(process.env.TEFF_LOYALTY_AUTH_SECRET ?? "", "utf8") < 32) {
+  if (
+    Buffer.byteLength(process.env.TEFF_LOYALTY_AUTH_SECRET ?? "", "utf8") < 32
+  ) {
     blockers.push("Configura la clave de autenticación de TEFF Rewards.");
   }
 
@@ -51,7 +60,9 @@ export function getRewardsLaunchBlockers(
       try {
         getWaiaAuthenticationConfig();
       } catch {
-        blockers.push("Completa la configuración de WhatsApp y de la plantilla de verificación.");
+        blockers.push(
+          "Completa la configuración de WhatsApp y de la plantilla de verificación.",
+        );
       }
     }
   }

@@ -47,8 +47,8 @@ export function workbook(sales: Receipt[]) {
 }
 export function tableWorkbook(
   data: (string | number)[][],
-  title: "Ventas" | "Clientes",
-  end: "M" | "E",
+  title: "Ventas" | "Clientes" | "Rewards",
+  end: "M" | "E" | "H",
 ) {
   const ns = "http://schemas.openxmlformats.org",
     rel = ns + "/officeDocument/2006/relationships",
