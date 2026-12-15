@@ -9,31 +9,15 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const mode = searchParams.get("mode");
 
-    // Public booking availability only needs scheduling data
+    // The public booking page now uses date-specific availability.
     if (mode === "availability") {
-      const appointments = await prisma.appointment.findMany({
-        where: {
-          status: {
-            in: ["BOOKED", "REQUESTED", "CHECKED_IN", "IN_PROGRESS"],
-          },
+      return Response.json(
+        { error: "Use /api/booking/availability with a date." },
+        {
+          status: 410,
+          headers: { "Cache-Control": "no-store" },
         },
-
-        select: {
-          id: true,
-          bookingId: true,
-          employeeId: true,
-          date: true,
-          startTime: true,
-          duration: true,
-          status: true,
-        },
-
-        orderBy: {
-          date: "asc",
-        },
-      });
-
-      return Response.json(appointments);
+      );
     }
 
     // Detailed appointment data is only available to TEFF staff

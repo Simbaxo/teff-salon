@@ -19,7 +19,10 @@ import {
   normalizeInternationalPhone,
 } from "@/lib/international-phone";
 import type { CountryCode } from "libphonenumber-js";
-import { checkSlotAvailability } from "@/lib/booking/check-slot-availability";
+import {
+  checkSlotAvailability,
+  type BookingBusyInterval,
+} from "@/lib/booking/check-slot-availability";
 
 // Temporary service photos, mapped by database service ID.
 // Replace these files with real TEFF photography as it becomes available.
@@ -110,24 +113,6 @@ type Addon = {
 type ServiceAddon = {
   serviceId: number;
   addonId: number;
-};
-
-// Create Appointment Type
-type Appointment = {
-  id: number;
-  employeeId: number;
-  date: string;
-  startTime: string;
-  duration: number;
-  status: string;
-};
-
-type ScheduleBlock = {
-  id: number;
-  employeeId: number;
-  date: string;
-  startTime: string;
-  endTime: string;
 };
 
 type RewardsBookingMember = {
@@ -234,6 +219,9 @@ export default function BookPage() {
   const [designPhoto, setDesignPhoto] = useState<File | null>(null);
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
+  const [catalogStatus, setCatalogStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
   const [services, setServices] = useState<Service[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [employeeServices, setEmployeeServices] = useState<EmployeeService[]>(
@@ -264,10 +252,13 @@ export default function BookPage() {
   const [confirmationAppointments, setConfirmationAppointments] = useState<
     BookingConfirmationAppointment[]
   >([]);
-  const [bookedAppointments, setBookedAppointments] = useState<Appointment[]>(
-    [],
-  );
-  const [scheduleBlocks, setScheduleBlocks] = useState<ScheduleBlock[]>([]);
+  const [availability, setAvailability] = useState<{
+    date: string;
+    status: "ready" | "error";
+    busyIntervals: BookingBusyInterval[];
+  } | null>(null);
+
+  const [availabilityRetry, setAvailabilityRetry] = useState(0);
 
   useEffect(() => {
     if (!pendingStageScrollRef.current) {
@@ -352,87 +343,42 @@ export default function BookPage() {
     return () => controller.abort();
   }, [refreshRewardsBookingProfile]);
 
-  // Fetch the services from API
+  // Load the entire booking catalog in one API request.
   useEffect(() => {
-    async function loadServices() {
-      const response = await fetch("/api/services");
-      const data = await response.json();
+    const controller = new AbortController();
 
-      setServices(data);
-    }
+    async function loadCatalog() {
+      try {
+        const response = await fetch("/api/booking/catalog", {
+          signal: controller.signal,
+        });
 
-    loadServices();
-  }, []);
+        if (!response.ok) {
+          throw new Error("Unable to load booking catalog");
+        }
 
-  // Fetch employees from APi
-  useEffect(() => {
-    async function loadEmployees() {
-      const response = await fetch("/api/employees");
-      const data = await response.json();
+        const data = await response.json();
 
-      setEmployees(data);
-    }
+        if (controller.signal.aborted) return;
 
-    loadEmployees();
-  }, []);
+        setServices(data.services);
+        setEmployees(data.employees);
+        setEmployeeServices(data.employeeServices);
+        setAddons(data.addons);
+        setServiceAddons(data.serviceAddons);
 
-  // Fetch employee services from API
-  useEffect(() => {
-    async function loadEmployeeServices() {
-      const response = await fetch("/api/employee-services");
-      const data = await response.json();
+        setCatalogStatus("ready");
+      } catch {
+        if (controller.signal.aborted) return;
 
-      setEmployeeServices(data);
-    }
-
-    loadEmployeeServices();
-  }, []);
-
-  // Fetch addon services from API
-  useEffect(() => {
-    async function loadAddons() {
-      const response = await fetch("/api/addons");
-      const data = await response.json();
-
-      setAddons(data);
-    }
-
-    loadAddons();
-  }, []);
-
-  useEffect(() => {
-    async function loadServiceAddons() {
-      const response = await fetch("/api/service-addons");
-      const data = await response.json();
-
-      setServiceAddons(data);
-    }
-
-    loadServiceAddons();
-  }, []);
-
-  // Load appointments and employee schedule blocks that affect availability.
-  useEffect(() => {
-    async function loadAvailability() {
-      const [appointmentsResponse, scheduleBlocksResponse] = await Promise.all([
-        fetch("/api/appointments?mode=availability"),
-        fetch("/api/schedule-blocks?mode=availability"),
-      ]);
-
-      if (!appointmentsResponse.ok || !scheduleBlocksResponse.ok) {
-        return;
+        setCatalogStatus("error");
       }
-
-      const [appointmentsData, scheduleBlocksData] = await Promise.all([
-        appointmentsResponse.json(),
-        scheduleBlocksResponse.json(),
-      ]);
-
-      setBookedAppointments(appointmentsData);
-      setScheduleBlocks(scheduleBlocksData);
     }
 
-    loadAvailability();
+    void loadCatalog();
+
+    // Cancel the request if the customer leaves the page.
+    return () => controller.abort();
   }, []);
 
   // Functions
@@ -696,32 +642,20 @@ export default function BookPage() {
     },
   );
 
-  // Include both existing appointments and schedule blocks.
-  const busyIntervals = [
-    ...bookedAppointments
-      .filter((appointment) => appointment.date.slice(0, 10) === selectedDate)
-      .map((appointment) => {
-        const startMinutes = timeToMinutes(appointment.startTime);
+  // Only use availability that belongs to the currently selected date.
+  const availabilityReady =
+    availability?.date === selectedDate && availability.status === "ready";
 
-        return {
-          employeeId: appointment.employeeId,
-          startMinutes,
-          endMinutes: startMinutes + appointment.duration,
-        };
-      }),
+  const availabilityError =
+    availability?.date === selectedDate && availability.status === "error";
 
-    ...scheduleBlocks
-      .filter((block) => block.date.slice(0, 10) === selectedDate)
-      .map((block) => ({
-        employeeId: block.employeeId,
-        startMinutes: timeToMinutes(block.startTime),
-        endMinutes: timeToMinutes(block.endTime),
-      })),
-  ];
+  const busyIntervals = availabilityReady ? availability.busyIntervals : [];
 
   // Evaluate the entire sequential booking rather than
   // checking each service independently.
   const availableTimeSlots = timeSlots.filter((time) => {
+    // Never display unverified time slots.
+    if (!availabilityReady) return false;
     const bookingStart = timeToMinutes(time);
 
     // Prevent selecting a time already passed in Medellín.
@@ -750,6 +684,8 @@ export default function BookPage() {
 
     return result.available;
   });
+
+  const hasSelectedAvailableTime = availableTimeSlots.includes(selectedTime);
 
   // Validate and format the customer's international phone number.
   const parsedCustomerPhone = parseInternationalPhone(
@@ -787,6 +723,58 @@ export default function BookPage() {
   // or immediately when selected services have no add-ons
   const isScheduleStage =
     servicesConfirmed && (scheduleStarted || availableAddons.length === 0);
+
+  const shouldLoadAvailability =
+    isScheduleStage &&
+    (availableAddons.length === 0 || addonsConfirmed) &&
+    allServicesHaveTechnicians &&
+    Boolean(selectedDate);
+
+  // Load live availability only when customers reach scheduling.
+  useEffect(() => {
+    if (!shouldLoadAvailability) return;
+
+    const controller = new AbortController();
+
+    async function loadAvailability() {
+      try {
+        const response = await fetch(
+          `/api/booking/availability?date=${encodeURIComponent(selectedDate)}`,
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to load availability");
+        }
+
+        const data = await response.json();
+
+        if (controller.signal.aborted) return;
+
+        setAvailability({
+          date: data.date,
+          status: "ready",
+          busyIntervals: data.busyIntervals,
+        });
+      } catch {
+        if (controller.signal.aborted) return;
+
+        setAvailability({
+          date: selectedDate,
+          status: "error",
+          busyIntervals: [],
+        });
+      }
+    }
+
+    void loadAvailability();
+
+    // Cancel outdated requests when the selected date changes.
+    return () => controller.abort();
+  }, [shouldLoadAvailability, selectedDate, availabilityRetry]);
 
   // Customer-facing booking progress.
   // Service selection = 1
@@ -1482,6 +1470,31 @@ export default function BookPage() {
               {/* Service Browser */}
               {!servicesConfirmed && (
                 <>
+                  {catalogStatus === "loading" && (
+                    <p role="status" className="mt-4 text-sm text-neutral-500">
+                      {language === "es"
+                        ? "Cargando servicios..."
+                        : "Loading services..."}
+                    </p>
+                  )}
+
+                  {catalogStatus === "error" && (
+                    <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4">
+                      <p className="text-sm text-red-700">
+                        {language === "es"
+                          ? "No pudimos cargar los servicios."
+                          : "We couldn't load the services."}
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => window.location.reload()}
+                        className="mt-2 text-sm font-semibold text-red-700 underline"
+                      >
+                        {language === "es" ? "Reintentar" : "Try again"}
+                      </button>
+                    </div>
+                  )}
                   {/* Service Category Selection */}
                   <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4">
                     {serviceCategories.map((category) => {
@@ -1727,6 +1740,9 @@ export default function BookPage() {
                         setServicesConfirmed(false);
                         setAddonsConfirmed(false);
                         setScheduleStarted(false);
+                        setSelectedTime("");
+                        setAvailability(null);
+                        setShowSkipPhoneConfirmation(false);
                       }}
                       className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm font-semibold text-neutral-800 transition-colors hover:border-[#1F5A43] hover:bg-[#EDF6F0]"
                     >
@@ -1903,6 +1919,9 @@ export default function BookPage() {
 
                         setScheduleStarted(false);
                         setAddonsConfirmed(false);
+                        setSelectedTime("");
+                        setAvailability(null);
+                        setShowSkipPhoneConfirmation(false);
                       }}
                       className="inline-flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm font-medium text-neutral-700 transition-colors hover:border-[#1F5A43] hover:bg-[#EDF6F0]"
                     >
@@ -2155,7 +2174,12 @@ export default function BookPage() {
                     <input
                       type="date"
                       value={selectedDate}
-                      onChange={(event) => setSelectedDate(event.target.value)}
+                      onChange={(event) => {
+                        setSelectedDate(event.target.value);
+                        setSelectedTime("");
+                        setAvailability(null);
+                        setShowSkipPhoneConfirmation(false);
+                      }}
                       aria-label={
                         language === "es"
                           ? "Fecha de la cita"
@@ -2175,6 +2199,49 @@ export default function BookPage() {
                     <h2 className="text-xl font-semibold text-black">
                       {language === "es" ? "Elige una hora" : "Choose a time"}
                     </h2>
+                    {!availabilityReady && !availabilityError && (
+                      <p
+                        role="status"
+                        className="mt-3 text-sm text-neutral-500"
+                      >
+                        {language === "es"
+                          ? "Consultando horarios disponibles..."
+                          : "Checking available times..."}
+                      </p>
+                    )}
+
+                    {availabilityError && (
+                      <div
+                        role="alert"
+                        className="mt-3 rounded-xl bg-red-50 p-4"
+                      >
+                        <p className="text-sm text-red-700">
+                          {language === "es"
+                            ? "No pudimos consultar los horarios."
+                            : "We couldn't load available times."}
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAvailability(null);
+                            setSelectedTime("");
+                            setAvailabilityRetry((current) => current + 1);
+                          }}
+                          className="mt-2 text-sm font-semibold text-red-700 underline"
+                        >
+                          {language === "es" ? "Reintentar" : "Try again"}
+                        </button>
+                      </div>
+                    )}
+
+                    {availabilityReady && availableTimeSlots.length === 0 && (
+                      <p className="mt-3 text-sm text-neutral-500">
+                        {language === "es"
+                          ? "No hay horarios disponibles. Elige otra fecha."
+                          : "No available times. Please choose another date."}
+                      </p>
+                    )}
 
                     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                       {availableTimeSlots.map((time) => {
@@ -2210,7 +2277,7 @@ export default function BookPage() {
                 )}
 
               {/* Customer Information */}
-              {selectedTime && (
+              {hasSelectedAvailableTime && (
                 <div className="mt-8 overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm">
                   {/* Customer information header */}
                   <div className="border-b border-neutral-100 px-5 py-5 sm:px-6">
@@ -2401,7 +2468,7 @@ export default function BookPage() {
               )}
 
               {/* Continue Button */}
-              {selectedTime && !isReviewing && (
+              {hasSelectedAvailableTime && !isReviewing && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2442,7 +2509,7 @@ export default function BookPage() {
               )}
 
               {/* Confirmation before continuing without a phone number */}
-              {selectedTime &&
+              {hasSelectedAvailableTime &&
                 !isReviewing &&
                 !isProcessingPhoto &&
                 !photoRequiresPhone &&
