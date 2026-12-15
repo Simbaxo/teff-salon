@@ -1,3 +1,4 @@
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { getTeffToday, addTeffDays } from "@/lib/datetime";
 import {
@@ -30,9 +31,12 @@ export function History({
   const today = getTeffToday(),
     yesterday = addTeffDays(today, -1),
     mon = monday(today);
-  const [range, select] = useState("Hoy"),
-    [start, setStart] = useState(today),
-    [end, setEnd] = useState(today);
+  const params = useSearchParams();
+  const a = params.get("from") || "", b = params.get("to") || "";
+  const preset = validDate(a) && validDate(b) && a <= b && b <= today && addTeffDays(a, 365) >= b;
+  const [range, select] = useState(preset ? "Rango" : "Hoy"),
+    [start, setStart] = useState(preset ? a : today),
+    [end, setEnd] = useState(preset ? b : today);
   const [filters, apply] = useState(""),
     [page, go] = useState(1),
     [compare, toggle] = useState(false),
