@@ -18,10 +18,12 @@ function AdminLink({ href, label, pathname }: AdminLinkProps) {
   return (
     <Link
       href={href}
-      className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+      prefetch={false}
+      aria-current={isActive ? "page" : undefined}
+      className={`flex min-h-11 flex-auto items-center justify-center rounded-xl px-1 text-xs sm:text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#205943] active:translate-y-px ${
         isActive
-          ? "bg-[#1F5A43] text-white"
-          : "bg-white text-black hover:bg-neutral-100"
+          ? "bg-[#205943] text-white shadow-[inset_0_-3px_0_#e5c780]"
+          : "text-neutral-700 hover:bg-emerald-50 hover:text-[#205943]"
       }`}
     >
       {label}
@@ -37,8 +39,11 @@ export default function AdminNav({ userRole }: AdminNavProps) {
   const pathname = usePathname();
 
   return (
-    <nav className="flex flex-wrap gap-2">
-      <AdminLink href="/admin" label="Hoy" pathname={pathname} />
+    <nav
+      aria-label="Administración"
+      className="grid grid-cols-3 gap-1 rounded-2xl border border-neutral-200 bg-white p-1 shadow-sm sm:flex sm:flex-wrap"
+    >
+      <AdminLink href="/admin" label="Resumen" pathname={pathname} />
 
       <AdminLink
         href="/admin/technicians"
