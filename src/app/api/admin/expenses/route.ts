@@ -55,6 +55,7 @@ export async function GET(request: Request) {
         },
       },
       include: {
+        receipts: { select: { id: true, originalName: true } },
         category: {
           select: {
             id: true,

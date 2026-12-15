@@ -18,29 +18,22 @@ type RecurringExpense = {
   category: { id: number; name: string };
 };
 
-type Props = {
-  onFinancialChange: () => void;
-};
+type Props = { month: string; onFinancialChange: () => void };
 
 const formatCOP = (amount: number) => `$${amount.toLocaleString("es-CO")}`;
 
-function getCurrentMonth() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Bogota",
-    year: "numeric",
-    month: "2-digit",
-  }).format(new Date());
-}
-
-export default function RecurringExpenseManager({ onFinancialChange }: Props) {
+export default function RecurringExpenseManager({
+  month,
+  onFinancialChange,
+}: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [templates, setTemplates] = useState<RecurringExpense[]>([]);
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [amount, setAmount] = useState("");
   const [dayOfMonth, setDayOfMonth] = useState("4");
-  const [month, setMonth] = useState(getCurrentMonth);
-  const [startMonth, setStartMonth] = useState(getCurrentMonth);
+
+  const [startMonth, setStartMonth] = useState(month);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
@@ -191,8 +184,10 @@ export default function RecurringExpenseManager({ onFinancialChange }: Props) {
 
   return (
     <section className="mt-6 space-y-5">
-      <div className="rounded-xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-bold text-black">Gastos recurrentes</h2>
+      <details className="rounded-xl bg-white p-4 shadow-sm">
+        <summary className="cursor-pointer font-bold text-[#205943]">
+          Crear gasto recurrente
+        </summary>
 
         <p className="mt-1 text-sm text-neutral-600">
           Configura gastos mensuales como arriendo, servicios públicos y
@@ -282,7 +277,7 @@ export default function RecurringExpenseManager({ onFinancialChange }: Props) {
             />
           </label>
         </form>
-      </div>
+      </details>
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <h2 className="text-lg font-bold text-black">Generar gastos del mes</h2>
@@ -291,21 +286,14 @@ export default function RecurringExpenseManager({ onFinancialChange }: Props) {
           Los gastos generados quedarán pendientes de aprobación.
         </p>
 
-        <input
-          type="month"
-          aria-label="Mes para generar gastos"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-          className="mt-2 block w-full min-w-0 max-w-full rounded-lg border border-neutral-300 bg-white px-3 py-3 text-base font-medium text-black [color-scheme:light]"
-        />
-
+        <p className="mt-2 font-bold">{month}</p>
         <button
           type="button"
           disabled={
             generating || templates.filter((item) => item.active).length === 0
           }
           onClick={() => void generateMonth()}
-          className="mt-4 block rounded-lg bg-black px-5 py-3 font-semibold text-white disabled:opacity-50"
+          className="mt-4 block rounded-lg bg-[#205943] hover:bg-[#153e30] px-5 py-3 font-semibold text-white disabled:opacity-50"
         >
           {generating ? "Generando..." : "Generar gastos del mes"}
         </button>
