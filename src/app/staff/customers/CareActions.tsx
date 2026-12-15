@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { btn, field, primary, read } from "@/app/sales/ui";
+import { btn, field, primary } from "./customer-controls";
+import { read } from "@/app/sales/ui";
 import { fields, outcomes, type Prefs } from "@/lib/customers/care";
 type Identity = {
   name: string;

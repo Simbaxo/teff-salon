@@ -1,3 +1,4 @@
+import { btn, primary, tabBar, customerTab } from "../customer-controls";
 import { Preferences, Corrections } from "../CareActions";
 import { visitsFor } from "@/lib/customers/directory";
 import { common, type Prefs } from "@/lib/customers/care";
@@ -312,7 +313,7 @@ export default async function CustomerProfilePage({
                 href={`https://wa.me/${whatsappPhone}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-50 px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-100"
+                className={btn}
               >
                 <MessageCircleMore className="h-5 w-5" aria-hidden="true" />
                 WhatsApp
@@ -330,7 +331,7 @@ export default async function CustomerProfilePage({
             <Link
               href={`/staff?bookCustomerId=${customer.id}`}
               prefetch={false}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#254F3B] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1B3D2D] sm:w-auto"
+              className={primary + " w-full sm:w-auto"}
             >
               <CalendarPlus className="h-5 w-5" aria-hidden="true" />
               Agendar nueva cita
@@ -338,7 +339,7 @@ export default async function CustomerProfilePage({
           </div>
         </div>
 
-        <nav className="mb-4 flex flex-wrap gap-2">
+        <nav aria-label="Secciones del perfil" className={tabBar + " mb-4"}>
           {tabs.map(([k, label]) => (
             <Link
               key={k}
@@ -346,7 +347,7 @@ export default async function CustomerProfilePage({
               href={"?tab=" + k}
               scroll={false}
               aria-current={tab === k ? "page" : undefined}
-              className="rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#205943] aria-current:bg-[#205943] aria-current:text-white"
+              className={customerTab(tab === k)}
             >
               {label}
             </Link>
@@ -401,7 +402,7 @@ export default async function CustomerProfilePage({
                   </p>
                   <Link
                     prefetch={false}
-                    className="inline-flex rounded-xl bg-emerald-50 p-3 font-semibold text-[#205943]"
+                    className={btn}
                     href={"/staff?bookCustomerId=" + customerId + "&repeat=1"}
                   >
                     Repetir última visita
