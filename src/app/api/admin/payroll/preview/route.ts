@@ -163,6 +163,11 @@ export async function GET(request: Request) {
                 id: true,
                 name: true,
                 ...salarySelection(serviceStart),
+                absences: {
+                    where: { status: "APPROVED", start: { lt: serviceEnd }, end: { gte: serviceStart } },
+                    select: { kind: true, start: true, end: true },
+                    orderBy: { start: "asc" },
+                },
             },
             orderBy: {
                 name: "asc",
@@ -396,6 +401,9 @@ export async function GET(request: Request) {
             return {
                 employeeId: employee.id,
                 employeeName: employee.name,
+                absences: employee.absences.map(({ kind, start, end }) => ({
+                    kind, start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10),
+                })),
                 adjustments,
                 ...displayedTotals,
                 paidCommissions: weeklySummary.paidCommissions,
