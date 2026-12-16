@@ -28,6 +28,14 @@ export const metadata: Metadata = {
     siteName: "TEFF Beauty Salon",
     locale: "es_CO",
     type: "website",
+    images: [
+      {
+        url: "/opengraph-image.jpg",
+        width: 1200,
+        height: 630,
+        alt: "TEFF Beauty Salon · Nail art · El Poblado, Medellín",
+      },
+    ],
   },
 };
 

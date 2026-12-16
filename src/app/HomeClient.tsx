@@ -68,9 +68,9 @@ export default function HomeClient({ rewardsEnabled }: Props) {
             className="mb-2 h-20 w-20 object-contain sm:mb-4 sm:h-32 sm:w-32"
           />
 
-          <h1 className="pl-[0.22em] text-5xl font-medium tracking-[0.22em] sm:text-7xl">
+          <p className="pl-[0.22em] text-5xl font-medium tracking-[0.22em] sm:text-7xl">
             TEFF
-          </h1>
+          </p>
 
           <p className="mt-2 pl-[0.35em] sm:mt-3 text-[11px] font-medium tracking-[0.35em] text-[#96753E]">
             BEAUTY SALON
@@ -80,19 +80,19 @@ export default function HomeClient({ rewardsEnabled }: Props) {
 
           {/* Welcome message */}
           <div className="mt-5 sm:mt-8">
-            <h2 className="font-serif text-[28px] leading-tight min-[375px]:text-[32px] sm:text-5xl">
+            <p className="font-serif text-[28px] leading-tight min-[375px]:text-[32px] sm:text-5xl">
               {isSpanish ? "Más que belleza." : "Beyond beauty."}
-            </h2>
+            </p>
 
             <p className="mt-1 font-serif text-[28px] italic leading-tight min-[375px]:text-[32px] sm:text-5xl">
               {isSpanish ? "Una experiencia." : "Beyond expectations."}
             </p>
 
-            <p className="mt-3 text-sm leading-relaxed sm:mt-5 text-[#74776F]">
+            <h1 className="mt-3 text-sm leading-relaxed sm:mt-5 text-[#74776F]">
               {isSpanish
-                ? "Tu salón de belleza en El Poblado, Medellín."
-                : "Your beauty salon in El Poblado, Medellín."}
-            </p>
+                ? "Tu salón de uñas y belleza en El Poblado, Medellín."
+                : "Your nail and beauty salon in El Poblado, Medellín."}
+            </h1>
           </div>
 
           {/* Primary and secondary actions */}
@@ -233,7 +233,7 @@ export default function HomeClient({ rewardsEnabled }: Props) {
             </a>
 
             <a
-              href="https://www.google.com/maps/search/?api=1&query=TEFF+Beauty+Salon+Cra+43A+11-73+Medellin"
+              href="https://maps.app.goo.gl/TnpxbKc6vdkWo2wo8?g_st=ic"
               target="_blank"
               rel="noopener noreferrer"
               aria-label={isSpanish ? "Ubicación" : "Location"}
