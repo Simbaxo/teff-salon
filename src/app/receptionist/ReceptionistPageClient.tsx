@@ -199,18 +199,36 @@ export default function ReceptionistPageClient({
     }
   }, []);
   useEffect(() => {
-    const refresh = () => {
-      if (!document.hidden && activeTab === "resumen") {
-        tick(getTeffCurrentMinutes());
-        void loadAppointments();
-      }
-    };
-    const timer = setInterval(refresh, 60000);
-    window.addEventListener("focus", refresh);
-    void Promise.resolve().then(refresh);
+    if (activeTab !== "resumen") return;
+
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+    function scheduleRefresh() {
+      clearTimeout(refreshTimer);
+
+      if (document.hidden) return;
+
+      refreshTimer = setTimeout(() => {
+        if (!document.hidden) {
+          tick(getTeffCurrentMinutes());
+          void loadAppointments();
+        }
+      }, 150);
+    }
+
+    const timer = setInterval(scheduleRefresh, 60_000);
+
+    window.addEventListener("focus", scheduleRefresh);
+    document.addEventListener("visibilitychange", scheduleRefresh);
+
+    scheduleRefresh();
+
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", refresh);
+      clearTimeout(refreshTimer);
+
+      window.removeEventListener("focus", scheduleRefresh);
+      document.removeEventListener("visibilitychange", scheduleRefresh);
     };
   }, [loadAppointments, activeTab]);
   // Fetch the current staff member's unread reservations.
@@ -280,40 +298,33 @@ export default function ReceptionistPageClient({
     notificationPageControllerRef.current?.abort();
   }, []);
 
-  // Refresh on first load and when returning to TEFF.
+  // Coalesce focus and visibility events into a single refresh.
   useEffect(() => {
-    let active = true;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
-    function handleFocus() {
-      void refreshBookingNotifications();
+    function scheduleRefresh() {
+      clearTimeout(refreshTimer);
+
+      if (document.hidden) return;
+
+      refreshTimer = setTimeout(() => {
+        if (!document.hidden) {
+          void refreshBookingNotifications();
+        }
+      }, 150);
     }
 
-    function handleVisibilityChange() {
-      if (document.visibilityState === "visible") {
-        void refreshBookingNotifications();
-      }
-    }
+    scheduleRefresh();
 
-    // Defer initial loading to avoid synchronous
-    // state updates during effect initialization.
-    void Promise.resolve().then(() => {
-      if (active) {
-        void refreshBookingNotifications();
-      }
-    });
-
-    window.addEventListener("focus", handleFocus);
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", scheduleRefresh);
+    document.addEventListener("visibilitychange", scheduleRefresh);
 
     return () => {
-      active = false;
-
+      clearTimeout(refreshTimer);
       cancelNotificationRequests();
 
-      window.removeEventListener("focus", handleFocus);
-
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", scheduleRefresh);
+      document.removeEventListener("visibilitychange", scheduleRefresh);
     };
   }, [refreshBookingNotifications, cancelNotificationRequests]);
 

@@ -192,6 +192,42 @@ Limitations and deployment requirements:
 - Verify production migration status and index creation.
 - No additional infrastructure subscriptions are required.
 
+### Staff Performance Optimization — December 15, 2026
+
+- Daily agenda retrieves only the selected calendar date.
+- Upcoming appointments retrieve only current and future dates.
+- Customer visit counts are calculated directly in PostgreSQL.
+- Reservation confirmations retrieve only the requested booking.
+- Obsolete agenda requests are cancelled when changing dates.
+- Employee data is loaded once when opening the agenda.
+- Reception refresh events are combined to avoid duplicate requests.
+- Reception summary polling is disabled outside the summary tab.
+- Staff appointment responses remain private and uncached.
+- Existing API modes remain backward compatible.
+
+#### Verification
+
+- 64 targeted automated tests passed.
+- TypeScript validation passed.
+- Customer visit counts match existing historical grouping.
+- Daily agenda, upcoming list, calendar and Reception dashboard
+  verified in Chrome using local PostgreSQL.
+- Daily agenda response reduced from 34,414 to 7,394 JSON characters
+  for the tested date (78.5% reduction).
+- Upcoming endpoint excluded all 34 historical appointment records
+  when no future reservations existed.
+
+#### Limitations
+
+- Local payload measurements do not represent production latency
+  or compressed network transfer sizes.
+- Upcoming browser testing used an empty future appointment list.
+- Automatic Reception refreshes are delayed by 150 ms to combine
+  closely spaced browser events.
+- Actual compute and request savings require production measurement.
+- No new dependencies, database migrations or infrastructure
+  subscriptions are required.
+
 ### Upcoming Appointments
 
 Route: `/staff/upcoming`

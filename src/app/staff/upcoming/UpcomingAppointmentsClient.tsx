@@ -10,7 +10,7 @@ import {
   ReservationSearch,
   ServiceCategoryBadge,
 } from "../ReservationInfo";
-import { countCustomerVisits, reservationMatcher } from "../reservation-tools";
+import { reservationMatcher } from "../reservation-tools";
 
 import Link from "next/link";
 import {
@@ -40,6 +40,7 @@ type Appointment = {
   bookingDetailsCount: number;
   isRewardsMember?: boolean;
   hasDesignPhoto?: boolean;
+  completedVisits?: number;
 
   saleAppointments: {
     sale: {
@@ -615,7 +616,7 @@ export default function UpcomingAppointmentsClient({
     try {
       setLoadError("");
 
-      const response = await fetch("/api/appointments?mode=upcoming", {
+      const response = await fetch("/api/appointments?mode=upcoming-list", {
         cache: "no-store",
       });
 
@@ -734,7 +735,13 @@ export default function UpcomingAppointmentsClient({
   // Allow searches with or without Spanish accents.
   const matchesSearch = reservationMatcher(search);
   const customerVisitCounts = useMemo(
-    () => countCustomerVisits(appointments),
+    () =>
+      new Map(
+        appointments.map((appointment) => [
+          appointment.customer.id,
+          appointment.completedVisits ?? 0,
+        ]),
+      ),
     [appointments],
   );
 
