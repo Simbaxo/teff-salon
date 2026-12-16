@@ -9,7 +9,7 @@ type Props = {
 };
 
 export default function HomeClient({ rewardsEnabled }: Props) {
-  const { language, setLanguage } = useLanguage();
+  const { language } = useLanguage();
 
   const isSpanish = language === "es";
 
@@ -25,29 +25,33 @@ export default function HomeClient({ rewardsEnabled }: Props) {
         </p>
 
         <div className="flex items-center gap-3 text-xs">
-          <button
-            type="button"
-            onClick={() => setLanguage("es")}
-            aria-pressed={isSpanish}
+          <Link
+            href="/"
+            prefetch={false}
+            lang="es"
+            hrefLang="es"
+            aria-current={isSpanish ? "page" : undefined}
             className={`transition-colors ${
               isSpanish ? "font-semibold text-[#254F3B]" : "text-neutral-500"
             }`}
           >
             ES
-          </button>
+          </Link>
 
           <span className="text-[#BEAC82]">|</span>
 
-          <button
-            type="button"
-            onClick={() => setLanguage("en")}
-            aria-pressed={!isSpanish}
+          <Link
+            href="/en"
+            prefetch={false}
+            lang="en"
+            hrefLang="en"
+            aria-current={!isSpanish ? "page" : undefined}
             className={`transition-colors ${
               !isSpanish ? "font-semibold text-[#254F3B]" : "text-neutral-500"
             }`}
           >
             EN
-          </button>
+          </Link>
         </div>
       </header>
 
@@ -94,7 +98,7 @@ export default function HomeClient({ rewardsEnabled }: Props) {
           {/* Primary and secondary actions */}
           <div className="mt-6 w-full space-y-3 sm:mt-10">
             <Link
-              href="/book"
+              href={isSpanish ? "/book" : "/en/book"}
               className="flex min-h-12 w-full sm:min-h-14 items-center justify-center gap-3 rounded-xl bg-[#254F3B] px-5 py-3 text-sm font-medium sm:py-4 text-white transition-colors hover:bg-[#1B3D2D]"
             >
               <svg
@@ -146,7 +150,7 @@ export default function HomeClient({ rewardsEnabled }: Props) {
 
           {/* Services */}
           <p className="mt-6 text-xs sm:mt-9 leading-relaxed tracking-wide text-[#74776F]">
-            {isSpanish
+            {(isSpanish
               ? [
                   { name: "Manicure", slug: "manicure" },
                   { name: "Pedicure", slug: "pedicure" },
@@ -154,19 +158,27 @@ export default function HomeClient({ rewardsEnabled }: Props) {
                   { name: "Pestañas", slug: "pestanas" },
                   { name: "Cejas", slug: "cejas" },
                   { name: "Estética", slug: "estetica" },
-                ].map((service, index) => (
-                  <span key={service.slug}>
-                    {index > 0 && " · "}
-                    <Link
-                      href={`/servicios/${service.slug}`}
-                      prefetch={false}
-                      className="underline-offset-4 transition-colors hover:text-[#254F3B] hover:underline focus-visible:underline"
-                    >
-                      {service.name}
-                    </Link>
-                  </span>
-                ))
-              : "Manicure · Pedicure · Acrylic nails · Lashes · Brows · Aesthetics"}
+                ]
+              : [
+                  { name: "Manicure", slug: "manicure" },
+                  { name: "Pedicure", slug: "pedicure" },
+                  { name: "Acrylic nails", slug: "acrylic-nails" },
+                  { name: "Lashes", slug: "lashes" },
+                  { name: "Brows", slug: "brows" },
+                  { name: "Aesthetics", slug: "facials" },
+                ]
+            ).map((service, index) => (
+              <span key={service.slug}>
+                {index > 0 && " · "}
+                <Link
+                  href={`${isSpanish ? "/servicios" : "/en/services"}/${service.slug}`}
+                  prefetch={false}
+                  className="underline-offset-4 transition-colors hover:text-[#254F3B] hover:underline focus-visible:underline"
+                >
+                  {service.name}
+                </Link>
+              </span>
+            ))}
           </p>
 
           {/* Social and contact links */}

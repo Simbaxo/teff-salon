@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 
 type Language = "es" | "en";
 
@@ -30,7 +36,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  function setLanguage(nextLanguage: Language) {
+  const setLanguage = useCallback((nextLanguage: Language) => {
     setCurrentLanguage(nextLanguage);
 
     try {
@@ -38,7 +44,32 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Language selection still works in memory.
     }
-  }
+  }, []);
+
+  return (
+    <LanguageContext.Provider value={{ language, setLanguage }}>
+      {children}
+    </LanguageContext.Provider>
+  );
+}
+
+export function PublicLanguageProvider({
+  children,
+  language,
+}: {
+  children: React.ReactNode;
+  language: Language;
+}) {
+  const { setLanguage } = useLanguage();
+
+  useEffect(() => {
+    setLanguage(language);
+    document.documentElement.lang = language;
+
+    return () => {
+      document.documentElement.lang = "es";
+    };
+  }, [language, setLanguage]);
 
   return (
     <LanguageContext.Provider value={{ language, setLanguage }}>

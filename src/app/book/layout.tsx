@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { PublicLanguageProvider } from "@/context/LanguageContext";
 
 export const metadata: Metadata = {
   title: "Reserva tu cita en El Poblado, Medellín",
@@ -7,6 +8,11 @@ export const metadata: Metadata = {
     "Agenda tu cita en TEFF Beauty Salon. Elige tu servicio, especialista y horario disponible. Reserva online de forma fácil y rápida.",
   alternates: {
     canonical: "/book",
+    languages: {
+      es: "/book",
+      en: "/en/book",
+      "x-default": "/book",
+    },
   },
   robots: {
     index: true,
@@ -24,5 +30,7 @@ export const metadata: Metadata = {
 };
 
 export default function BookingLayout({ children }: { children: ReactNode }) {
-  return children;
+  return (
+    <PublicLanguageProvider language="es">{children}</PublicLanguageProvider>
+  );
 }
