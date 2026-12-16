@@ -1354,6 +1354,45 @@ TEFF provides dedicated Spanish and English public URLs.
 - Search visibility and rankings require post-deployment measurement.
 - No new dependencies, database migrations or infrastructure subscriptions.
 
+## SEO Optimization — Brand and Local Business Enhancements
+
+- Added a 1200 × 630 static Open Graph image for social sharing.
+- Optimized the social sharing image to approximately 177 KB.
+- Added explicit Open Graph images to both homepages and booking pages.
+- Preserved individual service-page sharing images.
+- Replaced the default Next.js favicon with the official TEFF emblem.
+- Included four favicon sizes: 16, 32, 48 and 96 pixels.
+- Added descriptive Spanish and English homepage H1 headings while preserving the existing visual design.
+
+### Local Business Structured Data
+
+- Added verified geographic coordinates.
+- Added the official Google Maps listing link.
+- Added an original TEFF nail art photograph.
+- Added the relative price range ($$).
+- Added regular business opening hours:
+  - Monday–Saturday: 10:00–18:30.
+  - Sunday: 11:00–17:00.
+- Holiday hours are managed separately through Google Business Profile.
+- Published business hours do not modify appointment scheduling rules.
+
+### Verification and Performance
+
+- All 15 SEO automated tests passed.
+- Production build and TypeScript validation passed.
+- Spanish and English homepage layouts verified.
+- Direct booking navigation preserved.
+- Sitemap remains at 16 public URLs.
+- No new dependencies, database migrations or additional database queries.
+- No additional infrastructure subscriptions.
+
+### Limitations
+
+- Social platforms may temporarily retain previously cached previews.
+- Actual WhatsApp and Instagram previews require post-deployment verification.
+- The social sharing image uses an AI-assisted composition based on an original TEFF photograph.
+- Search ranking improvements require ongoing measurement.
+
 ## Future Enhancements
 
 These are potential improvements, not claims of implemented functionality:

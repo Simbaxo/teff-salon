@@ -14,7 +14,36 @@ export default function PublicHome({ language }: { language: "es" | "en" }) {
     name: "TEFF Beauty Salon",
     url: "https://teffbeauty.com/",
     logo: "https://teffbeauty.com/images/brand/teff-emblem.png",
+    image: "https://teffbeauty.com/images/brand/teff-nail-art.jpg",
     telephone: "+573505894026",
+    priceRange: "$$",
+    geo: {
+      "@type": "GeoCoordinates",
+      latitude: 6.212023,
+      longitude: -75.5703099,
+    },
+    hasMap: "https://maps.app.goo.gl/TnpxbKc6vdkWo2wo8?g_st=ic",
+    openingHoursSpecification: [
+      {
+        "@type": "OpeningHoursSpecification",
+        dayOfWeek: [
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+        ],
+        opens: "10:00",
+        closes: "18:30",
+      },
+      {
+        "@type": "OpeningHoursSpecification",
+        dayOfWeek: "Sunday",
+        opens: "11:00",
+        closes: "17:00",
+      },
+    ],
     description:
       language === "es"
         ? "Salón de belleza especializado en uñas, manicure, pedicure, pestañas, cejas y estética en El Poblado, Medellín."
