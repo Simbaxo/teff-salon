@@ -1277,6 +1277,37 @@ Review Rewards search indexing when the program officially launches.
 
 No new dependencies, database migrations or infrastructure subscriptions.
 
+## SEO Optimization — Service Landing Pages
+
+- Added six statically generated Spanish service landing pages.
+- Centralized service content in src/lib/seo/service-pages.ts.
+- Added unique titles, descriptions, canonical URLs and Open Graph metadata.
+- Reused existing WebP service images without runtime image transformations.
+- Connected existing homepage service names to the corresponding pages.
+- Preserved direct access to the existing booking flow.
+- Added related service links without introducing a service directory.
+- Generated the sitemap from the centralized service catalog.
+- Established a 100 KB maximum budget per service image.
+
+### Verification
+
+- Seven automated service SEO tests passed.
+- All six service pages were statically generated.
+- Local service routes returned HTTP 200 and cache hits.
+- Unknown service routes returned HTTP 404.
+- Canonical URLs and indexing directives verified.
+- Eight unique sitemap URLs verified.
+- Homepage-to-service-to-booking navigation verified.
+
+### Limitations
+
+- English service landing pages remain pending.
+- Service content should be reviewed when salon offerings change.
+- Actual search performance requires Google Search Console measurements.
+- No appointment submissions performed during SEO testing.
+
+No new dependencies, database queries, migrations or infrastructure subscriptions.
+
 ## Future Enhancements
 
 These are potential improvements, not claims of implemented functionality:
