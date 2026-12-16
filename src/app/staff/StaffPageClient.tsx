@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ReservationInfo, ReservationSearch } from "./ReservationInfo";
-import { countCustomerVisits, reservationMatcher } from "./reservation-tools";
+import { reservationMatcher } from "./reservation-tools";
 import { STAFF_SERVICE_CATEGORIES } from "@/lib/services/staff-category-style";
 import { getTeffToday, addTeffDays } from "@/lib/datetime";
 import type { QuickBookingCustomer } from "./QuickBookingCustomerPicker";
@@ -29,6 +29,7 @@ type Appointment = {
   bookingDetailsCount: number;
   hasDesignPhoto?: boolean;
   isRewardsMember?: boolean;
+  completedVisits?: number;
   employeeId: number;
   date: string;
   startTime: string;
@@ -118,12 +119,6 @@ export default function StaffPage({
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   // Active technicians available for appointment reassignment
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const {
-    reassigningAppointmentId,
-    reschedulingAppointmentId,
-    reassignEmployee,
-    rescheduleAppointment,
-  } = useAppointmentScheduling(loadAppointments);
   // Track whether the staff appointment data is still loading.
   const [isLoading, setIsLoading] = useState(true);
   // Show a useful message if appointment data cannot be loaded.
@@ -133,7 +128,27 @@ export default function StaffPage({
     [],
   );
   // Default the staff calendar to today's date in Medellin.
-  const [selectedDate, setSelectedDate] = useState(getTeffToday());
+  const [selectedDate, setSelectedDateState] = useState(getTeffToday);
+  const selectedDateRef = useRef(selectedDate);
+  const agendaRequestRef = useRef<AbortController | null>(null);
+
+  const setSelectedDate = useCallback(
+    (value: string | ((previous: string) => string)) => {
+      const next =
+        typeof value === "function" ? value(selectedDateRef.current) : value;
+
+      if (next === selectedDateRef.current) return;
+
+      selectedDateRef.current = next;
+      agendaRequestRef.current?.abort();
+
+      setAppointments([]);
+      setIsLoading(true);
+      setLoadError(false);
+      setSelectedDateState(next);
+    },
+    [],
+  );
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
@@ -392,15 +407,31 @@ export default function StaffPage({
   async function getStaffBookingConfirmation(
     bookingId: number,
   ): Promise<StaffBookingConfirmationDetails> {
-    const response = await fetch("/api/appointments", {
-      cache: "no-store",
-    });
+    const response = await fetch(
+      `/api/appointments?mode=confirmation&bookingId=${bookingId}`,
+      {
+        cache: "no-store",
+      },
+    );
 
     if (!response.ok) {
       throw new Error("No se pudieron consultar los detalles de la reserva.");
     }
 
-    const appointments = (await response.json()) as Appointment[];
+    const appointments: {
+      id: number;
+      bookingId: number | null;
+      date: string;
+      startTime: string;
+      customer: { name: string };
+      employee: { name: string };
+      appointmentServices: {
+        service: {
+          id: number;
+          nameEs: string;
+        };
+      }[];
+    }[] = await response.json();
 
     const bookingAppointments = appointments
       .filter((appointment) => appointment.bookingId === bookingId)
@@ -433,27 +464,59 @@ export default function StaffPage({
     };
   }
 
-  // Load The Appointments from the Staff API
-  async function loadAppointments() {
+  // Load only the selected agenda date.
+  const loadAppointments = useCallback(async () => {
+    agendaRequestRef.current?.abort();
+
+    const controller = new AbortController();
+    agendaRequestRef.current = controller;
+    const date = selectedDateRef.current;
+
     try {
       setIsLoading(true);
       setLoadError(false);
 
-      const response = await fetch("/api/appointments?mode=agenda");
+      const response = await fetch(
+        `/api/appointments?mode=agenda-day&date=${encodeURIComponent(date)}`,
+        {
+          cache: "no-store",
+          signal: controller.signal,
+        },
+      );
 
       if (!response.ok) {
         throw new Error("No se pudieron cargar las citas");
       }
 
-      const data = await response.json();
+      const data: Appointment[] = await response.json();
+
+      if (controller.signal.aborted || selectedDateRef.current !== date) {
+        return;
+      }
+
       setAppointments(data);
     } catch (error) {
-      console.error(error);
-      setLoadError(true);
+      if (!controller.signal.aborted) {
+        console.error(error);
+        setLoadError(true);
+      }
     } finally {
-      setIsLoading(false);
+      if (agendaRequestRef.current === controller) {
+        agendaRequestRef.current = null;
+
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
     }
-  }
+  }, []);
+
+  const {
+    reassigningAppointmentId,
+    reschedulingAppointmentId,
+    reassignEmployee,
+    rescheduleAppointment,
+  } = useAppointmentScheduling(loadAppointments);
 
   // Load active technicians for appointment reassignment
   async function loadEmployees() {
@@ -472,9 +535,16 @@ export default function StaffPage({
   }
 
   useEffect(() => {
-    loadAppointments();
-    loadEmployees();
+    void loadEmployees();
   }, []);
+
+  useEffect(() => {
+    void loadAppointments();
+
+    return () => {
+      agendaRequestRef.current?.abort();
+    };
+  }, [selectedDate, loadAppointments]);
 
   // Create the Filtered Appointments
   const appointmentsForDate = appointments.filter(
@@ -552,7 +622,13 @@ export default function StaffPage({
   ).sort(([, first], [, second]) => first.localeCompare(second, "es-CO"));
 
   const visitCounts = useMemo(
-    () => countCustomerVisits(appointments),
+    () =>
+      new Map(
+        appointments.map((appointment) => [
+          appointment.customer.id,
+          appointment.completedVisits ?? 0,
+        ]),
+      ),
     [appointments],
   );
   const matchesSearch = reservationMatcher(search);
@@ -723,13 +799,7 @@ export default function StaffPage({
         throw new Error("No se pudo actualizar la cita");
       }
 
-      setAppointments((current) =>
-        current.map((appointment) =>
-          appointment.id === appointmentId
-            ? { ...appointment, status }
-            : appointment,
-        ),
-      );
+      await loadAppointments();
     } catch (error) {
       console.error(error);
     }
