@@ -2,26 +2,53 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { ReservationInfo, ReservationSearch } from "./ReservationInfo";
 import { reservationMatcher } from "./reservation-tools";
 import { STAFF_SERVICE_CATEGORIES } from "@/lib/services/staff-category-style";
 import { getTeffToday, addTeffDays } from "@/lib/datetime";
 import type { QuickBookingCustomer } from "./QuickBookingCustomerPicker";
 import type { QuickBookingServiceSelection } from "./QuickBookingServices";
-import StaffBookingConfirmation, {
-  type StaffBookingConfirmationDetails,
-} from "./StaffBookingConfirmation";
+import type { StaffBookingConfirmationDetails } from "./StaffBookingConfirmation";
 import { getStatusLabel } from "./staff-formatters";
 import { CalendarOff, CalendarDays, History, UsersRound } from "lucide-react";
 import { getUniqueFinalizedSales } from "@/lib/appointments/get-unique-finalized-sales";
 import { classifyFinalizedSaleItems } from "@/lib/appointments/classify-finalized-sale-items";
 import InternalHeader from "@/components/InternalHeader";
 import ScheduleManager from "./ScheduleManager";
-import QuickBookingModal from "./QuickBookingModal";
 import FinalizedSalesSection from "./FinalizedSalesSection";
 import { ManagementToggle } from "./AppointmentManagementControls";
 import AppointmentCard, { AgendaServiceRow } from "./AppointmentCard";
 import { useAppointmentScheduling } from "./useAppointmentScheduling";
+
+const QuickBookingModal = dynamic(() => import("./QuickBookingModal"), {
+  loading: () => (
+    <div
+      role="status"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+    >
+      <div className="rounded-xl bg-white px-6 py-4 font-medium text-neutral-900 shadow-lg">
+        Cargando nueva cita…
+      </div>
+    </div>
+  ),
+});
+
+const StaffBookingConfirmation = dynamic(
+  () => import("./StaffBookingConfirmation"),
+  {
+    loading: () => (
+      <div
+        role="status"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+      >
+        <div className="rounded-xl bg-white px-6 py-4 font-medium text-neutral-900 shadow-lg">
+          Cargando confirmación…
+        </div>
+      </div>
+    ),
+  },
+);
 
 type Appointment = {
   id: number;

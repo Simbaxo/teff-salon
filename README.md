@@ -228,6 +228,51 @@ Limitations and deployment requirements:
 - No new dependencies, database migrations or infrastructure
   subscriptions are required.
 
+### Frontend Performance Optimization — December 15, 2026
+
+- Defer international phone validation until service selection is confirmed.
+- Preserve full international phone validation rules.
+- Lazy-load staff quick-booking and reservation confirmation components.
+- Lazy-load Rewards sign-in and booking reference photo components.
+- Load image compression and image generation libraries on demand.
+- Avoid repeated phone parsing and country list calculations.
+- Remove unused Geist and Geist Mono font downloads.
+- Preserve the existing Arial-based interface.
+- Explicitly configure the Turbopack project root.
+
+#### Measured production build improvements
+
+| Page             | Gzip estimate before | Gzip estimate after | Reduction |
+| ---------------- | -------------------: | ------------------: | --------: |
+| Public booking   |            212.4 KiB |           153.8 KiB |     27.6% |
+| Staff agenda     |            227.3 KiB |           166.9 KiB |     26.6% |
+| Inventory        |            168.9 KiB |           150.0 KiB |     11.2% |
+| Customer profile |            170.4 KiB |           151.6 KiB |     11.0% |
+
+- Public booking HTML-referenced JavaScript reduced by 23.3%.
+- Font preloads reduced from two to zero.
+- Turbopack project root warning resolved.
+
+#### Verification
+
+- 35 targeted automated tests passed.
+- TypeScript, production build and legal verification passed.
+- Local production build tested in Chrome.
+- Colombian and international phone validation verified.
+- Invalid numbers and explicit no-phone booking flow verified.
+- Staff quick-booking lazy loading verified.
+- Inventory and customer profiles verified.
+
+#### Limitations
+
+- Bundle measurements are local build estimates, not network timings.
+- Deferred libraries load when their features are needed.
+- Actual image uploads and confirmation image generation were not
+  exercised during the read-only browser smoke tests.
+- Authenticated Rewards enrollment remains disabled.
+- No new dependencies, database migrations or infrastructure
+  subscriptions are required.
+
 ### Upcoming Appointments
 
 Route: `/staff/upcoming`

@@ -1,25 +1,13 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { LanguageProvider } from "@/context/LanguageContext";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: {
     default: "TEFF Beauty Salon",
     template: "%s | TEFF Beauty Salon",
   },
-  description:
-    "Reserva y gestión de citas de TEFF Beauty Salon en Medellín.",
+  description: "Reserva y gestión de citas de TEFF Beauty Salon en Medellín.",
   applicationName: "TEFF Beauty Salon",
 
   manifest: "/manifest.webmanifest",
@@ -41,14 +29,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
-        <LanguageProvider>
-          {children}  
-        </LanguageProvider>
+        <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>
   );
