@@ -1234,6 +1234,49 @@ Remaining verification:
 
 No database schema changes or migrations required.
 
+## SEO Optimization — Technical Foundation
+
+- Added page-specific homepage and public booking metadata.
+- Configured canonical URLs using the official production domain.
+- Added Open Graph metadata for public pages.
+- Added static robots.txt and sitemap.xml.
+- Configured search indexing as opt-in for public marketing pages.
+- Added BeautySalon JSON-LD structured data.
+- Added visible business address and contact information.
+- Corrected default Spanish and bilingual content language attributes.
+- Improved location and service terminology on the homepage.
+
+### Indexing Policy
+
+The homepage and public booking page are indexable.
+
+Internal application pages, legal documents and unreleased Rewards
+pages inherit noindex directives. Authentication remains independent
+of search indexing controls.
+
+Before launching new public marketing pages, explicitly enable
+indexing, configure canonical URLs and update the sitemap.
+
+Review Rewards search indexing when the program officially launches.
+
+### Verification
+
+- TypeScript and production build passed.
+- Archived legal document fingerprints verified.
+- Local HTTP responses and indexing directives verified.
+- BeautySalon JSON-LD successfully parsed.
+- Robots.txt and sitemap.xml verified.
+- Unauthenticated Staff and Admin redirects verified.
+
+### Limitations
+
+- Google rankings and rich results are not guaranteed.
+- Google Search Console verification and sitemap submission remain pending.
+- Dedicated service pages and alternate English URLs remain pending.
+- No appointment submissions were performed during SEO verification.
+
+No new dependencies, database migrations or infrastructure subscriptions.
+
 ## Future Enhancements
 
 These are potential improvements, not claims of implemented functionality:

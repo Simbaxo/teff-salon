@@ -1013,7 +1013,7 @@ export default function BookPage() {
   }
 
   return (
-    <main className="min-h-screen bg-neutral-100 px-6 py-12">
+    <main lang={language} className="min-h-screen bg-neutral-100 px-6 py-12">
       {bookingSuccess && (
         <div className="mx-auto mt-4 max-w-2xl sm:mt-8">
           <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-8">

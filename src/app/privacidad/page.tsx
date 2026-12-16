@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-
 import OriginalPrivacyPolicyDocument from "@/lib/loyalty/legal-archive/privacy-original/Document";
 import PublishedPrivacyPolicyDocument from "@/lib/loyalty/legal-archive/privacy-v1.1-published/Document";
 import CampaignPrivacyPolicyDocument from "@/lib/loyalty/legal-archive/privacy-v1.2-published/Document";
@@ -12,7 +11,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Política de tratamiento de datos personales | TEFF Beauty Salon",
+  title: "Política de tratamiento de datos personales",
 };
 
 export default function PrivacyPolicyPage() {
