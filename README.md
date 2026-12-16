@@ -1393,6 +1393,72 @@ TEFF provides dedicated Spanish and English public URLs.
 - The social sharing image uses an AI-assisted composition based on an original TEFF photograph.
 - Search ranking improvements require ongoing measurement.
 
+## Marketing Analytics and Booking Attribution
+
+The owner-only Marketing dashboard is available at `/admin/marketing`.
+
+### Features
+
+- Online, internal and historical booking distribution.
+- Acquisition channels including Google Search, Google Maps,
+  Instagram, WhatsApp, QR codes and other referrals.
+- Current and previous period comparisons.
+- Reservations with completed services, attributed sales,
+  net revenue after refunds and average ticket.
+- Daily, weekly, monthly, yearly and custom date filters.
+- Medellín timezone reporting.
+
+### Privacy and Authorization
+
+- Attribution retains only the first identifiable channel during
+  the current application session.
+- No additional tracking cookies, browser storage, analytics
+  scripts or third-party tracking services.
+- Raw referral URLs and campaign parameters are not persisted.
+- A short bilingual disclosure appears before booking confirmation.
+- The privacy policy includes a versioned attribution supplement.
+- The API accepts attribution only with a valid acquisition
+  channel and the expected authorization version.
+- Missing or invalid attribution never prevents a reservation.
+- Historical reservations are not assigned retrospective
+  attribution or authorization.
+- Legal review is recommended before production activation.
+
+### Database and Performance
+
+- Nullable acquisition channel and authorization version fields.
+- Index on Booking.createdAt for reporting.
+- Attribution is saved in the existing booking transaction.
+- Marketing reports use one scoped analytics query.
+- No additional booking API requests, dependencies or
+  infrastructure subscriptions.
+
+### Reporting Limitations
+
+- Attribution is estimated from recognized campaign links
+  and browser referrals.
+- Untagged links or full page reloads may result in unknown attribution.
+- Revenue is associated with booking creation cohorts rather
+  than sales transaction dates.
+- Sales with ambiguous booking ownership are excluded.
+- Website visitor-to-booking conversion rates require a separate
+  visitor denominator.
+- Attribution does not establish whether a search visit was organic
+  or paid.
+- No historical customer acquisition channels are inferred.
+
+### Verification
+
+- 51 targeted automated tests passed.
+- TypeScript validation passed.
+- Local PostgreSQL migrations applied successfully.
+- Google Maps and Instagram attribution verified end-to-end.
+- Instagram authorization version verified in the database.
+- Spanish and English booking disclosures verified.
+- Existing legal document fingerprints preserved.
+- Desktop and mobile Marketing dashboard verified.
+- Local synthetic test reservations only.
+
 ## Future Enhancements
 
 These are potential improvements, not claims of implemented functionality:

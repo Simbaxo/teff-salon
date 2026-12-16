@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import BookingAttributionCapture from "@/components/BookingAttributionCapture";
 
 import type { ServicePage } from "@/lib/seo/service-pages";
 
@@ -27,6 +28,8 @@ export default function ServiceLandingPage({
       lang={language}
       className="flex min-h-dvh flex-col bg-[#FAF9F5] text-[#254F3B]"
     >
+      <BookingAttributionCapture />
+
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 py-6">
         <Link
           href={homeHref}

@@ -275,6 +275,13 @@ model Booking {
   // Null for bookings created before source tracking.
   source BookingSource?
 
+  // Marketing attribution for online reservations.
+  // Null for historical or unattributed bookings.
+  acquisitionChannel BookingAcquisitionChannel?
+
+  // Attribution authorization version accepted at booking.
+  acquisitionConsentVersion String?
+
   designPhotoPath String? @unique
 
   // Appointment WhatsApp opt-in applies only to this reservation and number.
@@ -293,6 +300,8 @@ model Booking {
   appointments Appointment[]
 
   readReceipts BookingReadReceipt[]
+
+  @@index([createdAt])
 }
 
 model BookingReadReceipt {
@@ -819,6 +828,18 @@ enum EmployeeCompensationType {
 enum BookingSource {
   WEB
   INTERNAL
+}
+
+enum BookingAcquisitionChannel {
+  GOOGLE_SEARCH
+  GOOGLE_MAPS
+  INSTAGRAM
+  WHATSAPP
+  QR_CODE
+  OTHER_SEARCH
+  OTHER_SOCIAL
+  OTHER_REFERRAL
+  DIRECT_OR_UNKNOWN
 }
 
 enum CashMovementType {

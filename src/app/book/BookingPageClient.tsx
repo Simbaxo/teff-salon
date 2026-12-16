@@ -1,9 +1,12 @@
 "use client";
-
+import { BOOKING_ATTRIBUTION_CONSENT_VERSION } from "@/lib/booking/acquisition-channel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import { useLanguage } from "@/context/LanguageContext";
+import BookingAttributionCapture, {
+  getBookingAcquisitionChannel,
+} from "@/components/BookingAttributionCapture";
 import { supportsBookingDesignPhoto } from "@/lib/booking/design-photo";
 import { getBookingConfirmationStatus } from "@/lib/booking/confirmation-status";
 import {
@@ -863,6 +866,8 @@ export default function BookPage() {
       }
 
       const bookingPayload = {
+        acquisitionChannel: getBookingAcquisitionChannel(),
+        acquisitionConsentVersion: BOOKING_ATTRIBUTION_CONSENT_VERSION,
         customerName,
         customerPhone: fullCustomerPhone,
         whatsappConsent:
@@ -1014,6 +1019,8 @@ export default function BookPage() {
 
   return (
     <main lang={language} className="min-h-screen bg-neutral-100 px-6 py-12">
+      <BookingAttributionCapture />
+
       {bookingSuccess && (
         <div className="mx-auto mt-4 max-w-2xl sm:mt-8">
           <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-8">
@@ -2955,6 +2962,23 @@ export default function BookPage() {
                   </p>
                 </div>
               )}
+
+              <p className="mx-5 mb-4 text-xs leading-relaxed text-neutral-500 sm:mx-6">
+                {language === "es"
+                  ? "Al confirmar, autorizas el uso del origen de tu reserva para fines estadísticos. "
+                  : "By confirming, you authorize the use of your booking source for analytics. "}
+                <a
+                  href="/privacidad#origen-reserva"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2 hover:text-neutral-800"
+                >
+                  {language === "es"
+                    ? "política de privacidad"
+                    : "privacy policy"}
+                </a>
+                .
+              </p>
 
               {/* Add Edit and Confirm Buttons */}
               <div className="mx-5 mb-5 flex flex-col gap-3 sm:mx-6 sm:flex-row">
