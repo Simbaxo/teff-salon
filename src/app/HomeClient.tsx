@@ -147,7 +147,25 @@ export default function HomeClient({ rewardsEnabled }: Props) {
           {/* Services */}
           <p className="mt-6 text-xs sm:mt-9 leading-relaxed tracking-wide text-[#74776F]">
             {isSpanish
-              ? "Manicure · Pedicure · Uñas acrílicas · Pestañas · Cejas · Estética"
+              ? [
+                  { name: "Manicure", slug: "manicure" },
+                  { name: "Pedicure", slug: "pedicure" },
+                  { name: "Uñas acrílicas", slug: "unas-acrilicas" },
+                  { name: "Pestañas", slug: "pestanas" },
+                  { name: "Cejas", slug: "cejas" },
+                  { name: "Estética", slug: "estetica" },
+                ].map((service, index) => (
+                  <span key={service.slug}>
+                    {index > 0 && " · "}
+                    <Link
+                      href={`/servicios/${service.slug}`}
+                      prefetch={false}
+                      className="underline-offset-4 transition-colors hover:text-[#254F3B] hover:underline focus-visible:underline"
+                    >
+                      {service.name}
+                    </Link>
+                  </span>
+                ))
               : "Manicure · Pedicure · Acrylic nails · Lashes · Brows · Aesthetics"}
           </p>
 
