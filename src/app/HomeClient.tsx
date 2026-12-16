@@ -14,7 +14,10 @@ export default function HomeClient({ rewardsEnabled }: Props) {
   const isSpanish = language === "es";
 
   return (
-    <main className="flex min-h-dvh flex-col bg-[#FAF9F5] text-[#254F3B]">
+    <main
+      lang={language}
+      className="flex min-h-dvh flex-col bg-[#FAF9F5] text-[#254F3B]"
+    >
       {/* Top navigation */}
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-5 py-4 sm:px-10 sm:py-6">
         <p className="text-[10px] font-medium tracking-[0.18em] sm:text-xs">
@@ -83,8 +86,8 @@ export default function HomeClient({ rewardsEnabled }: Props) {
 
             <p className="mt-3 text-sm leading-relaxed sm:mt-5 text-[#74776F]">
               {isSpanish
-                ? "Tu destino de belleza en El Poblado."
-                : "Your beauty destination in El Poblado."}
+                ? "Tu salón de belleza en El Poblado, Medellín."
+                : "Your beauty salon in El Poblado, Medellín."}
             </p>
           </div>
 
@@ -144,8 +147,8 @@ export default function HomeClient({ rewardsEnabled }: Props) {
           {/* Services */}
           <p className="mt-6 text-xs sm:mt-9 leading-relaxed tracking-wide text-[#74776F]">
             {isSpanish
-              ? "Uñas · Pestañas · Cejas · Estética"
-              : "Nails · Lashes · Brows · Aesthetics"}
+              ? "Manicure · Pedicure · Uñas acrílicas · Pestañas · Cejas · Estética"
+              : "Manicure · Pedicure · Acrylic nails · Lashes · Brows · Aesthetics"}
           </p>
 
           {/* Social and contact links */}
@@ -229,8 +232,22 @@ export default function HomeClient({ rewardsEnabled }: Props) {
       {/* Signature footer */}
       <footer className="bg-[#254F3B] px-6 py-5 text-center">
         <p className="text-[10px] font-medium tracking-[0.3em] text-[#E8D3A0]">
-          {isSpanish ? "LA EXCLUSIVIDAD ESTÁ EN LOS DETALLES" : "LUXURY IS IN THE DETAILS"}
+          {isSpanish
+            ? "LA EXCLUSIVIDAD ESTÁ EN LOS DETALLES"
+            : "LUXURY IS IN THE DETAILS"}
         </p>
+
+        <div className="mt-3 space-y-1 text-xs text-white/80">
+          <p>Cra. 43A #11-73 · El Poblado, Medellín</p>
+          <a
+            href="https://wa.me/573505894026"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block transition-colors hover:text-white"
+          >
+            +57 350 589 4026
+          </a>
+        </div>
 
         <Link
           href="/privacidad"
