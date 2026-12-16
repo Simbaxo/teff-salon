@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import imageCompression from "browser-image-compression";
 
 type ServicePhotoPanelProps = {
   appointmentId: number;
@@ -45,6 +44,9 @@ export default function ServicePhotoPanel({
     setMessage("Preparando foto…");
 
     try {
+      const { default: imageCompression } =
+        await import("browser-image-compression");
+
       const compressed = await imageCompression(original, {
         maxSizeMB: 1.5,
         maxWidthOrHeight: 1600,

@@ -43,16 +43,25 @@ export default function InternationalPhoneInput({
     [language],
   );
 
-  const countries = PHONE_COUNTRIES.map((item) => ({
-    ...item,
-    displayName: countryNames.of(item.country) ?? item.name,
-  }));
+  const countries = useMemo(
+    () =>
+      countryPickerOpen
+        ? PHONE_COUNTRIES.map((item) => ({
+            ...item,
+            displayName: countryNames.of(item.country) ?? item.name,
+          }))
+        : [],
+    [countryNames, countryPickerOpen],
+  );
 
   const selectedCountryName = countryNames.of(country) ?? country;
 
   const callingCode = `+${getCountryCallingCode(country)}`;
 
-  const parsed = parseInternationalPhone(value, country);
+  const parsed = useMemo(
+    () => parseInternationalPhone(value, country),
+    [value, country],
+  );
 
   const normalizedSearch = search
     .normalize("NFD")
@@ -60,12 +69,18 @@ export default function InternationalPhoneInput({
     .toLowerCase()
     .trim();
 
-  const filteredCountries = countries.filter((item) =>
-    `${item.displayName} ${item.country} ${item.callingCode}`
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .includes(normalizedSearch),
+  const filteredCountries = useMemo(
+    () =>
+      normalizedSearch
+        ? countries.filter((item) =>
+            `${item.displayName} ${item.country} ${item.callingCode}`
+              .normalize("NFD")
+              .replace(/[\u0300-\u036f]/g, "")
+              .toLowerCase()
+              .includes(normalizedSearch),
+          )
+        : countries,
+    [countries, normalizedSearch],
   );
 
   function updatePhone(next: string) {

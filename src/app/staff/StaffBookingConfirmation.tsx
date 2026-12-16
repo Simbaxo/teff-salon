@@ -11,7 +11,6 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toBlob } from "html-to-image";
 
 export type StaffBookingConfirmationDetails = {
   bookingId: number;
@@ -90,7 +89,10 @@ export default function StaffBookingConfirmation({
           throw new Error("Confirmation card unavailable");
         }
 
-        await document.fonts.ready;
+        const [{ toBlob }] = await Promise.all([
+          import("html-to-image"),
+          document.fonts.ready,
+        ]);
 
         if (cancelled) return;
 

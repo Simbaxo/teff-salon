@@ -2,27 +2,55 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { useLanguage } from "@/context/LanguageContext";
 import { supportsBookingDesignPhoto } from "@/lib/booking/design-photo";
-import BookingDesignPhoto from "./BookingDesignPhoto";
 import { getBookingConfirmationStatus } from "@/lib/booking/confirmation-status";
 import {
   getTeffCurrentMinutes,
   getTeffDayOfWeek,
   getTeffToday,
 } from "@/lib/datetime";
-import InternationalPhoneInput from "@/components/InternationalPhoneInput";
-import RewardsAuthForm from "../rewards/RewardsAuthForm";
-import {
-  DEFAULT_PHONE_COUNTRY,
-  parseInternationalPhone,
-  normalizeInternationalPhone,
-} from "@/lib/international-phone";
 import type { CountryCode } from "libphonenumber-js";
 import {
   checkSlotAvailability,
   type BookingBusyInterval,
 } from "@/lib/booking/check-slot-availability";
+
+type BookingPhoneSupport = {
+  Input: typeof import("@/components/InternationalPhoneInput").default;
+  parse: typeof import("@/lib/international-phone").parseInternationalPhone;
+};
+
+async function loadBookingPhoneSupport(): Promise<BookingPhoneSupport> {
+  const [input, phone] = await Promise.all([
+    import("@/components/InternationalPhoneInput"),
+    import("@/lib/international-phone"),
+  ]);
+
+  return {
+    Input: input.default,
+    parse: phone.parseInternationalPhone,
+  };
+}
+
+function BookingSectionLoading() {
+  const { language } = useLanguage();
+
+  return (
+    <p role="status" className="py-4 text-sm text-neutral-500">
+      {language === "es" ? "Cargando…" : "Loading…"}
+    </p>
+  );
+}
+
+const BookingDesignPhoto = dynamic(() => import("./BookingDesignPhoto"), {
+  loading: BookingSectionLoading,
+});
+
+const RewardsAuthForm = dynamic(() => import("../rewards/RewardsAuthForm"), {
+  loading: BookingSectionLoading,
+});
 
 // Temporary service photos, mapped by database service ID.
 // Replace these files with real TEFF photography as it becomes available.
@@ -195,9 +223,14 @@ export default function BookPage() {
   const [selectedTime, setSelectedTime] = useState("");
   const [customerName, setCustomerName] = useState("");
   // Colombia is the default because TEFF is located in Medellin
-  const [phoneCountry, setPhoneCountry] = useState<CountryCode>(
-    DEFAULT_PHONE_COUNTRY,
+  const [phoneCountry, setPhoneCountry] = useState<CountryCode>("CO");
+
+  const [phoneSupport, setPhoneSupport] = useState<BookingPhoneSupport | null>(
+    null,
   );
+
+  const [phoneSupportError, setPhoneSupportError] = useState(false);
+  const [phoneSupportRetry, setPhoneSupportRetry] = useState(0);
   const [customerPhone, setCustomerPhone] = useState("");
   const [noPhone, setNoPhone] = useState(false);
   const [rewardsMember, setRewardsMember] =
@@ -314,6 +347,11 @@ export default function BookPage() {
             : current || member.email || "",
         );
 
+        const { parseInternationalPhone } =
+          await import("@/lib/international-phone");
+
+        if (signal?.aborted) return false;
+
         const phone = parseInternationalPhone(member.phone);
 
         if (
@@ -342,6 +380,30 @@ export default function BookPage() {
     void refreshRewardsBookingProfile(controller.signal);
     return () => controller.abort();
   }, [refreshRewardsBookingProfile]);
+
+  // Load phone validation while the customer configures their reservation.
+  useEffect(() => {
+    if (!servicesConfirmed || phoneSupport) return;
+
+    let cancelled = false;
+
+    loadBookingPhoneSupport()
+      .then((support) => {
+        if (cancelled) return;
+
+        setPhoneSupport(support);
+        setPhoneSupportError(false);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPhoneSupportError(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [servicesConfirmed, phoneSupport, phoneSupportRetry]);
 
   // Load the entire booking catalog in one API request.
   useEffect(() => {
@@ -688,15 +750,14 @@ export default function BookPage() {
   const hasSelectedAvailableTime = availableTimeSlots.includes(selectedTime);
 
   // Validate and format the customer's international phone number.
-  const parsedCustomerPhone = parseInternationalPhone(
-    customerPhone,
-    phoneCountry,
-  );
+  const PhoneInput = phoneSupport?.Input;
 
-  const normalizedCustomerPhone = normalizeInternationalPhone(
-    customerPhone,
-    phoneCountry,
-  );
+  const parsedCustomerPhone =
+    phoneSupport?.parse(customerPhone, phoneCountry) ?? null;
+
+  const normalizedCustomerPhone = parsedCustomerPhone?.isValid
+    ? parsedCustomerPhone.internationalNumber
+    : null;
 
   const bookingRewardsMember =
     !noPhone && rewardsMember?.phone === normalizedCustomerPhone
@@ -2394,28 +2455,50 @@ export default function BookPage() {
                           : "Phone / WhatsApp"}
                       </label>
 
-                      <InternationalPhoneInput
-                        id="booking-customer-phone"
-                        value={customerPhone}
-                        country={phoneCountry}
-                        language={language}
-                        disabled={isSubmitting}
-                        onCountryChange={(country) => {
-                          bookingPhoneEditedRef.current = true;
-                          setPhoneCountry(country);
-                          setWhatsappConsent(false);
-                          setAppointmentWhatsappConsent(false);
-                        }}
-                        onChange={(value) => {
-                          bookingPhoneEditedRef.current = true;
-                          setCustomerPhone(value);
-                          setWhatsappConsent(false);
-                          setAppointmentWhatsappConsent(false);
-                          setNoPhone(false);
-                          setShowSkipPhoneConfirmation(false);
-                          setBookingError("");
-                        }}
-                      />
+                      {PhoneInput ? (
+                        <PhoneInput
+                          id="booking-customer-phone"
+                          value={customerPhone}
+                          country={phoneCountry}
+                          language={language}
+                          disabled={isSubmitting}
+                          onCountryChange={(country) => {
+                            bookingPhoneEditedRef.current = true;
+                            setPhoneCountry(country);
+                            setWhatsappConsent(false);
+                            setAppointmentWhatsappConsent(false);
+                          }}
+                          onChange={(value) => {
+                            bookingPhoneEditedRef.current = true;
+                            setCustomerPhone(value);
+                            setWhatsappConsent(false);
+                            setAppointmentWhatsappConsent(false);
+                            setNoPhone(false);
+                            setShowSkipPhoneConfirmation(false);
+                            setBookingError("");
+                          }}
+                        />
+                      ) : phoneSupportError ? (
+                        <div role="alert" className="space-y-2">
+                          <p className="text-sm text-red-700">
+                            {language === "es"
+                              ? "No pudimos cargar la validación del teléfono."
+                              : "We couldn't load phone validation."}
+                          </p>
+                          <button
+                            type="button"
+                            className="text-sm font-semibold text-[#1F5A43] underline"
+                            onClick={() => {
+                              setPhoneSupportError(false);
+                              setPhoneSupportRetry((current) => current + 1);
+                            }}
+                          >
+                            {language === "es" ? "Reintentar" : "Try again"}
+                          </button>
+                        </div>
+                      ) : (
+                        <BookingSectionLoading />
+                      )}
                     </div>
 
                     <input
@@ -2472,6 +2555,8 @@ export default function BookPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (!phoneSupport) return;
+
                     if (!customerPhone.trim()) {
                       setShowSkipPhoneConfirmation(true);
                       return;
@@ -2487,6 +2572,7 @@ export default function BookPage() {
                     setIsReviewing(true);
                   }}
                   disabled={
+                    !phoneSupport ||
                     isProcessingPhoto ||
                     photoRequiresPhone ||
                     !customerName.trim() ||
@@ -2494,6 +2580,7 @@ export default function BookPage() {
                       normalizedCustomerPhone === null)
                   }
                   className={`mt-6 flex w-full items-center justify-center gap-3 rounded-xl px-6 py-4 font-semibold transition-colors ${
+                    phoneSupport &&
                     !isProcessingPhoto &&
                     !photoRequiresPhone &&
                     customerName.trim() &&
