@@ -1308,6 +1308,52 @@ No new dependencies, database migrations or infrastructure subscriptions.
 
 No new dependencies, database queries, migrations or infrastructure subscriptions.
 
+## SEO Optimization — Bilingual Public Pages
+
+TEFF provides dedicated Spanish and English public URLs.
+
+### Public routes
+
+- Spanish homepage: `/`
+- English homepage: `/en`
+- Spanish booking: `/book`
+- English booking: `/en/book`
+- Spanish services: `/servicios/[slug]`
+- English services: `/en/services/[slug]`
+
+### Architecture
+
+- Both homepages share the same presentation component.
+- Both booking routes share the original booking implementation.
+- All twelve service landing pages share one server component.
+- Service landing pages are statically generated.
+- Existing lightweight WebP images are reused.
+- Public URLs determine the displayed language.
+- Language preferences remain available to shared legal and Rewards pages.
+- No automatic language redirects are applied.
+- Canonical URLs and reciprocal hreflang metadata identify translations.
+- Spanish is the default language.
+- The sitemap automatically includes all sixteen public URLs.
+- Internal and unreleased pages remain excluded from indexing.
+
+### Verification
+
+- Fifteen automated SEO tests passed.
+- All sixteen public URLs and reciprocal language metadata verified.
+- All twelve service layouts verified at 390 x 844 pixels.
+- English booking verified through final appointment review.
+- Original booking implementation preserved.
+- TypeScript, production build and archived legal verification passed.
+- No reservations submitted during testing.
+
+### Limitations and maintenance
+
+- The shared root document defaults to Spanish before hydration.
+- English server-rendered main content uses the English language attribute.
+- Each service translation must have a matching Spanish service.
+- Search visibility and rankings require post-deployment measurement.
+- No new dependencies, database migrations or infrastructure subscriptions.
+
 ## Future Enhancements
 
 These are potential improvements, not claims of implemented functionality:
