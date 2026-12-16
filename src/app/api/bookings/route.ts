@@ -11,6 +11,7 @@ import {
 } from "@/lib/booking/design-photo";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { resolveBookingAttribution } from "@/lib/booking/acquisition-channel";
 import { sendPushNotification } from "@/lib/push";
 import { normalizeInternationalPhone } from "@/lib/international-phone";
 import { checkSlotAvailability } from "@/lib/booking/check-slot-availability";
@@ -133,6 +134,12 @@ export async function POST(request: Request) {
       serviceIds,
       addonAssignments,
     } = body;
+
+    // Missing or invalid attribution must not block a reservation.
+    const bookingAttribution = resolveBookingAttribution(
+      body.acquisitionChannel,
+      body.acquisitionConsentVersion,
+    );
 
     type ServiceAssignmentInput = {
       serviceId: number;
@@ -716,6 +723,7 @@ export async function POST(request: Request) {
                 notes: normalizedCustomerNotes || null,
                 designPhotoPath: uploadedPhotoPath,
                 source: "WEB",
+                ...bookingAttribution,
                 whatsappConsentAt,
                 whatsappConsentPhone: whatsappConsentAt
                   ? normalizedCustomerPhone

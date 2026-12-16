@@ -73,6 +73,15 @@ export default function AdminNav({ userRole }: AdminNavProps) {
           pathname={pathname}
         />
       )}
+      {/* Marketing analytics is OWNER-only. */}
+      {userRole === "OWNER" && (
+        <AdminLink
+          href="/admin/marketing"
+          label="Marketing"
+          pathname={pathname}
+        />
+      )}
+
       {/* Rewards administration is OWNER-only. */}
       {userRole === "OWNER" && (
         <AdminLink href="/admin/rewards" label="Rewards" pathname={pathname} />

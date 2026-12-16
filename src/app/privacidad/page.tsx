@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import OriginalPrivacyPolicyDocument from "@/lib/loyalty/legal-archive/privacy-original/Document";
 import PublishedPrivacyPolicyDocument from "@/lib/loyalty/legal-archive/privacy-v1.1-published/Document";
+import BookingAttributionNotice from "./BookingAttributionNotice";
 import CampaignPrivacyPolicyDocument from "@/lib/loyalty/legal-archive/privacy-v1.2-published/Document";
 import {
   isLoyaltyLegalDocumentEffective,
@@ -15,13 +16,16 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPolicyPage() {
-  if (isRewardsCampaignLegalCopyEffective()) {
-    return <CampaignPrivacyPolicyDocument />;
-  }
+  const Document = isRewardsCampaignLegalCopyEffective()
+    ? CampaignPrivacyPolicyDocument
+    : isLoyaltyLegalDocumentEffective(REWARDS_LEGAL_DOCUMENTS.privacy)
+      ? PublishedPrivacyPolicyDocument
+      : OriginalPrivacyPolicyDocument;
 
-  if (isLoyaltyLegalDocumentEffective(REWARDS_LEGAL_DOCUMENTS.privacy)) {
-    return <PublishedPrivacyPolicyDocument />;
-  }
-
-  return <OriginalPrivacyPolicyDocument />;
+  return (
+    <>
+      <Document />
+      <BookingAttributionNotice />
+    </>
+  );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useLanguage } from "@/context/LanguageContext";
+import BookingAttributionCapture from "@/components/BookingAttributionCapture";
 
 type Props = {
   rewardsEnabled: boolean;
@@ -18,6 +19,8 @@ export default function HomeClient({ rewardsEnabled }: Props) {
       lang={language}
       className="flex min-h-dvh flex-col bg-[#FAF9F5] text-[#254F3B]"
     >
+      <BookingAttributionCapture />
+
       {/* Top navigation */}
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-5 py-4 sm:px-10 sm:py-6">
         <p className="text-[10px] font-medium tracking-[0.18em] sm:text-xs">
