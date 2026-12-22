@@ -6,6 +6,11 @@ import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 
 import type { PublicRewardsProgram } from "@/lib/loyalty/public-program-config";
+import {
+  classifyRewardsEnrollmentSource,
+  REWARDS_ATTRIBUTION_CONSENT_VERSION,
+  type RewardsEnrollmentSource,
+} from "@/lib/loyalty/enrollment-attribution";
 
 type Props =
   | {
@@ -31,6 +36,7 @@ type Challenge = {
   challengeId: string;
   phone: string;
   expiresAt: string;
+  enrollmentSource?: RewardsEnrollmentSource;
 };
 
 type AuthResult = {
@@ -165,6 +171,7 @@ export default function RewardsAuthForm({
   const [acceptedPrivacyPolicy, setAcceptedPrivacyPolicy] = useState(false);
 
   const [whatsappConsent, setWhatsappConsent] = useState(false);
+  const [attributionConsent, setAttributionConsent] = useState(false);
 
   const [challenge, setChallenge] = useState<Challenge | null>(null);
 
@@ -251,6 +258,16 @@ export default function RewardsAuthForm({
     setError("");
 
     try {
+      const enrollmentSource =
+        mode === "enroll" && attributionConsent
+          ? classifyRewardsEnrollmentSource({
+              search: window.location.search,
+              referrer: document.referrer,
+              origin: window.location.origin,
+              hasReferralLink: Boolean(referralCode),
+            })
+          : undefined;
+
       const result = await sendRequest({
         action: "REQUEST_CODE",
         phone: submittedPhone,
@@ -269,6 +286,7 @@ export default function RewardsAuthForm({
         challengeId: result.challengeId,
         phone: submittedPhone,
         expiresAt: result.expiresAt,
+        enrollmentSource,
       });
 
       setCode("");
@@ -318,6 +336,11 @@ export default function RewardsAuthForm({
               termsVersion,
               privacyPolicyVersion,
               referralCode,
+              enrollmentSource: attributionConsent ? challenge.enrollmentSource : undefined,
+              enrollmentSourceConsentVersion:
+                attributionConsent && challenge.enrollmentSource
+                  ? REWARDS_ATTRIBUTION_CONSENT_VERSION
+                  : undefined,
             }
           : {}),
       });
@@ -622,6 +645,22 @@ export default function RewardsAuthForm({
                         "privacy policy (Spanish).",
                       )}
                     </Link>
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-3 text-xs leading-relaxed text-neutral-600">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#254F3B]"
+                    checked={attributionConsent}
+                    onChange={(event) => setAttributionConsent(event.target.checked)}
+                    disabled={loading}
+                  />
+                  <span>
+                    {t(
+                      "Autorizo a Allure Beauty Group S.A.S. (TEFF) a registrar únicamente la categoría de origen de mi inscripción (por ejemplo, recepción, Instagram o tarjeta) para medir sus canales. Es opcional y no afecta mi membresía.",
+                      "I authorize Allure Beauty Group S.A.S. (TEFF) to record only my enrollment source category (for example, reception, Instagram or card) to measure its channels. This is optional and does not affect my membership.",
+                    )}
                   </span>
                 </label>
 

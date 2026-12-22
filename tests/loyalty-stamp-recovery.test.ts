@@ -1514,6 +1514,9 @@ function createRecoveryMember(
 
     enrolledAt,
 
+    enrollmentSource: null,
+    enrollmentSourceConsentVersion: null,
+    enrollmentSourceConsentAt: null,
     lastQualifyingVisitAt: now,
 
     termsAcceptedAt: enrolledAt,

@@ -5,6 +5,7 @@ import type { LoyaltyRewardType, Prisma } from "@/generated/prisma/client";
 import { addTeffDays, getTeffDayOfWeek, getTeffDayStart } from "@/lib/datetime";
 
 import type { RewardsReportingRange } from "./owner-reporting-period";
+import { REWARDS_ENROLLMENT_SOURCE_LABELS, type RewardsEnrollmentSource } from "./enrollment-attribution";
 
 type GrowthBucket = {
   label: string;
@@ -39,6 +40,11 @@ export type OwnerRewardsAnalytics = {
     total: number;
   };
 
+  enrollmentSources: {
+    source: RewardsEnrollmentSource | null;
+    label: string;
+    count: number;
+  }[];
   participation: {
     enrolledMembers: number;
     participatingMembers: number;
@@ -236,6 +242,25 @@ export async function loadOwnerRewardsAnalytics(
     }
   }
 
+  // Use the same enrollment date range as the growth chart.
+  // A null category represents a legacy record or no attribution authorization.
+  const sourceRows = await tx.loyaltyMember.groupBy({
+    by: ["enrollmentSource"],
+    where: {
+      enrolledAt: { gte: range.start, lt: range.endExclusive, lte: now },
+    },
+    _count: { _all: true },
+  });
+  const enrollmentSources = sourceRows
+    .map((row) => ({
+      source: row.enrollmentSource,
+      label: row.enrollmentSource === null
+        ? "Sin atribución"
+        : REWARDS_ENROLLMENT_SOURCE_LABELS[row.enrollmentSource],
+      count: row._count._all,
+    }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "es"));
+
   // Members enrolled by the reporting cutoff.
   //
   // Historical imported purchases before enrollment
@@ -391,6 +416,7 @@ export async function loadOwnerRewardsAnalytics(
       total: buckets.reduce((sum, bucket) => sum + bucket.count, 0),
     },
 
+    enrollmentSources,
     participation: {
       enrolledMembers,
       participatingMembers,

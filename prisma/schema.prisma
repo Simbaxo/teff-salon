@@ -1433,6 +1433,24 @@ model LoyaltyProgram {
 }
 
 // Connects an existing TEFF customer to the loyalty program.
+enum LoyaltyEnrollmentSource {
+  RECEPTION
+  PHYSICAL_CARD
+  QR_CODE
+  INSTAGRAM
+  WHATSAPP
+  WEBSITE
+  HOTEL
+  AIRBNB
+  REFERRAL
+  GOOGLE_SEARCH
+  GOOGLE_MAPS
+  OTHER_SEARCH
+  OTHER_SOCIAL
+  OTHER_REFERRAL
+  DIRECT_OR_UNKNOWN
+}
+
 model LoyaltyMember {
   id         Int                 @id @default(autoincrement())
   customerId Int                 @unique
@@ -1445,6 +1463,11 @@ model LoyaltyMember {
   // Registration and qualifying visit activity.
   enrolledAt            DateTime  @default(now())
   lastQualifyingVisitAt DateTime?
+
+  // Optional enrollment attribution; never stores raw URLs or referrers.
+  enrollmentSource               LoyaltyEnrollmentSource?
+  enrollmentSourceConsentVersion String?
+  enrollmentSourceConsentAt      DateTime?
 
   // Record acceptance of program terms and privacy policies.
   termsAcceptedAt         DateTime?

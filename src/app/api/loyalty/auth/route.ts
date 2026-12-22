@@ -320,6 +320,8 @@ export async function POST(request: Request) {
               referralCode: isValidLoyaltyReferralCode(body.referralCode)
                 ? body.referralCode
                 : undefined,
+              enrollmentSource: body.enrollmentSource,
+              enrollmentSourceConsentVersion: body.enrollmentSourceConsentVersion,
               ...versions,
               now,
             }),

@@ -66,6 +66,9 @@ function createMember(changes: Partial<LoyaltyMember> = {}): LoyaltyMember {
 
     enrolledAt,
 
+    enrollmentSource: null,
+    enrollmentSourceConsentVersion: null,
+    enrollmentSourceConsentAt: null,
     lastQualifyingVisitAt: latestVisitAt,
 
     termsAcceptedAt: enrolledAt,
