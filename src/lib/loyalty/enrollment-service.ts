@@ -8,6 +8,7 @@ import { loadLoyaltyProgram } from "./program-repository";
 import { loadLoyaltyCustomerPurchaseHistory } from "./customer-purchase-history";
 import { issueLoyaltyWelcomeReward } from "./welcome-issuance";
 import { recordLoyaltyReferral } from "./referral-repository";
+import { resolveRewardsEnrollmentAttribution } from "./enrollment-attribution";
 import { appendLoyaltyAudit, type LoyaltyAuditInput } from "./audit-repository";
 import { verifyLoyaltyVerification } from "./verification-service";
 import { createLoyaltyNotifications } from "./notification-repository";
@@ -32,6 +33,8 @@ export type LoyaltyEnrollmentInput = {
   acceptedPrivacyPolicy: boolean;
   whatsappConsent: boolean;
   referralCode?: string;
+  enrollmentSource?: unknown;
+  enrollmentSourceConsentVersion?: unknown;
 
   // These versions must originate from trusted
   // server-side policy configuration.
@@ -262,6 +265,11 @@ export async function enrollLoyaltyCustomer(
       phoneVerifiedAt: now,
 
       enrolledAt: now,
+      ...resolveRewardsEnrollmentAttribution(
+        input.enrollmentSource,
+        input.enrollmentSourceConsentVersion,
+        now,
+      ),
 
       termsAcceptedAt: now,
       termsVersion,

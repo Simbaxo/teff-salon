@@ -66,8 +66,9 @@ function RewardProgress({
 }
 
 export default function RewardsAnalytics({ analytics }: Props) {
-  const { growth, participation, utilization } = analytics;
+  const { growth, enrollmentSources, participation, utilization } = analytics;
 
+  const enrollmentTotal = enrollmentSources.reduce((sum, row) => sum + row.count, 0);
   const maximum = Math.max(1, ...growth.buckets.map((bucket) => bucket.count));
 
   const chartWidth = Math.max(280, growth.buckets.length * 55);
@@ -148,6 +149,43 @@ export default function RewardsAnalytics({ analytics }: Props) {
             {formatNumber(growth.total)}
           </span>
         </div>
+      </section>
+
+      {/* Enrollment attribution */}
+      <section className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-[#254F3B]">
+          Origen de inscripciones
+        </h2>
+        <p className="mt-2 text-sm text-neutral-500">
+          Nuevos miembros por canal durante el período seleccionado.
+        </p>
+        {enrollmentSources.length === 0 ? (
+          <p className="mt-5 rounded-xl bg-neutral-50 p-4 text-sm text-neutral-500">
+            Sin inscripciones durante este período.
+          </p>
+        ) : (
+          <div className="mt-5 space-y-4">
+            {enrollmentSources.map((row) => {
+              const percent = enrollmentTotal
+                ? Math.round((row.count / enrollmentTotal) * 100)
+                : 0;
+              return (
+                <div key={row.source ?? "unattributed"} className="space-y-2">
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span>{row.label}</span>
+                    <span className="font-semibold tabular-nums">{formatNumber(row.count)} · {percent}%</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-neutral-100" aria-hidden="true">
+                    <div className="h-full rounded-full bg-[#254F3B]" style={{ width: `${Math.min(percent, 100)}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <p className="mt-4 text-xs text-neutral-500">
+          Sin atribución incluye inscripciones previas y clientes que no autorizaron esta medición.
+        </p>
       </section>
 
       {/* Participation and repeat purchases */}

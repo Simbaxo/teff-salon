@@ -46,6 +46,9 @@ function createMember(): LoyaltyMember {
 
     enrolledAt,
 
+    enrollmentSource: null,
+    enrollmentSourceConsentVersion: null,
+    enrollmentSourceConsentAt: null,
     lastQualifyingVisitAt: redeemedAt,
 
     termsAcceptedAt: enrolledAt,

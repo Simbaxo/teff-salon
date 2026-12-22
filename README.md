@@ -1459,6 +1459,25 @@ The owner-only Marketing dashboard is available at `/admin/marketing`.
 - Desktop and mobile Marketing dashboard verified.
 - Local synthetic test reservations only.
 
+## TEFF Rewards — Enrollment Attribution
+
+- Automatically classifies new member enrollment sources.
+- Supports reception, NFC cards, QR codes, Instagram,
+  WhatsApp, Google, website, hotels, Airbnb and referrals.
+- Displays source counts and percentages in OWNER analytics.
+- Records attribution only with optional customer authorization.
+- Preserves original enrollment attribution during subsequent logins.
+- Existing members remain unattributed.
+- January membership goals count all new registrations,
+  regardless of source.
+- No additional cron jobs, external APIs or tracking cookies.
+
+### Verification
+
+- Prisma Client generation passed.
+- TypeScript validation passed.
+- All 18 targeted attribution tests passed.
+
 ## Future Enhancements
 
 These are potential improvements, not claims of implemented functionality:
