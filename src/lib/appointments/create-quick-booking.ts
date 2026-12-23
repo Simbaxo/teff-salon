@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getTeffCurrentMinutes, getTeffToday } from "@/lib/datetime";
 import { isOutsideStaffScheduleHours } from "./staff-scheduling";
+import { isOutsideHolidayHours } from "./holiday-hours";
 import { buildQuickBookingPlan } from "./quick-booking-plan";
 import { checkQuickBookingDatabaseAvailability } from "./quick-booking-availability";
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
@@ -243,6 +244,14 @@ export async function createQuickBooking(input: QuickBookingInput) {
           plan[0].startMinutes <= getTeffCurrentMinutes())
       ) {
         throw new Error("QUICK_BOOKING_PAST_TIME");
+      }
+
+      if (isOutsideHolidayHours(
+        input.date,
+        plan[0].startMinutes,
+        plan[plan.length - 1].endMinutes - plan[0].startMinutes,
+      )) {
+        throw new Error("QUICK_BOOKING_HOLIDAY_HOURS");
       }
 
       if (

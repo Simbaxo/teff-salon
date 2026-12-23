@@ -36,8 +36,6 @@ type Props = {
   hasLinkedSale: boolean;
 };
 
-const staffTimeOptions = getStaffTimeOptions();
-
 function ScheduleEditor({
   appointment,
   onRescheduleAppointment,
@@ -52,6 +50,7 @@ function ScheduleEditor({
 
   const [date, setDate] = useState(originalDate);
   const [time, setTime] = useState(originalTime);
+  const staffTimeOptions = getStaffTimeOptions(date);
 
   const hasChanges = date !== originalDate || time !== originalTime;
 

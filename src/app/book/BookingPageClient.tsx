@@ -14,6 +14,7 @@ import {
   getTeffDayOfWeek,
   getTeffToday,
 } from "@/lib/datetime";
+import { getHolidayHours, isOutsideHolidayHours } from "@/lib/appointments/holiday-hours";
 import type { CountryCode } from "libphonenumber-js";
 import {
   checkSlotAvailability,
@@ -73,18 +74,17 @@ const SERVICE_IMAGES: Record<number, string> = {
 function getTimeSlots(date: string) {
   if (!date) return [];
 
-  const bookingDate = new Date(`${date}T12:00:00-05:00`);
-  const dayOfWeek = bookingDate.getDay(); // 0 = Sunday
+  const holiday = getHolidayHours(date);
+  if (holiday?.closed) return [];
+  const dayOfWeek = getTeffDayOfWeek(date);
 
-  const openingMinutes =
-    dayOfWeek === 0
-      ? 10 * 60 + 30 // Sunday: 10:30
-      : 9 * 60 + 30; // Monday-Saturday: 9:30
-  // Latest permitted appointment start time.
-  const latestStartMinutes =
-    dayOfWeek === 0
-      ? 17 * 60 // Sunday: 5:00 PM
-      : 18 * 60 + 30; // Monday-Saturday: 6:30 PM
+  const openingMinutes = holiday
+    ? holiday.openingMinutes
+    : dayOfWeek === 0 ? 10 * 60 + 30 : 9 * 60 + 30;
+
+  const latestStartMinutes = holiday
+    ? holiday.closingMinutes - 30
+    : dayOfWeek === 0 ? 17 * 60 : 18 * 60 + 30;
 
   const slots: string[] = [];
 
@@ -681,13 +681,7 @@ export default function BookPage() {
 
   const timeSlots = getTimeSlots(selectedDate);
 
-  // Get the weekday without depending on the browser's timezone.
-  const dayOfWeek = selectedDate ? getTeffDayOfWeek(selectedDate) : undefined;
-
-  const latestStartTime =
-    dayOfWeek === 0
-      ? 17 * 60 // Sunday: 5:00 PM
-      : 18 * 60 + 30; // Monday-Saturday: 6:30 PM
+  const holidayHours = getHolidayHours(selectedDate);
 
   // Build the complete duration for each selected service.
   // Add-ons extend only the service they belong to.
@@ -731,8 +725,12 @@ export default function BookPage() {
       return false;
     }
 
-    // Preserve TEFF's latest permitted start time.
-    if (bookingStart > latestStartTime) {
+    // All consecutive services and add-ons must finish by holiday closing.
+    if (isOutsideHolidayHours(
+      selectedDate,
+      bookingStart,
+      availabilityServiceBlocks.reduce((total, block) => total + block.duration, 0),
+    )) {
       return false;
     }
 
@@ -2303,7 +2301,15 @@ export default function BookPage() {
                       </div>
                     )}
 
-                    {availabilityReady && availableTimeSlots.length === 0 && (
+                    {holidayHours && (
+                      <p className="mt-3 text-sm font-medium text-neutral-700">
+                        {holidayHours.closed
+                          ? language === "es" ? "Cerrado por festivo." : "Closed for the holiday."
+                          : language === "es" ? "Horario especial: 9:00 a.m. – 4:00 p.m. Todos los servicios deben finalizar antes del cierre." : "Special hours: 9:00 AM – 4:00 PM. All services must finish by closing."}
+                      </p>
+                    )}
+
+                    {!holidayHours?.closed && availabilityReady && availableTimeSlots.length === 0 && (
                       <p className="mt-3 text-sm text-neutral-500">
                         {language === "es"
                           ? "No hay horarios disponibles. Elige otra fecha."

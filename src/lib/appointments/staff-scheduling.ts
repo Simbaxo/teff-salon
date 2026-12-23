@@ -1,5 +1,6 @@
 import { getTeffDayOfWeek } from "@/lib/datetime";
 import { isColombianHoliday } from "./colombian-holidays";
+import { getHolidayHours } from "./holiday-hours";
 
 export type StaffScheduleHours = {
   openingMinutes: number;
@@ -20,10 +21,15 @@ export function getStaffScheduleHours(date: string): StaffScheduleHours {
 
 // Common appointment times for the staff dropdown.
 // Custom times will be entered separately.
-export function getStaffTimeOptions(): string[] {
-  const options: string[] = [];
+export function getStaffTimeOptions(date?: string): string[] {
+  const holiday = date ? getHolidayHours(date) : undefined;
+  if (holiday?.closed) return [];
 
-  for (let minutes = 9 * 60 + 30; minutes <= 18 * 60 + 30; minutes += 30) {
+  const options: string[] = [];
+  const opening = holiday ? holiday.openingMinutes : 9 * 60 + 30;
+  const latestStart = holiday ? holiday.closingMinutes - 30 : 18 * 60 + 30;
+
+  for (let minutes = opening; minutes <= latestStart; minutes += 30) {
     const hours = Math.floor(minutes / 60);
     const mins = minutes % 60;
 
@@ -46,6 +52,12 @@ export function isOutsideStaffScheduleHours(
   }
 
   const startMinutes = Number(match[1]) * 60 + Number(match[2]);
+
+  const holiday = getHolidayHours(date);
+  if (holiday?.closed) return true;
+  if (holiday) {
+    return startMinutes < holiday.openingMinutes || startMinutes >= holiday.closingMinutes;
+  }
 
   const { openingMinutes, latestStartMinutes } = getStaffScheduleHours(date);
 

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getTeffCurrentMinutes } from "@/lib/datetime";
 import { normalizeInternationalPhone } from "@/lib/international-phone";
 import { isOutsideStaffScheduleHours } from "@/lib/appointments/staff-scheduling";
+import { isOutsideHolidayHours } from "@/lib/appointments/holiday-hours";
 import { Prisma } from "@/generated/prisma/client";
 import { triggerGoogleCalendarSync } from "@/lib/google-calendar/trigger-sync";
 import {
@@ -352,6 +353,14 @@ export async function POST(request: Request) {
     }
   }
 
+  const [startHour, startMinute] = body.startTime.split(":").map(Number);
+  if (isOutsideHolidayHours(body.date, startHour * 60 + startMinute, 0)) {
+    return Response.json(
+      { error: "El salón está cerrado en el horario seleccionado." },
+      { status: 400 },
+    );
+  }
+
   // OWNER and RECEPTIONIST may book outside normal hours,
   // but the browser must explicitly confirm the exception.
   if (
@@ -458,6 +467,10 @@ export async function POST(request: Request) {
           QUICK_BOOKING_PAST_TIME: {
             status: 400,
             message: "La fecha u hora seleccionada ya pasó.",
+          },
+          QUICK_BOOKING_HOLIDAY_HOURS: {
+            status: 400,
+            message: "El salón está cerrado o los servicios no finalizan antes de las 4:00 p.m.",
           },
           QUICK_BOOKING_OUTSIDE_HOURS: {
             status: 409,

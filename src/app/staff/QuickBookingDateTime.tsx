@@ -1,6 +1,7 @@
 "use client";
 
 import { getStaffTimeOptions } from "@/lib/appointments/staff-scheduling";
+import { getHolidayHours } from "@/lib/appointments/holiday-hours";
 import { formatTime } from "./staff-formatters";
 
 type Props = {
@@ -12,8 +13,6 @@ type Props = {
   onCustomTimeChange: (custom: boolean) => void;
 };
 
-const timeOptions = getStaffTimeOptions();
-
 export default function QuickBookingDateTime({
   date,
   time,
@@ -22,6 +21,9 @@ export default function QuickBookingDateTime({
   onTimeChange,
   onCustomTimeChange,
 }: Props) {
+  const timeOptions = getStaffTimeOptions(date);
+  const holiday = getHolidayHours(date);
+
   return (
     <div className="border-t border-neutral-200 pt-5">
       <h3 className="mb-4 text-lg font-semibold text-black">3. Fecha y hora</h3>
@@ -68,6 +70,11 @@ export default function QuickBookingDateTime({
               onChange={(event) => onTimeChange(event.target.value)}
               className="mt-2 min-h-12 w-full rounded-xl border border-neutral-300 bg-white px-3 text-base text-black"
             >
+              {!timeOptions.includes(time) && (
+                <option value={time} disabled>
+                  {holiday?.closed ? "Cerrado" : "Selecciona una hora"}
+                </option>
+              )}
               {timeOptions.map((option) => (
                 <option key={option} value={option}>
                   {formatTime(option)}
@@ -94,6 +101,12 @@ export default function QuickBookingDateTime({
         />
         Hora personalizada
       </label>
+
+      {holiday && (
+        <p className="mt-2 text-sm font-medium text-neutral-700">
+          {holiday.closed ? "Cerrado por festivo." : "Horario especial: 9:00 a.m. – 4:00 p.m. Todos los servicios deben finalizar antes del cierre."}
+        </p>
+      )}
 
       <p className="mt-2 text-xs text-neutral-600">
         Los horarios fuera de la jornada habitual requieren confirmación. Las

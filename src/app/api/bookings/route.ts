@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveBookingAttribution } from "@/lib/booking/acquisition-channel";
 import { sendPushNotification } from "@/lib/push";
 import { normalizeInternationalPhone } from "@/lib/international-phone";
+import { getHolidayHours, isOutsideHolidayHours } from "@/lib/appointments/holiday-hours";
 import { checkSlotAvailability } from "@/lib/booking/check-slot-availability";
 import { queueGoogleCalendarSync } from "@/lib/google-calendar/queue";
 import { triggerGoogleCalendarSync } from "@/lib/google-calendar/trigger-sync";
@@ -551,8 +552,14 @@ export async function POST(request: Request) {
     // Validate appointment start time, not finishing time.
     // Keep opening-hour and latest-start restrictions.
     if (
-      bookingStartMinutes < openingMinutes ||
-      bookingStartMinutes > latestStartMinutes
+      getHolidayHours(date)
+        ? isOutsideHolidayHours(
+            date,
+            bookingStartMinutes,
+            serviceBlocks.reduce((total, block) => total + block.duration, 0),
+          )
+        : bookingStartMinutes < openingMinutes ||
+          bookingStartMinutes > latestStartMinutes
     ) {
       return Response.json(
         { error: "Appointment is outside business hours" },

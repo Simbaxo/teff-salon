@@ -10,6 +10,7 @@ import {
 } from "@/lib/whatsapp/queue";
 import { getTeffCurrentMinutes, getTeffToday } from "@/lib/datetime";
 import { isOutsideStaffScheduleHours } from "@/lib/appointments/staff-scheduling";
+import { isOutsideHolidayHours } from "@/lib/appointments/holiday-hours";
 
 function getPayrollMonday(date: Date): Date {
   // Payroll weeks run Monday through Sunday.
@@ -135,6 +136,13 @@ export async function PATCH(
     }
 
     const requestedStart = timeToMinutes(startTime);
+
+    if (isOutsideHolidayHours(date, requestedStart, appointment.duration)) {
+      return Response.json(
+        { error: "El salón está cerrado o el servicio no finaliza antes de las 4:00 p.m." },
+        { status: 400 },
+      );
+    }
 
     if (isOutsideStaffScheduleHours(date, startTime) && !overrideOutsideHours) {
       return Response.json(
