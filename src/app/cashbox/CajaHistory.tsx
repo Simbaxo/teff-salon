@@ -1,16 +1,18 @@
 "use client";
 import { useState, useEffect } from "react";
 import { ArrowDownLeft, ArrowUpRight, History } from "lucide-react";
-import { movementLabels } from "@/lib/cashbox/history";
+import { ledgerLabels } from "@/lib/cashbox/ledger";
 import { CajaDialog } from "./CajaDialog";
 
 type Movement = {
   id: number;
   createdAt: string;
-  type: keyof typeof movementLabels;
+  type: keyof typeof ledgerLabels;
+  source?: "movement" | "sale";
+  saleId?: number;
   amount: number;
   description: string | null;
-  recordedBy: { name: string };
+  recordedBy: { name: string } | null;
   employee: { name: string } | null;
   reversalOfId: number | null;
   reversedBy: { id: number; createdAt: string } | null;
@@ -27,7 +29,7 @@ type Count = {
 type Result = {
   movements?: Movement[];
   counts?: Count[];
-  nextCursor: number | null;
+  nextCursor: number | string | null;
 };
 const money = (n: number) => "$" + n.toLocaleString("es-CO");
 const date = (s: string) =>
@@ -151,18 +153,18 @@ function MovementRow({
       </div>
       <div className="min-w-0 flex-1 break-words">
         <div className="flex flex-wrap justify-between gap-x-2">
-          <strong>{movementLabels[item.type]}</strong>
+          <strong>{ledgerLabels[item.type]}{item.source === "sale" && ` #${item.saleId}`}</strong>
           <strong className={color}>
             {incoming ? "+" : "−"}
             {money(Math.abs(item.amount))}
           </strong>
         </div>
         <p className="text-xs text-neutral-600">
-          {!compact && "#" + item.id + " · "}
-          {date(item.createdAt)} · {item.recordedBy.name}
+          {!compact && item.source !== "sale" && "#" + item.id + " · "}
+          {date(item.createdAt)}{item.recordedBy && ` · ${item.recordedBy.name}`}
         </p>
         <p
-          className={compact ? "truncate text-neutral-600" : "text-neutral-600"}
+          className={compact && item.source !== "sale" ? "truncate text-neutral-600" : "text-neutral-600"}
         >
           {[item.employee?.name, item.description].filter(Boolean).join(" · ")}
         </p>
@@ -181,14 +183,14 @@ const field =
   "min-w-0 w-full rounded-xl border border-neutral-300 bg-white p-2.5 text-base";
 function Pages({ counts }: { counts: boolean }) {
   const [filters, setFilters] = useState(""),
-    [pages, setPages] = useState<number[]>([]),
+    [pages, setPages] = useState<(number | string)[]>([]),
     [error, setError] = useState("");
   const { data, status } = useRows(
     "/api/cashbox/" +
       (counts ? "counts" : "movements") +
       "?limit=10&cursor=" +
-      (pages.at(-1) ?? 0) +
-      "&" +
+      encodeURIComponent(String(pages.at(-1) ?? 0)) +
+      (counts ? "&" : "&ledger=1&") +
       filters,
   );
   return (
@@ -223,7 +225,7 @@ function Pages({ counts }: { counts: boolean }) {
           aria-label="Buscar"
           maxLength={100}
           placeholder={
-            counts ? "Nota o responsable" : "Descripción, técnica o responsable"
+            counts ? "Nota o responsable" : "Venta #, cliente, técnica o descripción"
           }
           className={field + " col-span-2"}
         />
@@ -234,7 +236,7 @@ function Pages({ counts }: { counts: boolean }) {
             className={field + " col-span-2"}
           >
             <option value="">Todos los movimientos</option>
-            {Object.entries(movementLabels).map(([value, label]) => (
+            {Object.entries(ledgerLabels).map(([value, label]) => (
               <option value={value} key={value}>
                 {label}
               </option>
@@ -286,7 +288,7 @@ function Pages({ counts }: { counts: boolean }) {
           <CountRow key={c.id} item={c} />
         ))}
         {data?.movements?.map((m) => (
-          <MovementRow key={m.id} item={m} />
+          <MovementRow key={`${m.source ?? "movement"}-${m.id}`} item={m} />
         ))}
         {data && !data.counts?.length && !data.movements?.length && (
           <p className="py-4">Sin resultados.</p>
@@ -296,7 +298,7 @@ function Pages({ counts }: { counts: boolean }) {
   );
 }
 export default function CajaHistory() {
-  const { data, status } = useRows("/api/cashbox/movements?limit=5");
+  const { data, status } = useRows("/api/cashbox/movements?limit=5&ledger=1");
   const [counts, setCounts] = useState(false);
   return (
     <section className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
@@ -304,7 +306,7 @@ export default function CajaHistory() {
       <div className="divide-y divide-neutral-100">
         {status}
         {data?.movements?.map((m) => (
-          <MovementRow key={m.id} item={m} compact />
+          <MovementRow key={`${m.source ?? "movement"}-${m.id}`} item={m} compact />
         ))}
         {data && !data.movements?.length && (
           <p className="py-3 text-sm">Sin movimientos registrados.</p>

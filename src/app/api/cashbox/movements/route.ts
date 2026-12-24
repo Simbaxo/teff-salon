@@ -1,5 +1,7 @@
 import { scheduleCashboxAlert } from "@/lib/cashbox/owner-alert";
 import { historyQuery } from "@/lib/cashbox/history";
+import { ledgerQuery } from "@/lib/cashbox/ledger";
+import { loadCashboxLedger } from "@/lib/cashbox/ledger-data";
 import { auth } from "@/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -55,7 +57,7 @@ export async function GET(request: Request) {
 
     const cashbox = await prisma.cashbox.findUnique({
       where: { id: 1 },
-      select: { id: true },
+      select: { id: true, openedAt: true },
     });
 
     if (!cashbox) {
@@ -65,7 +67,21 @@ export async function GET(request: Request) {
       });
     }
 
-    const query = historyQuery(new URL(request.url).searchParams);
+    const params = new URL(request.url).searchParams;
+    if (params.get("ledger") === "1") {
+      const query = ledgerQuery(params);
+      if (!query)
+        return Response.json(
+          { error: "Revisa los filtros del historial." },
+          { status: 400 },
+        );
+      return Response.json(
+        { initialized: true, ...(await loadCashboxLedger(cashbox, query)) },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+
+    const query = historyQuery(params);
     if (!query)
       return Response.json(
         { error: "Revisa los filtros del historial." },
