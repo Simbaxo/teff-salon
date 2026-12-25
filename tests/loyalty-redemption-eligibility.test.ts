@@ -214,6 +214,7 @@ type MockOptions = {
   redemptions?: LoyaltyRedemption[];
   sales?: MockSale[];
   failRead?: string;
+  pendingRefund?: boolean;
 };
 
 type RedemptionFilter = {
@@ -247,6 +248,12 @@ function createMockTransaction(options: MockOptions = {}) {
   );
 
   const tx = {
+    saleRefund: {
+      findFirst: async () => {
+        recordCall("FIND_PENDING_REFUND");
+        return options.pendingRefund ? { id: 1 } : null;
+      },
+    },
     loyaltyStamp: {
       findMany: async (args: {
         where: {
@@ -463,6 +470,17 @@ async function expectRejected(
 
   assert.equal(result.reason, reason);
 }
+
+test("blocks redemption while a previous refund requires reconciliation", async () => {
+  const db = createMockTransaction({ pendingRefund: true });
+  await expectRejected(db.tx, {}, "REQUIRES_OWNER_REVIEW");
+  assert.ok(!db.calls.includes("FIND_AVAILABLE_REWARDS"));
+});
+
+test("propagates pending refund lookup failures", async () => {
+  const db = createMockTransaction({ failRead: "FIND_PENDING_REFUND" });
+  await assert.rejects(() => evaluate(db.tx), /Simulated failure: FIND_PENDING_REFUND/);
+});
 
 // Financial commission policies.
 

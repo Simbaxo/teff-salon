@@ -161,21 +161,25 @@ Limitations:
 
 #### Required before TEFF Rewards activation
 
-Restore the following schedules in vercel.json before enabling
-the corresponding production workers:
+The January 2 release restores the following schedules in vercel.json
+with lower-frequency notification and reconciliation maintenance:
 
-- `/api/cron/loyalty-notifications` — `*/5 * * * *`
+- `/api/cron/loyalty-notifications` — `*/10 * * * *`
 - `/api/cron/loyalty-wallet-sync` — `*/5 * * * *`
-- `/api/cron/loyalty-wallet-reconciliation` — `*/15 * * * *`
+- `/api/cron/loyalty-wallet-reconciliation` — `*/30 * * * *`
 
-Verify all three scheduled workers after production deployment.
+Verify all three scheduled workers after production deployment. Together
+with the existing jobs, the launch cadence schedules 702 invocations/day
+instead of 894 with the original restoration schedule. See
+[the January 2027 launch checklist](docs/TEFF_2027_LAUNCH.md).
 
 #### Limitations
 
 - Scheduled Google Calendar recovery may take up to five
   additional minutes.
 - Actual Neon compute savings must be measured following deployment.
-- The temporary Rewards schedule reductions apply only before launch.
+- The pre-launch disabled schedules are restored on January 2 at the
+  revised cadence above.
 - WhatsApp delivery frequency remains unchanged.
 
 ### Database Index Optimization — December 15, 2026
@@ -588,7 +592,7 @@ reminders remain digital-card-only.
 ##### Delivery and reliability
 
 - Cron endpoint: `/api/cron/loyalty-notifications`.
-- Scheduled every five minutes.
+- Scheduled every ten minutes at the January 2027 launch.
 - Maximum five candidates per execution.
 - Cooperative 30-second execution budget.
 - Vercel function duration limit of 60 seconds.
@@ -931,8 +935,8 @@ responses. The tests covered publication before sending, inactive-token cleanup,
 token rotation, late registration during a push, and resuming delivery across
 26 devices. Interrupted-job recovery was verified separately. The sync cron
 route passed local authorization and disabled-state checks. Vercel is
-configured to run sync every five minutes and reconciliation every fifteen
-minutes. Genuine APNs delivery still needs verification.
+configured for the January 2027 launch to run sync every five minutes
+and reconciliation every thirty minutes. Genuine APNs delivery still needs verification.
 
 The Rewards card displays the official Spanish or English Apple Wallet badge
 when Apple Wallet is enabled. Local checks verified the form error redirect,
