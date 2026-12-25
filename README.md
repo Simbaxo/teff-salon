@@ -84,6 +84,28 @@ Route: `/book`
 - Bilingual upload error handling
 - Upload limits of 10 attempts per IP and 5 per phone per hour
 
+#### TEFF Experiences — January 2027 launch preparation
+
+- Dedicated, compact Experiences entry on both Spanish and English booking
+  pages, retaining the existing categories and reservation steps.
+- Five service combinations: TEFF Classic, TEFF Signature, TEFF Gentleman,
+  TEFF Spa Experience and TEFF Luxury.
+- Prices and estimated durations are derived from the active booking catalog,
+  not fixed discounts. Luxury contains Rubber Base and Spa Pedicure only.
+- Selecting an experience adds its individual service IDs to the existing
+  selection without duplicates; customers may add other services and compatible
+  add-ons using the normal flow.
+- Existing technician qualification, availability, booking submission,
+  checkout, commission and Rewards logic remain unchanged.
+- A combination is offered only when both active services are available
+  and share a qualified bookable nail technician.
+- No additional API requests, database migrations or infrastructure services.
+- Before launch, update the service catalog to the approved 2027 prices and
+  names, and create and assign Manicure Spa / Spa Manicure. The Spa Experience
+  is hidden until that service and its technician assignment are available.
+- The existing manually applied gel combination promotion is unchanged;
+  review its retirement separately before the January launch.
+
 #### Public Booking Performance — December 15, 2026
 
 - Consolidated five public catalog requests into one endpoint:
