@@ -20,6 +20,11 @@ import {
   checkSlotAvailability,
   type BookingBusyInterval,
 } from "@/lib/booking/check-slot-availability";
+import {
+  getBookingExperiences,
+  toggleExperienceServices,
+} from "@/lib/booking/experiences";
+import { BookingExperiences, ExperienceCategory } from "./BookingExperiences";
 
 type BookingPhoneSupport = {
   Input: typeof import("@/components/InternationalPhoneInput").default;
@@ -447,6 +452,8 @@ export default function BookPage() {
   }, []);
 
   // Functions
+  const bookingExperiences = getBookingExperiences(services, employeeServices);
+
   const availableAddonIds = serviceAddons
     .filter((relation) => selectedServices.includes(relation.serviceId))
     .map((relation) => relation.addonId);
@@ -509,32 +516,46 @@ export default function BookPage() {
     })
     .filter((addon): addon is NonNullable<typeof addon> => addon !== null);
 
-  function toggleService(serviceId: number) {
-    const isRemoving = selectedServices.includes(serviceId);
-
-    setSelectedServices((current) =>
-      current.includes(serviceId)
-        ? current.filter((id) => id !== serviceId)
-        : [...current, serviceId],
+  // Apply single-service and experience selections through the same cleanup.
+  function updateServiceSelection(nextServiceIds: number[]) {
+    const removedServiceIds = selectedServices.filter(
+      (id) => !nextServiceIds.includes(id),
     );
+
+    setSelectedServices(nextServiceIds);
 
     // Clear the photo when the last eligible service is removed.
     if (
-      isRemoving &&
+      removedServiceIds.length > 0 &&
       !selectedServiceDetails.some(
         (service) =>
-          service.id !== serviceId && supportsBookingDesignPhoto(service),
+          nextServiceIds.includes(service.id) &&
+          supportsBookingDesignPhoto(service),
       )
     ) {
       setDesignPhoto(null);
     }
 
     // Remove add-ons belonging to a removed service.
-    if (isRemoving) {
+    if (removedServiceIds.length > 0) {
       setSelectedAddons((current) =>
-        current.filter((selection) => selection.serviceId !== serviceId),
+        current.filter(
+          (selection) => !removedServiceIds.includes(selection.serviceId),
+        ),
       );
     }
+  }
+
+  function toggleService(serviceId: number) {
+    updateServiceSelection(
+      toggleExperienceServices(selectedServices, [serviceId]),
+    );
+  }
+
+  function toggleExperience(serviceIds: number[]) {
+    updateServiceSelection(
+      toggleExperienceServices(selectedServices, serviceIds),
+    );
   }
 
   // Find the technicians qualified for each individual selected service
@@ -1561,163 +1582,183 @@ export default function BookPage() {
                       </button>
                     </div>
                   )}
-                  {/* Service Category Selection */}
-                  <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4">
-                    {serviceCategories.map((category) => {
-                      const isSelected = selectedCategory === category.id;
+                  {selectedCategory === "EXPERIENCES" ? (
+                    <BookingExperiences
+                      language={language}
+                      experiences={bookingExperiences}
+                      selectedServiceIds={selectedServices}
+                      rewardsAvailable={rewardsSignInAvailable}
+                      onToggle={toggleExperience}
+                      onBack={() => setSelectedCategory(null)}
+                    />
+                  ) : (
+                    <>
+                      {/* Service Category Selection */}
+                      <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4">
+                        {catalogStatus === "ready" &&
+                          bookingExperiences.length > 0 && (
+                            <ExperienceCategory
+                              language={language}
+                              onSelect={() => setSelectedCategory("EXPERIENCES")}
+                            />
+                          )}
+                        {serviceCategories.map((category) => {
+                          const isSelected = selectedCategory === category.id;
 
-                      return (
-                        <button
-                          key={category.id}
-                          type="button"
-                          onClick={() => setSelectedCategory(category.id)}
-                          aria-pressed={isSelected}
-                          className={`group relative aspect-[1.15/1] overflow-hidden rounded-2xl border-2 text-left transition-all duration-200 sm:aspect-[1.6/1] ${
-                            isSelected
-                              ? "border-[#1F5A43] ring-2 ring-[#1F5A43]/30"
-                              : "border-transparent hover:border-[#1F5A43]/50"
-                          }`}
-                        >
-                          {/* Category photo */}
-                          <Image
-                            src={category.image}
-                            alt=""
-                            fill
-                            sizes="(max-width: 640px) 50vw, 320px"
-                            className="object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
+                          return (
+                            <button
+                              key={category.id}
+                              type="button"
+                              onClick={() => setSelectedCategory(category.id)}
+                              aria-pressed={isSelected}
+                              className={`group relative aspect-[1.15/1] overflow-hidden rounded-2xl border-2 text-left transition-all duration-200 sm:aspect-[1.6/1] ${
+                                isSelected
+                                  ? "border-[#1F5A43] ring-2 ring-[#1F5A43]/30"
+                                  : "border-transparent hover:border-[#1F5A43]/50"
+                              }`}
+                            >
+                              {/* Category photo */}
+                              <Image
+                                src={category.image}
+                                alt=""
+                                fill
+                                sizes="(max-width: 640px) 50vw, 320px"
+                                className="object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
 
-                          {/* Gradient keeps text readable */}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
+                              {/* Gradient keeps text readable */}
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
 
-                          {/* Category name and description */}
-                          <div className="absolute inset-x-0 bottom-0 pb-5 pl-3 pr-9 pt-3 text-white sm:pb-6 sm:pl-4 sm:pr-10">
-                            <h2 className="text-base font-bold leading-tight sm:text-lg">
-                              {language === "es"
-                                ? category.nameEs
-                                : category.nameEn}
-                            </h2>
+                              {/* Category name and description */}
+                              <div className="absolute inset-x-0 bottom-0 pb-5 pl-3 pr-9 pt-3 text-white sm:pb-6 sm:pl-4 sm:pr-10">
+                                <h2 className="text-base font-bold leading-tight sm:text-lg">
+                                  {language === "es"
+                                    ? category.nameEs
+                                    : category.nameEn}
+                                </h2>
 
-                            <p className="mt-1 line-clamp-2 pr-5 text-[11px] leading-snug text-white/90 sm:text-xs">
-                              {language === "es"
-                                ? category.descriptionEs
-                                : category.descriptionEn}
-                            </p>
-                          </div>
+                                <p className="mt-1 line-clamp-2 pr-5 text-[11px] leading-snug text-white/90 sm:text-xs">
+                                  {language === "es"
+                                    ? category.descriptionEs
+                                    : category.descriptionEn}
+                                </p>
+                              </div>
 
-                          {/* Directional indicator */}
-                          <span
-                            aria-hidden="true"
-                            className="absolute bottom-3 right-3 flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-sm font-semibold text-black shadow-sm sm:bottom-4 sm:right-4"
-                          >
-                            →
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {selectedCategory !== null && (
-                    <div className="mt-8">
-                      <h2 className="mb-4 text-xl font-semibold text-black">
-                        {language === "es"
-                          ? serviceCategories.find(
-                              (category) => category.id === selectedCategory,
-                            )?.nameEs
-                          : serviceCategories.find(
-                              (category) => category.id === selectedCategory,
-                            )?.nameEn}
-                      </h2>
-
-                      <div className="space-y-3">
-                        {services
-                          .filter(
-                            (service) => service.category === selectedCategory,
-                          )
-                          .map((service) => {
-                            const isSelected = selectedServices.includes(
-                              service.id,
-                            );
-
-                            return (
-                              <button
-                                key={service.id}
-                                type="button"
-                                onClick={() => toggleService(service.id)}
-                                aria-pressed={isSelected}
-                                className={`w-full overflow-hidden rounded-2xl border text-left transition-colors ${
-                                  isSelected
-                                    ? "border-[#1F5A43] bg-[#EDF6F0]"
-                                    : "border-neutral-200 bg-white hover:border-neutral-300"
-                                }`}
+                              {/* Directional indicator */}
+                              <span
+                                aria-hidden="true"
+                                className="absolute bottom-3 right-3 flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-sm font-semibold text-black shadow-sm sm:bottom-4 sm:right-4"
                               >
-                                <div className="flex min-h-[112px] items-center gap-3 p-3 sm:gap-4">
-                                  {/* Service photography */}
-                                  {SERVICE_IMAGES[service.id] && (
-                                    <Image
-                                      src={SERVICE_IMAGES[service.id]}
-                                      alt={
-                                        language === "es"
-                                          ? `Foto de ${service.nameEs}`
-                                          : `Photo of ${service.nameEn}`
-                                      }
-                                      width={112}
-                                      height={112}
-                                      sizes="(max-width: 640px) 96px, 112px"
-                                      className="h-24 w-24 shrink-0 rounded-xl object-cover sm:h-28 sm:w-28"
-                                    />
-                                  )}
+                                →
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                                  {/* Service details */}
-                                  <div className="min-w-0 flex-1">
-                                    <h3 className="text-base font-semibold leading-snug text-black sm:text-lg">
-                                      {language === "es"
-                                        ? service.nameEs
-                                        : service.nameEn}
-                                    </h3>
+                      {selectedCategory !== null && (
+                        <div className="mt-8">
+                          <h2 className="mb-4 text-xl font-semibold text-black">
+                            {language === "es"
+                              ? serviceCategories.find(
+                                  (category) => category.id === selectedCategory,
+                                )?.nameEs
+                              : serviceCategories.find(
+                                  (category) => category.id === selectedCategory,
+                                )?.nameEn}
+                          </h2>
 
-                                    <p className="mt-1 text-sm text-neutral-600">
-                                      ${service.price.toLocaleString("es-CO")}{" "}
-                                      COP
-                                    </p>
+                          <div className="space-y-3">
+                            {services
+                              .filter(
+                                (service) => service.category === selectedCategory,
+                              )
+                              .map((service) => {
+                                const isSelected = selectedServices.includes(
+                                  service.id,
+                                );
 
-                                    <div className="mt-1 flex items-center gap-1.5 text-sm text-neutral-500">
-                                      <svg
-                                        aria-hidden="true"
-                                        className="h-4 w-4 shrink-0"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="1.8"
-                                        strokeLinecap="round"
-                                      >
-                                        <circle cx="12" cy="12" r="9" />
-                                        <path d="M12 7v5l3 2" />
-                                      </svg>
-
-                                      <span>
-                                        {service.estimatedDuration} min
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  {/* Selection indicator */}
-                                  <span
-                                    aria-hidden="true"
-                                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg ${
+                                return (
+                                  <button
+                                    key={service.id}
+                                    type="button"
+                                    onClick={() => toggleService(service.id)}
+                                    aria-pressed={isSelected}
+                                    className={`w-full overflow-hidden rounded-2xl border text-left transition-colors ${
                                       isSelected
-                                        ? "bg-[#1F5A43] text-white"
-                                        : "bg-neutral-100 text-neutral-700"
+                                        ? "border-[#1F5A43] bg-[#EDF6F0]"
+                                        : "border-neutral-200 bg-white hover:border-neutral-300"
                                     }`}
                                   >
-                                    {isSelected ? "✓" : "›"}
-                                  </span>
-                                </div>
-                              </button>
-                            );
-                          })}
-                      </div>
-                    </div>
+                                    <div className="flex min-h-[112px] items-center gap-3 p-3 sm:gap-4">
+                                      {/* Service photography */}
+                                      {SERVICE_IMAGES[service.id] && (
+                                        <Image
+                                          src={SERVICE_IMAGES[service.id]}
+                                          alt={
+                                            language === "es"
+                                              ? `Foto de ${service.nameEs}`
+                                              : `Photo of ${service.nameEn}`
+                                          }
+                                          width={112}
+                                          height={112}
+                                          sizes="(max-width: 640px) 96px, 112px"
+                                          className="h-24 w-24 shrink-0 rounded-xl object-cover sm:h-28 sm:w-28"
+                                        />
+                                      )}
+
+                                      {/* Service details */}
+                                      <div className="min-w-0 flex-1">
+                                        <h3 className="text-base font-semibold leading-snug text-black sm:text-lg">
+                                          {language === "es"
+                                            ? service.nameEs
+                                            : service.nameEn}
+                                        </h3>
+
+                                        <p className="mt-1 text-sm text-neutral-600">
+                                          ${service.price.toLocaleString("es-CO")}{" "}
+                                          COP
+                                        </p>
+
+                                        <div className="mt-1 flex items-center gap-1.5 text-sm text-neutral-500">
+                                          <svg
+                                            aria-hidden="true"
+                                            className="h-4 w-4 shrink-0"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="1.8"
+                                            strokeLinecap="round"
+                                          >
+                                            <circle cx="12" cy="12" r="9" />
+                                            <path d="M12 7v5l3 2" />
+                                          </svg>
+
+                                          <span>
+                                            {service.estimatedDuration} min
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      {/* Selection indicator */}
+                                      <span
+                                        aria-hidden="true"
+                                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg ${
+                                          isSelected
+                                            ? "bg-[#1F5A43] text-white"
+                                            : "bg-neutral-100 text-neutral-700"
+                                        }`}
+                                      >
+                                        {isSelected ? "✓" : "›"}
+                                      </span>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               )}
