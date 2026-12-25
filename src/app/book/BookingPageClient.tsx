@@ -25,6 +25,11 @@ import {
   toggleExperienceServices,
 } from "@/lib/booking/experiences";
 import { BookingExperiences, ExperienceCategory } from "./BookingExperiences";
+import {
+  compareBookingServiceOrder,
+  getBookingServiceDescription,
+  isNailRepairAddon,
+} from "@/lib/booking/catalog-presentation";
 
 type BookingPhoneSupport = {
   Input: typeof import("@/components/InternationalPhoneInput").default;
@@ -73,7 +78,7 @@ const SERVICE_IMAGES: Record<number, string> = {
   14: "/images/services/dip-powder.webp",
   21: "/images/services/lashes.webp",
   40: "/images/services/brows.webp",
-  46: "/images/services/facial.webp",
+  47: "/images/services/facial.webp",
 };
 // Generate available start times based on TEFF's business hours
 function getTimeSlots(date: string) {
@@ -462,15 +467,7 @@ export default function BookPage() {
   // Preserve the existing order of all other add-ons.
   const availableAddons = addons
     .filter((addon) => availableAddonIds.includes(addon.id))
-    .sort((a, b) => {
-      const aIsRepair = a.nameEn === "Nail Repair / Extension";
-      const bIsRepair = b.nameEn === "Nail Repair / Extension";
-
-      if (aIsRepair) return -1;
-      if (bIsRepair) return 1;
-
-      return 0;
-    });
+    .sort((a, b) => Number(isNailRepairAddon(b)) - Number(isNailRepairAddon(a)));
 
   // Select or remove an add-on for a specific service.
   // The same add-on can be selected once for each service.
@@ -1673,10 +1670,12 @@ export default function BookPage() {
                               .filter(
                                 (service) => service.category === selectedCategory,
                               )
+                              .sort(compareBookingServiceOrder)
                               .map((service) => {
                                 const isSelected = selectedServices.includes(
                                   service.id,
                                 );
+                                const description = getBookingServiceDescription(service, language);
 
                                 return (
                                   <button
@@ -1714,6 +1713,11 @@ export default function BookPage() {
                                             ? service.nameEs
                                             : service.nameEn}
                                         </h3>
+                                        {description && (
+                                          <p className="mt-1 text-sm leading-snug text-neutral-600">
+                                            {description}
+                                          </p>
+                                        )}
 
                                         <p className="mt-1 text-sm text-neutral-600">
                                           ${service.price.toLocaleString("es-CO")}{" "}
@@ -1873,6 +1877,13 @@ export default function BookPage() {
                         ? "Selecciona cualquier complemento que desees agregar."
                         : "Select any add-ons you would like to include."}
                     </p>
+                    {availableAddons.some((addon) => addon.id === 10 || addon.id === 11) && (
+                      <p className="mt-2 text-xs leading-relaxed text-neutral-600">
+                        {language === "es"
+                          ? "Los retiros se reservan al precio regular. En recepción confirmamos si aplica una cortesía TEFF o TEFF Rewards."
+                          : "Removals are booked at the regular price. Reception will confirm any eligible TEFF or TEFF Rewards courtesy."}
+                      </p>
+                    )}
 
                     <div className="mt-4 space-y-3">
                       {availableAddons.map((addon) => {

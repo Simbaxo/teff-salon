@@ -60,25 +60,18 @@ export function calculateCheckoutCommissions(
         throw new Error("Invalid checkout discount");
     }
 
-    let remainingDiscount = discountTotal;
-
+    let cumulativeRevenue = 0;
+    let allocatedSoFar = 0;
     const employees = [...revenueByEmployee.entries()];
 
-    return employees.map(([employeeId, revenue], index) => {
-        // Give the final technician any remaining rounding difference.
-        const isLast = index === employees.length - 1;
-
-        const allocatedDiscount = isLast
-            ? remainingDiscount
-            : Math.min(
-                  revenue,
-                  remainingDiscount,
-                  Math.round(
-                      discountTotal * (revenue / subtotal)
-                  )
-              );
-
-        remainingDiscount -= allocatedDiscount;
+    return employees.map(([employeeId, revenue]) => {
+        // Cumulative proportional rounding stays reconciled even when the
+        // final technician performed only a zero-price courtesy removal.
+        cumulativeRevenue += revenue;
+        const cumulativeDiscount = subtotal === 0 ? 0 :
+            Math.round(discountTotal * (cumulativeRevenue / subtotal));
+        const allocatedDiscount = cumulativeDiscount - allocatedSoFar;
+        allocatedSoFar = cumulativeDiscount;
 
         const commissionBase = revenue - allocatedDiscount;
 

@@ -33,6 +33,7 @@ type CheckoutLineItemInput =
           addons: CheckoutAddonAssignment[];
           catalogServices: CatalogItem[];
           catalogAddons: CatalogItem[];
+          removalNotes?: ReadonlyMap<string, string>;
       };
 
 // Save line items using the selected checkout mode.
@@ -49,6 +50,7 @@ export async function writeCheckoutLineItems(
             addons: input.addons,
             catalogServices: input.catalogServices,
             catalogAddons: input.catalogAddons,
+            removalNotes: input.removalNotes,
         });
 
         return;

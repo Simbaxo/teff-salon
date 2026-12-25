@@ -2,6 +2,12 @@ export const GEL_MANICURE_ID = 1;
 export const GEL_PEDICURE_ID = 2;
 
 export const GEL_COMBO_PRICE = 100000;
+export const GEL_COMBO_END_DATE = "2027-01-02";
+
+// Calendar dates in Colombia; retain the old shortcut for sales before launch.
+export function isLegacyGelComboDate(date: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && date < GEL_COMBO_END_DATE;
+}
 
 type GelComboItem = {
   serviceId: number;

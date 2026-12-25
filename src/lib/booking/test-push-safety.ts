@@ -29,21 +29,24 @@ export function shouldSuppressBookingPush(
         );
     }
 
-    let endpoint: string;
+    let url: URL;
 
     try {
-        endpoint = new URL(
-            environment.DATABASE_URL
-        ).hostname.replace(/-pooler(?=\.)/, "");
+        url = new URL(environment.DATABASE_URL);
     } catch {
         throw new Error(
             "Invalid booking test database configuration"
         );
     }
 
-    if (endpoint !== approvedDevelopmentEndpoint) {
+    const endpoint = url.hostname.replace(/-pooler(?=\.)/, "");
+    const approvedLocalCatalog =
+        url.hostname === "127.0.0.1" &&
+        url.pathname === "/teff_catalog_2027_test" &&
+        ["postgres:", "postgresql:"].includes(url.protocol);
+    if (endpoint !== approvedDevelopmentEndpoint && !approvedLocalCatalog) {
         throw new Error(
-            "Booking notification suppression requires Neon Development"
+            "Booking notification suppression requires Neon Development or the dedicated local catalog test database"
         );
     }
 
