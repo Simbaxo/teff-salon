@@ -21,6 +21,7 @@ export async function createAttributedLineItems(
         addons: CheckoutAddonAssignment[];
         catalogServices: CatalogItem[];
         catalogAddons: CatalogItem[];
+        removalNotes?: ReadonlyMap<string, string>;
     }
 ): Promise<void> {
     const {
@@ -29,7 +30,12 @@ export async function createAttributedLineItems(
         addons,
         catalogServices,
         catalogAddons,
+        removalNotes,
     } = input;
+    const auditedName = (name: string, key: string) => {
+        const note = removalNotes?.get(key);
+        return note ? name + " (" + note + ")" : name;
+    };
 
     const serviceLineItems: {
         id: number;
@@ -52,7 +58,7 @@ export async function createAttributedLineItems(
                 saleId,
                 itemType: "SERVICE",
                 itemId: service.id,
-                itemName: service.nameEs,
+                itemName: auditedName(service.nameEs, "service:" + service.id),
                 unitPrice: assignment.price,
                 employeeId: assignment.employeeId,
                 appointmentId: assignment.appointmentId,
@@ -86,7 +92,7 @@ export async function createAttributedLineItems(
                 saleId,
                 itemType: "ADDON",
                 itemId: addon.id,
-                itemName: addon.nameEs,
+                itemName: auditedName(addon.nameEs, "addon:" + (assignment.instanceId ?? "legacy-" + addon.id)),
                 unitPrice: assignment.price,
                 employeeId: parent.employeeId,
                 appointmentId: parent.appointmentId,

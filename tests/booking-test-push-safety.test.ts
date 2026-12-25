@@ -103,3 +103,20 @@ test("does not suppress notifications for an inactive test flag", () => {
         false
     );
 });
+
+test("only the dedicated local catalog database supports development push suppression", () => {
+    const localUrl = "postgresql://user:password@127.0.0.1:5432/teff_catalog_2027_test";
+    const env = {
+        NODE_ENV: "development",
+        DATABASE_URL: localUrl,
+        TEFF_BOOKING_TEST_DISABLE_PUSH: "true",
+    };
+    assert.equal(shouldSuppressBookingPush(env), true);
+    assert.throws(() => shouldSuppressBookingPush({
+        ...env,
+        DATABASE_URL: localUrl.replace("teff_catalog_2027_test", "teff_rewards_history_test"),
+    }), /Booking notification suppression requires Neon Development/);
+    assert.throws(() => shouldSuppressBookingPush({
+        ...env, NODE_ENV: "production",
+    }), /Unsafe booking notification test environment/);
+});

@@ -1,4 +1,6 @@
 import { pricedCommissions } from "@/lib/employees/rates";
+import { getTeffToday } from "@/lib/datetime";
+import { localRemovalPolicyTest, removalPolicyActive, removalPolicyError, type RemovalClaim, type RemovalLine } from "./removal-policy";
 import { CheckoutServiceError } from "./validate-assignments";
 import { prisma } from "@/lib/prisma";
 import { completeLoyaltyCheckout } from "@/lib/checkout/complete-loyalty-checkout";
@@ -911,28 +913,15 @@ export async function completeCustomerCheckout(
       // The final block receives any rounding remainder so totals stay exact.
       legacyAppointmentRevenue = appointmentRevenue;
 
-      let remainingDiscount = discountTotal;
+      let cumulativeRevenue = 0;
+      let allocatedSoFar = 0;
 
-      appointmentCommissionBases = appointmentRevenue.map((item, index) => {
-        let allocatedDiscount = 0;
-
-        if (discountTotal > 0 && attributedRevenueTotal > 0) {
-          const isLastItem = index === appointmentRevenue.length - 1;
-
-          allocatedDiscount = isLastItem
-            ? remainingDiscount
-            : Math.round(
-                discountTotal * (item.revenue / attributedRevenueTotal),
-              );
-
-          allocatedDiscount = Math.min(
-            allocatedDiscount,
-            remainingDiscount,
-            item.revenue,
-          );
-
-          remainingDiscount -= allocatedDiscount;
-        }
+      appointmentCommissionBases = appointmentRevenue.map((item) => {
+        cumulativeRevenue += item.revenue;
+        const cumulativeDiscount = attributedRevenueTotal === 0 ? 0 :
+          Math.round(discountTotal * (cumulativeRevenue / attributedRevenueTotal));
+        const allocatedDiscount = cumulativeDiscount - allocatedSoFar;
+        allocatedSoFar = cumulativeDiscount;
 
         return {
           appointmentId: item.appointmentId,
@@ -1265,6 +1254,54 @@ export async function completeCustomerCheckout(
             })
           : null;
 
+      // Free removals require a staff-confirmed origin and a distinct paid service.
+      // Membership comes from the existing locked Rewards check, never the browser.
+      const removalNotes = new Map<string, string>();
+      if (removalPolicyActive(getTeffToday(), localRemovalPolicyTest({
+        NODE_ENV: process.env.NODE_ENV,
+        DATABASE_URL: process.env.DATABASE_URL,
+        TEFF_CATALOG_TEST: process.env.TEFF_CATALOG_TEST,
+      }))) {
+        const removalServices = services.map((service) => ({
+          id: service.id, nameEs: service.nameEs,
+          price: submittedServicePrices.get(service.id) ?? 0,
+        }));
+        const removalLines: RemovalLine[] = [
+          ...removalServices.map((service) => ({
+            ...service, key: "service:" + service.id, type: "SERVICE" as const,
+          })),
+          ...addonPriceEntries.map((item) => {
+            const addon = addons.find((a) => a.id === item.addonId)!;
+            const assignment = usesAttributedCheckout
+              ? (addonAssignments as CheckoutAddonAssignment[]).find((a) =>
+                  item.instanceId !== undefined ? a.instanceId === item.instanceId : a.addonId === item.addonId)
+              : undefined;
+            const parentServiceId = usesAttributedCheckout
+              ? ((serviceAssignments as CheckoutServiceAssignment[])[assignment?.serviceIndex ?? -1]?.serviceId ?? null)
+              : undefined;
+            return {
+              id: addon.id, nameEs: addon.nameEs, type: "ADDON" as const,
+              key: "addon:" + (item.instanceId ?? "legacy-" + item.addonId),
+              price: item.price, parentServiceId,
+            };
+          }),
+        ];
+        const claims: unknown = body.complimentaryRemovalClaims;
+        const error = removalPolicyError(
+          removalLines, removalServices, claims,
+          preparedLoyalty?.program.status === "ACTIVE",
+        );
+        if (error) throw new LoyaltyCheckoutRejected("COMPLIMENTARY_REMOVAL_INVALID", error);
+        for (const claim of (claims ?? []) as RemovalClaim[]) {
+          const line = removalLines.find((item) => item.key === claim.lineKey)!;
+          if (line.type === "ADDON" && !serviceAddonRelations.some((relation) =>
+            relation.serviceId === claim.parentServiceId && relation.addonId === line.id)) {
+            throw new LoyaltyCheckoutRejected("COMPLIMENTARY_REMOVAL_INVALID", "El retiro no es compatible con el servicio asociado.");
+          }
+          removalNotes.set(claim.lineKey, claim.origin === "TEFF" ? "Cortesía TEFF" : "Cortesía Rewards");
+        }
+      }
+
       // Both checkout modes must reconcile with the payment totals.
       if (
         attributedCheckout !== null &&
@@ -1345,6 +1382,7 @@ export async function completeCustomerCheckout(
           addons: addonAssignments as CheckoutAddonAssignment[],
           catalogServices: services,
           catalogAddons: addons,
+          removalNotes,
         });
       } else {
         // Preserve the existing checkout format for legacy sales.
@@ -1355,7 +1393,8 @@ export async function completeCustomerCheckout(
             ...services.map((service) => ({
               itemType: "SERVICE",
               itemId: service.id,
-              itemName: service.nameEs,
+              itemName: service.nameEs + (removalNotes.has("service:" + service.id)
+                ? " (" + removalNotes.get("service:" + service.id) + ")" : ""),
               unitPrice: submittedServicePrices.get(service.id) ?? 0,
             })),
 
@@ -1372,7 +1411,8 @@ export async function completeCustomerCheckout(
               return {
                 itemType: "ADDON",
                 itemId: addon.id,
-                itemName: addon.nameEs,
+                itemName: addon.nameEs + (removalNotes.has("addon:" + (item.instanceId ?? "legacy-" + item.addonId))
+                  ? " (" + removalNotes.get("addon:" + (item.instanceId ?? "legacy-" + item.addonId)) + ")" : ""),
                 unitPrice: item.price,
               };
             }),

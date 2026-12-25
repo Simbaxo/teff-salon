@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { isNailRepairAddon } from "@/lib/booking/catalog-presentation";
 
 export async function GET() {
   try {
@@ -76,11 +77,7 @@ export async function GET() {
       ]);
 
     // Preserve Nail Repair as the first add-on.
-    const isNailRepair = (addon: (typeof addons)[number]) =>
-      addon.nameEs === "Reparación / Alargamiento de Uña" ||
-      addon.nameEn === "Nail Repair / Extension";
-
-    addons.sort((a, b) => Number(isNailRepair(b)) - Number(isNailRepair(a)));
+    addons.sort((a, b) => Number(isNailRepairAddon(b)) - Number(isNailRepairAddon(a)));
 
     return Response.json(
       {

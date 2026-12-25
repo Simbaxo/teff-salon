@@ -16,6 +16,7 @@ import CheckoutPaymentControls, {
 import { validateTipPayments } from "@/lib/checkout/validate-tip-payments";
 import {
   calculateGelComboPrices,
+  isLegacyGelComboDate,
   GEL_MANICURE_ID,
   GEL_PEDICURE_ID,
 } from "@/lib/promotions/gel-mani-pedi";
@@ -500,10 +501,12 @@ export default function HistoricalSaleEditor({
   );
 
   const canApplyGelCombo =
+    isLegacyGelComboDate(date) &&
     Boolean(gelManicure && gelPedicure) && gelComboOriginalPrices === null;
 
   function applyGelCombo() {
-    if (!gelManicure || !gelPedicure || gelComboOriginalPrices !== null) {
+    if (!isLegacyGelComboDate(date) ||
+        !gelManicure || !gelPedicure || gelComboOriginalPrices !== null) {
       return;
     }
 
@@ -728,6 +731,11 @@ export default function HistoricalSaleEditor({
 
     if (hasInvalidTipPayments) {
       setSubmitError(tipPaymentErrors.join(" "));
+      return;
+    }
+
+    if (gelComboOriginalPrices && !isLegacyGelComboDate(date)) {
+      setSubmitError("La promoción Manos y Pies no aplica a esta fecha. Quita la promoción antes de registrar.");
       return;
     }
 

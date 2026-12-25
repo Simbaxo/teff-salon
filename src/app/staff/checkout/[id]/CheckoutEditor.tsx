@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import MoneyInput from "@/components/MoneyInput";
+import { getTeffToday } from "@/lib/datetime";
+import { removalPolicyActive, removalPolicyError, type RemovalClaim, type RemovalLine } from "@/lib/checkout/removal-policy";
+import ComplimentaryRemovalControls, { type RemovalDraftClaim } from "./ComplimentaryRemovalControls";
 import LoyaltyCheckoutPanel, {
   type CheckoutLoyaltyPreview,
 } from "./LoyaltyCheckoutPanel";
@@ -19,6 +22,7 @@ import CheckoutPaymentControls from "../../CheckoutPaymentControls";
 import CheckoutSummary from "./CheckoutSummary";
 import {
   calculateGelComboPrices,
+  isLegacyGelComboDate,
   GEL_MANICURE_ID,
   GEL_PEDICURE_ID,
 } from "@/lib/promotions/gel-mani-pedi";
@@ -136,6 +140,7 @@ export type CheckoutDraft = {
     { amount: number; paymentMethod: PaymentMethod }
   >;
   rewardId: number | null;
+  removalClaims?: RemovalDraftClaim[];
 };
 
 export type CheckoutPayload = {
@@ -147,6 +152,7 @@ export type CheckoutPayload = {
   addonPrices: { instanceId: string; addonId: number; price: number }[];
   discountTotal: number;
   loyaltyRewardId?: number;
+  complimentaryRemovalClaims?: RemovalClaim[];
   serviceAssignments?: CheckoutServiceAssignment[];
   addonAssignments?: CheckoutAddonAssignment[];
   payments: { paymentMethod: PaymentMethod; amount: number }[];
@@ -239,6 +245,53 @@ export default function CheckoutEditor({
 
   const [loyaltyPreview, setLoyaltyPreview] =
     useState<CheckoutLoyaltyPreview | null>(null);
+  const [removalClaims, setRemovalClaims] = useState<RemovalDraftClaim[]>(initialDraft?.removalClaims ?? []);
+  const removalPolicyEnabled = removalPolicyActive(getTeffToday(), process.env.NEXT_PUBLIC_TEFF_CATALOG_TEST === "true");
+  const verifiedRemovalMember = loyaltyPreview?.available === true && loyaltyPreview.programStatus === "ACTIVE";
+  const removalLines: RemovalLine[] = [
+    ...selectedServices.map((item) => ({
+      key: "service:" + item.service.id,
+      id: item.service.id,
+      nameEs: item.service.nameEs,
+      type: "SERVICE" as const,
+      price: item.bookedPrice,
+    })),
+    ...selectedAddons.map((item) => ({
+      key: "addon:" + item.instanceId,
+      id: item.addon.id,
+      nameEs: item.addon.nameEs,
+      type: "ADDON" as const,
+      price: item.bookedPrice,
+      parentServiceId: item.parentServiceId,
+    })),
+  ];
+  const paidRemovalServices = selectedServices.map((item) => ({
+    id: item.service.id, nameEs: item.service.nameEs, price: item.bookedPrice,
+  }));
+  const activeRemovalClaims: RemovalClaim[] = removalClaims
+    .filter((claim) => removalLines.some((line) => line.key === claim.lineKey && line.price === 0))
+    .map(({ lineKey, parentServiceId, origin }) => ({ lineKey, parentServiceId, origin }));
+
+  function changeRemovalClaim(line: RemovalLine, claim: RemovalClaim | null) {
+    const existing = removalClaims.find((item) => item.lineKey === line.key);
+    const menuPrice = line.type === "SERVICE"
+      ? availableServices.find((item) => item.id === line.id)?.price
+      : availableAddons.find((item) => item.id === line.id)?.price;
+    const originalPrice = line.price > 0 ? line.price : existing?.originalPrice || menuPrice || 0;
+    if (!originalPrice) return;
+    const price = claim ? 0 : originalPrice;
+    if (line.type === "SERVICE") {
+      setSelectedServices((items) => items.map((item) => item.service.id === line.id
+        ? { ...item, bookedPrice: price } : item));
+    } else {
+      setSelectedAddons((items) => items.map((item) => "addon:" + item.instanceId === line.key
+        ? { ...item, bookedPrice: price } : item));
+    }
+    setRemovalClaims((items) => [
+      ...items.filter((item) => item.lineKey !== line.key),
+      ...(claim ? [{ ...claim, originalPrice }] : []),
+    ]);
+  }
 
   const rewardToRestore = useRef(initialDraft?.rewardId ?? null);
   const [loyaltyLoading, setLoyaltyLoading] = useState(false);
@@ -343,6 +396,7 @@ export default function CheckoutEditor({
         paymentMode,
         tipsByEmployee,
         gelComboOriginalPrices,
+        removalClaims,
       })
     : null;
   const [savedEditSnapshot] = useState(editSnapshot);
@@ -355,6 +409,7 @@ export default function CheckoutEditor({
         Number(discountInput) > 0 ||
         appliedRewardId !== null ||
         gelComboOriginalPrices !== null ||
+        activeRemovalClaims.length > 0 ||
         Object.values(payments).some((amount) => amount > 0) ||
         Object.values(tipsByEmployee).some((tip) => tip.amount > 0));
 
@@ -819,10 +874,12 @@ export default function CheckoutEditor({
   );
 
   const canApplyGelCombo =
+    isLegacyGelComboDate(getTeffToday()) &&
     Boolean(gelManicure && gelPedicure) && gelComboOriginalPrices === null;
 
   function applyGelCombo() {
-    if (!gelManicure || !gelPedicure || gelComboOriginalPrices !== null) {
+    if (!isLegacyGelComboDate(getTeffToday()) ||
+        !gelManicure || !gelPedicure || gelComboOriginalPrices !== null) {
       return;
     }
 
@@ -1206,6 +1263,17 @@ export default function CheckoutEditor({
     if (!canCompleteCheckout || isSubmitting) {
       return;
     }
+    if (gelComboOriginalPrices && !isLegacyGelComboDate(getTeffToday())) {
+      setCheckoutError("La promoción Manos y Pies terminó. Quita la promoción antes de finalizar.");
+      return;
+    }
+    if (removalPolicyEnabled) {
+      const error = removalPolicyError(removalLines, paidRemovalServices, activeRemovalClaims, verifiedRemovalMember);
+      if (error) {
+        setCheckoutError(error);
+        return;
+      }
+    }
     // Verify technician eligibility before attributed checkout.
     // The backend independently validates these assignments.
     if (attributedCheckoutEnabled) {
@@ -1314,6 +1382,7 @@ export default function CheckoutEditor({
         })),
 
         discountTotal: discount,
+        ...(removalPolicyEnabled ? { complimentaryRemovalClaims: activeRemovalClaims } : {}),
 
         ...(activeLoyaltyReward
           ? {
@@ -1345,6 +1414,7 @@ export default function CheckoutEditor({
           paymentMode,
           tipsByEmployee,
           rewardId: payload.loyaltyRewardId ?? null,
+          removalClaims,
         });
         return;
       }
@@ -1715,6 +1785,17 @@ export default function CheckoutEditor({
             </div>
           )}
         </div>
+
+        {removalPolicyEnabled && (
+          <ComplimentaryRemovalControls
+            lines={removalLines}
+            services={paidRemovalServices}
+            claims={removalClaims}
+            verifiedMember={verifiedRemovalMember}
+            disabled={isSubmitting || loyaltyLoading}
+            onChange={changeRemovalClaim}
+          />
+        )}
 
         {/* Optional manual discount. */}
         <details className="mt-4 rounded-xl border border-neutral-200 bg-white">
